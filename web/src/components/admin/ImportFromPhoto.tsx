@@ -80,12 +80,22 @@ function applyPlan(rows: ReviewRow[], plan: RoundPlan[]): ReviewRow[] {
   return out;
 }
 
+// Spelling-folded key, close to the server's venue_names.exact_key — only used
+// to tell the admin whether a row's venue is a registered (auto-linking) one.
+const venueKey = (s: string) => s
+  .replace(/[ً-ْٰـ]/g, '')
+  .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+  .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+  .replace(/[\s\-_.,،()"'/\\]+/g, '').toLowerCase();
+
 export default function ImportFromPhoto({
-  token, cid, teams, stages, venues, existing, onCreated, onCancel,
+  token, cid, teams, stages, venues, directory = [], existing, onCreated, onCancel,
 }: {
   token: string; cid: number; teams: EntryTeam[]; stages: MStage[]; venues: string[];
+  directory?: string[];
   existing: EntryMatchRow[]; onCreated: () => void; onCancel: () => void;
 }) {
+  const registered = useMemo(() => new Set(directory.map(venueKey)), [directory]);
   const [stageId, setStageId] = useState('');
   const [groupId, setGroupId] = useState('');
   const [phase, setPhase] = useState<Phase>('setup');
@@ -404,6 +414,9 @@ export default function ImportFromPhoto({
                         list={VENUES_ID} placeholder="الملعب"
                         className={`${inputCls} ${!r.venue ? 'border-gold' : !r.venueMatched ? 'border-gold/50' : ''}`} />
                       <EmptyFlag show={!r.venue} />
+                      {r.venue.trim() && (registered.has(venueKey(r.venue))
+                        ? <p className="text-win text-[10px] mt-0.5">🔗 ملعب مسجّل — ستُربط المباراة به</p>
+                        : <p className="text-gold text-[10px] mt-0.5">⚠ اسم غير مسجّل — اختر من القائمة أو راجعه لاحقًا في «توحيد الملاعب»</p>)}
                     </div>
                   </div>
                 </div>

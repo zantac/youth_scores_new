@@ -75,6 +75,7 @@ export default function MatchesEntry() {
   const [fDate, setFDate] = useState('');
   const [fStatus, setFStatus] = useState('');
   const [venues, setVenues] = useState<string[]>([]);
+  const [directory, setDirectory] = useState<string[]>([]);
 
   // Bulk edit: select several matches (e.g. a whole round or a team's fixtures)
   // and change their date/time/venue/stage/group in one step instead of opening
@@ -101,12 +102,15 @@ export default function MatchesEntry() {
   };
 
   useEffect(() => { if (token) apiCompetitions(token).then(setComps).catch(e => setErr(e.message)); }, [token]);
-  // Venue suggestions are scoped to the chosen competition, so the list is the
-  // grounds used in it (empty until a match is entered) rather than every venue
-  // ever typed. Re-runs when the competition changes.
+  // Venue suggestions: the grounds already used in the chosen competition first,
+  // then every registered directory venue — picking a directory name links the
+  // match to that venue on save, so new fixtures stop adding spelling variants.
   const refreshVenues = useCallback(() => {
-    if (token && cid) apiMatchVenues(token, cid).then(setVenues).catch(() => {});
-    else setVenues([]);
+    if (token && cid) apiMatchVenues(token, cid).then(d => {
+      setVenues([...new Set([...d.venues, ...d.directory])]);
+      setDirectory(d.directory);
+    }).catch(() => {});
+    else { setVenues([]); setDirectory([]); }
   }, [token, cid]);
   useEffect(() => { refreshVenues(); }, [refreshVenues]);
 
@@ -347,7 +351,7 @@ export default function MatchesEntry() {
             onDone={() => { setShowNew(false); refreshMatches(); refreshVenues(); }} />}
 
           {showImport && <ImportFromPhoto token={token!} cid={cid} teams={teams} stages={stages}
-            venues={venues} existing={active}
+            venues={venues} directory={directory} existing={active}
             onCreated={() => { refreshMatches(); refreshVenues(); }}
             onCancel={() => setShowImport(false)} />}
 

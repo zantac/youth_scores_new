@@ -114,6 +114,45 @@ def group_names(counts: dict[str, int]) -> tuple[list[list[str]], list[tuple[int
     return groups, maybe
 
 
+def exact_key(s: str | None) -> str:
+    """Key for auto-linking: spelling variants folded, but every word kept.
+
+    Deliberately stricter than ``core``: dropping generic words is fine for
+    *suggesting* a group to a person, but "نادي الشيخ زايد" and "مركز شباب الشيخ
+    زايد" share a core and can be different grounds, so a save never links on it."""
+    return normalize(s).replace(" ", "")
+
+
+def resolve_venue_id(text: str | None) -> int | None:
+    """The directory venue a typed match venue should link to, or None.
+
+    Links only on an exact (spelling-folded) match against a directory venue's
+    name, or against a spelling an admin already linked in the cleanup screen —
+    so every confirmed link teaches future saves, photo imports included.
+    Anything else stays unlinked and shows up as pending in the cleanup screen."""
+    key = exact_key(text)
+    if not key:
+        return None
+    import sqlalchemy as sa
+
+    from app.extensions import db
+    from app.models import Match, Venue
+
+    for vid, ar, en in db.session.query(Venue.id, Venue.name_ar, Venue.name_en).all():
+        if key in (exact_key(ar), exact_key(en)):
+            return vid
+
+    text_col = sa.func.coalesce(sa.func.nullif(sa.func.trim(Match.venue_ar), ""), Match.venue_en)
+    votes: dict[int, int] = {}
+    rows = (db.session.query(text_col, Match.venue_id, sa.func.count(Match.id))
+            .filter(Match.venue_id.isnot(None), Match.deleted_at.is_(None))
+            .group_by(text_col, Match.venue_id).all())
+    for t, vid, n in rows:
+        if exact_key(t) == key:
+            votes[vid] = votes.get(vid, 0) + n
+    return max(votes, key=votes.get) if votes else None
+
+
 def best_venue(names: list[str], venues: list[tuple[int, str | None, str | None]]) -> int | None:
     """The directory venue (id, name_ar, name_en) whose name matches any of a
     group's spellings, preferring the earliest (most-used) spelling."""

@@ -63,8 +63,8 @@ def _setup():
     finally:
         DevelopmentConfig.SQLALCHEMY_DATABASE_URI = _orig
     with app.app_context():
-        from app.models import (AdminUser, AgeGroup, Club, Competition, Match, Season,
-                                Stage, Team, Venue)
+        from app.models import (AdminUser, AgeGroup, Club, Competition, CompetitionTeam,
+                                Match, Season, Stage, Team, Venue)
         from app.services import auth
 
         db.create_all()
@@ -80,7 +80,9 @@ def _setup():
         db.session.add(comp)
         db.session.flush()
         stage = Stage(competition_id=comp.id, stage_order=1, type="league")
-        db.session.add(stage)
+        stage2 = Stage(competition_id=comp.id, stage_order=2, type="knockout")
+        db.session.add_all([stage, stage2, CompetitionTeam(competition_id=comp.id, team_id=home.id),
+                            CompetitionTeam(competition_id=comp.id, team_id=away.id)])
         db.session.flush()
 
         def m(venue_ar, deleted=False):
@@ -98,7 +100,9 @@ def _setup():
         editor = AdminUser(username="e", role="editor", is_active=True, password_hash="x")
         db.session.add_all([v1, v2, editor])
         db.session.commit()
-        ids = {"v1": v1.id, "v2": v2.id}
+        first = Match.query.order_by(Match.id).first()
+        ids = {"v1": v1.id, "v2": v2.id, "comp": comp.id, "stage2": stage2.id,
+               "home": home.id, "away": away.id, "match": first.id}
         hdr = {"Authorization": f"Bearer {auth.generate_token(editor)}"}
     return app, ids, hdr
 
@@ -177,3 +181,75 @@ def test_merge_moves_matches_and_keeps_the_map_link():
         assert db.session.get(Venue, ids["v1"]) is None
     assert c.post(f"/api/admin/venues/{ids['v2']}/merge", headers=hdr,
                   json={"into": ids["v2"]}).status_code == 400
+
+
+# ── auto-link on save (step 3) ───────────────────────────────────────────────
+
+def _venue_id_of(app, mid):
+    with app.app_context():
+        from app.models import Match
+        return db.session.get(Match, mid).venue_id
+
+
+def test_exact_key_keeps_generic_words():
+    # Suggestions may group these, but a save must never auto-link one to the other.
+    assert vn.exact_key("نادي الشيخ زايد") != vn.exact_key("مركز شباب الشيخ زايد")
+    assert vn.exact_key("بلاك ستار ٢") == vn.exact_key("بلاك ستار 2")
+    assert vn.exact_key("الأميرية") == vn.exact_key("الاميريه")
+
+
+def test_new_match_links_to_a_directory_name_or_a_learned_spelling():
+    app, ids, hdr = _setup()
+    c = app.test_client()
+
+    def create(venue):
+        r = c.post(f"/api/admin/competitions/{ids['comp']}/matches", headers=hdr, json={
+            "home_team_id": ids["home"], "away_team_id": ids["away"],
+            "stage_id": ids["stage2"], "date": "2026-04-01", "venue": venue})
+        assert r.status_code == 201, r.data
+        mid = r.get_json()["id"]
+        with app.app_context():
+            from app.models import Match
+            db.session.get(Match, mid).deleted_at = datetime(2026, 4, 2)  # free the pairing
+            db.session.commit()
+        return mid
+
+    # Directory spelling (digit form differs) → links.
+    assert _venue_id_of(app, create("بلاك ستار ٢")) == ids["v1"]
+    # Unknown spelling → stays unlinked.
+    assert _venue_id_of(app, create("بلك ستار ٢")) is None
+    # Once an admin links that spelling in the cleanup screen, the next save learns it.
+    c.post("/api/admin/venue-cleanup/link", headers=hdr,
+           json={"texts": ["بلك ستار ٢"], "venue_id": ids["v1"]})
+    assert _venue_id_of(app, create("بلك ستار ٢")) == ids["v1"]
+
+
+def test_edit_relinks_only_when_the_ground_changes():
+    app, ids, hdr = _setup()
+    c = app.test_client()
+    mid = ids["match"]  # typed "بلاك ستار ٢", unlinked
+    # A person links it to v2 by hand; re-saving the same text must keep that.
+    c.post("/api/admin/venue-cleanup/link", headers=hdr,
+           json={"texts": ["بلاك ستار ٢"], "venue_id": ids["v2"]})
+    assert c.patch(f"/api/admin/matches/{mid}", headers=hdr,
+                   json={"venue": "بلاك ستار ٢"}).status_code == 200
+    assert _venue_id_of(app, mid) == ids["v2"]
+    # A different ground → re-resolved (unknown → unlinked).
+    c.patch(f"/api/admin/matches/{mid}", headers=hdr, json={"venue": "دار الوقود"})
+    assert _venue_id_of(app, mid) is None
+    # Bulk edit to a directory name → linked.
+    r = c.patch("/api/admin/matches/bulk", headers=hdr,
+                json={"match_ids": [mid], "venue": "بلاك ستار 2"})
+    assert r.status_code == 200, r.data
+    assert _venue_id_of(app, mid) == ids["v1"]
+
+
+def test_suggestions_include_the_directory_and_clean_linked_names():
+    app, ids, hdr = _setup()
+    c = app.test_client()
+    c.post("/api/admin/venue-cleanup/link", headers=hdr,
+           json={"texts": ["بلك ستار ٢"], "venue_id": ids["v1"]})
+    d = c.get(f"/api/admin/competitions/{ids['comp']}/match-venues", headers=hdr).get_json()
+    assert set(d["directory"]) == {"بلاك ستار 2", "بلاك ستار (مكرر)"}
+    assert "بلك ستار ٢" not in d["venues"]        # the linked typo shows its clean name
+    assert "بلاك ستار 2" in d["venues"]
