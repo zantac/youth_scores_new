@@ -395,7 +395,6 @@ export async function fetchVenue(id: string | number): Promise<import('./types')
   return {
     ...(j as unknown as import('./types').VenuePublic),
     competitions: Array.isArray(j.competitions) ? j.competitions : [],
-    top_teams: Array.isArray(j.top_teams) ? j.top_teams : [],
     matches: rows
       .filter((m: unknown): m is Record<string, unknown> => typeof m === 'object' && m !== null)
       .map(parseHomeMatch),

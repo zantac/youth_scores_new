@@ -298,12 +298,10 @@ export interface SearchResults { venues: SearchVenue[]; clubs: SearchClub[]; pla
 
 // ── Public venue page ───────────────────────────────────────────────────────
 export interface VenueCompetition { id: number; title: Localized; matches: number; season: { id: number; name: Localized | null } | null; }
-export interface VenueTopTeam { id: string; name: string | Localized; clubName?: string | Localized; logo?: string | null; matches: number; }
 export interface VenuePublic {
   id: number; name: Localized; url: string | null;
   stats: { matches: number; played: number; goals: number; avg_goals: number | null; competitions: number; teams: number };
   competitions: VenueCompetition[];
-  top_teams: VenueTopTeam[];
   matches: HomeMatch[];
 }
 
