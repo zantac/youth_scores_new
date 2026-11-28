@@ -181,7 +181,14 @@ export default function MatchView({ id }: { id: string }) {
             {awayLines.alias && <p className="text-hint text-[11px] leading-tight text-center">{awayLines.alias}</p>}
           </button>
         </div>
-        {m.venue && <p className="relative text-hint text-[11px] mt-4">🏟️ {m.venue}</p>}
+        {m.venue && (
+          <p className="relative text-hint text-[11px] mt-4">
+            {m.venue_id
+              ? <button onClick={() => router.push(hrefFor('venue', m.venue_id!))}
+                  className="hover:text-aqua hover:underline">🏟️ {m.venue}</button>
+              : <>🏟️ {m.venue}</>}
+          </p>
+        )}
         {m.note && (
           <p className="relative text-gold text-[11px] mt-2 mx-auto max-w-md leading-relaxed bg-gold/10 border border-gold/30 rounded-lg px-3 py-2">
             📝 {m.note}

@@ -1,5 +1,7 @@
 'use client';
 import Image from 'next/image';
+import Link from 'next/link';
+import { hrefFor } from '@/lib/links';
 import { useState, useEffect } from 'react';
 import type { Match, Team } from '@/lib/types';
 import { formatMatchDate, countdownLabel, localize, teamNameLines, cloudinaryUrl, isKickoffTbd, kickoffTimeLabel } from '@/lib/utils';
@@ -146,7 +148,16 @@ export default function MatchCard({ match, homeTeam, awayTeam, locale, onClick, 
           {away.alias && <p className="text-hint text-[10px] text-center leading-tight">{away.alias}</p>}
         </div>
       </div>
-      {match.venue && <p className="text-center text-[10px] text-hint mt-1 truncate">{match.venue}</p>}
+      {match.venue && (
+        <p className="text-center text-[10px] text-hint mt-1 truncate">
+          {/* A linked venue opens its page; stopPropagation keeps the card's own
+              click (open the match) from firing too. */}
+          {match.venueId
+            ? <Link href={hrefFor('venue', match.venueId)} onClick={e => e.stopPropagation()}
+                className="hover:text-aqua hover:underline">🏟️ {match.venue}</Link>
+            : match.venue}
+        </p>
+      )}
       {match.note && <p className="text-center text-[10px] text-gold mt-1 leading-snug px-1">{match.note}</p>}
     </div>
   );

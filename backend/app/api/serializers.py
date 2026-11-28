@@ -40,6 +40,7 @@ from app.models import (
     Venue,
 )
 from app.models import codes
+from app.extensions import db
 
 ASSIST_DELIMITER = "صناعة الاهداف"
 
@@ -67,7 +68,7 @@ def _loc(ar, en):
 def config_blob(base_url: str) -> dict:
     return {
         "seasons": [_season(s, base_url) for s in Season.query.order_by(Season.id.desc()).all()],
-        "venues": [_venue(v) for v in Venue.query.order_by(Venue.id).all()],
+        "venues": _venue_list(),
         # Only published news — a draft (is_published=False) must not reach the
         # public feed. list_news/share meta and the tla3bny feed already gate on
         # this; the public config feed was the one path that didn't.
@@ -164,8 +165,42 @@ def _age(ag: AgeGroup | None, comps: list[Competition], base_url: str) -> dict:
     return {"age": age_label, "age_name": age_name, "matchesurl": f"{base_url}/api/competitions/{c.id}/data"}
 
 
-def _venue(v: Venue) -> dict:
-    return {"venue_id": str(v.id), "name": _loc(v.name_ar, v.name_en) or "", "url": v.url}
+def _venue(v: Venue, counts: dict[int, int] | None = None) -> dict:
+    out = {"venue_id": str(v.id), "name": _loc(v.name_ar, v.name_en) or "", "url": v.url}
+    if counts is not None:
+        # Additive: how many (live, non-deleted) matches are linked to it, so the
+        # venues list can show it and order by it.
+        out["matches"] = counts.get(v.id, 0)
+    return out
+
+
+def _venue_list() -> list[dict]:
+    counts = _venue_match_counts()
+    return [_venue(v, counts) for v in Venue.query.order_by(Venue.id).all()]
+
+
+def _venue_match_counts() -> dict[int, int]:
+    return dict(
+        db.session.query(Match.venue_id, sa.func.count(Match.id))
+        .filter(Match.venue_id.isnot(None), Match.deleted_at.is_(None))
+        .group_by(Match.venue_id).all()
+    )
+
+
+def _venue_names() -> dict[int, str]:
+    """venue id -> its display name, loaded once per serialization."""
+    return {vid: (ar or en or "") for vid, ar, en in
+            db.session.query(Venue.id, Venue.name_ar, Venue.name_en).all()}
+
+
+def _venue_out(m: Match, names: dict[int, str]) -> tuple[str, str | None]:
+    """(venue text, venue id) for a match. A match linked to the directory shows
+    the venue's clean name — so the spelling variants typed over the years stop
+    showing — and its id, so clients can link to the venue page. Unlinked
+    matches keep their typed text and no id."""
+    if m.venue_id and names.get(m.venue_id):
+        return names[m.venue_id], str(m.venue_id)
+    return (m.venue_ar or m.venue_en or ""), None
 
 
 def _news(n: News) -> dict:
@@ -268,6 +303,7 @@ def competition_data(competition_id: int) -> dict | None:
     age_en = (ag.name_en or ag.name_ar) if ag else ""
     season = comp.season
     season_window = (season.start_date, season.end_date) if season else None
+    vnames = _venue_names()
     return {
         "competition": {
             "id": comp.id,
@@ -278,7 +314,7 @@ def competition_data(competition_id: int) -> dict | None:
         "teams": [_team(t, groups_of.get(t.id) or [], docked.get(t.id, 0),
                         names.get(t.id, (None, None)), season_window)
                   for t in teams],
-        "matches": [_match(m) for m in matches],
+        "matches": [_match(m, vnames) for m in matches],
         "venues": [],
         # Served ready-made: only the server knows whether a stage carries its
         # points forward, so a client recomputing this would get it wrong. Reuse
@@ -477,7 +513,8 @@ def _team(t: Team, groups: list[Group], point_deduction: int = 0,
     }
 
 
-def _match(m: Match) -> dict:
+def _match(m: Match, vnames: dict[int, str] | None = None) -> dict:
+    venue, venue_id = _venue_out(m, vnames if vnames is not None else _venue_names())
     home_goals = [g for g in m.goals if g.team_id == m.home_team_id]
     away_goals = [g for g in m.goals if g.team_id == m.away_team_id]
     home_cards = [c for c in m.cards if c.team_id == m.home_team_id]
@@ -491,7 +528,8 @@ def _match(m: Match) -> dict:
         "time": m.match_date.strftime("%H:%M") if m.match_date else "",
         "home_team_id": str(m.home_team_id),
         "away_team_id": str(m.away_team_id),
-        "venue": m.venue_ar or m.venue_en or "",
+        "venue": venue,
+        "venue_id": venue_id,
         "status": STATUS_OUT.get(m.status, "upcoming"),
         "note": m.note_ar or m.note_en,
         "home_score": m.home_score,
@@ -604,7 +642,8 @@ def match_full(m: Match) -> dict:
         "week": m.week,
         # The group/round label (e.g. «المجموعة الأولى»); shown on the match page.
         "group": m.round_label_ar or m.round_label_en or (m.group.name_ar or m.group.name_en if m.group else None) or None,
-        "venue": m.venue_ar or m.venue_en,
+        "venue": (m.venue.name_ar or m.venue.name_en) if m.venue else (m.venue_ar or m.venue_en),
+        "venue_id": m.venue_id if m.venue else None,
         "note": m.note_ar or m.note_en,
         "status": STATUS_OUT.get(m.status, "upcoming"),
         "home": team_side(m.home_team),
@@ -1378,6 +1417,60 @@ def club_public(c: Club) -> dict:
     }
 
 
+# ── venue page ────────────────────────────────────────────────────────────────
+
+def venue_public(v: Venue, base_url: str) -> dict:
+    """A ground's page: its map link, headline numbers and every match linked to
+    it (newest first), with the competitions it hosted — and their seasons — for
+    the page's filters, and the teams that played there most."""
+    matches = all_matches(base_url, venue_id=v.id, order="desc")["matches"]
+    played = [m for m in matches if m["status"] == "completed"
+              and m["home_score"] is not None and m["away_score"] is not None]
+    goals = sum(m["home_score"] + m["away_score"] for m in played)
+
+    comp_ids = {m["competition"]["id"] for m in matches}
+    seasons = {c.id: c.season for c in Competition.query.filter(Competition.id.in_(comp_ids)).all()} \
+        if comp_ids else {}
+    competitions: dict[int, dict] = {}
+    for m in matches:
+        c = m["competition"]
+        if c["id"] not in competitions:
+            s = seasons.get(c["id"])
+            competitions[c["id"]] = {
+                "id": c["id"], "title": c["title"], "matches": 0,
+                "season": ({"id": s.id, "name": _loc(s.name_ar, s.name_en)} if s else None),
+            }
+        competitions[c["id"]]["matches"] += 1
+
+    # Teams by matches played here — a club's ground shows its own sides on top.
+    team_count: dict[str, int] = defaultdict(int)
+    team_dto: dict[str, dict] = {}
+    for m in matches:
+        for side in (m["home_team"], m["away_team"]):
+            if side:
+                team_count[side["id"]] += 1
+                team_dto.setdefault(side["id"], side)
+    top_teams = [{**team_dto[tid], "matches": n}
+                 for tid, n in sorted(team_count.items(), key=lambda kv: -kv[1])[:6]]
+
+    return {
+        "id": v.id,
+        "name": _loc(v.name_ar, v.name_en) or {"ar": "", "en": ""},
+        "url": v.url,
+        "stats": {
+            "matches": len(matches),
+            "played": len(played),
+            "goals": goals,
+            "avg_goals": round(goals / len(played), 2) if played else None,
+            "competitions": len(competitions),
+            "teams": len(team_count),
+        },
+        "competitions": sorted(competitions.values(), key=lambda c: -c["matches"]),
+        "top_teams": top_teams,
+        "matches": matches,
+    }
+
+
 # ── global search ─────────────────────────────────────────────────────────────
 
 def search_all(q: str, limit: int = 12) -> dict:
@@ -1452,7 +1545,21 @@ def search_all(q: str, limit: int = 12) -> dict:
         _, _, role_ar, role_en, club = stints[0]
         return _loc(role_ar, role_en), (_loc(club.name_ar, club.name_en) if club else None)
 
+    # Venues: a small table, so match in Python with Arabic spelling folding
+    # (أ/ا، ة/ه، ى/ي …) — typed "الاميريه" still finds "الأميرية".
+    from app.services.venue_names import normalize
+    nq = normalize(q)
+    counts = _venue_match_counts()
+    venues = [v for v in Venue.query.all()
+              if nq and (nq in normalize(v.name_ar) or nq in normalize(v.name_en))]
+    venues.sort(key=lambda v: (-counts.get(v.id, 0), v.name_ar or v.name_en or ""))
+
     return {
+        "venues": [{
+            "id": v.id,
+            "name": _loc(v.name_ar, v.name_en) or {"ar": "", "en": ""},
+            "matches": counts.get(v.id, 0),
+        } for v in venues[:limit]],
         "clubs": [{
             "id": c.id,
             "name": _loc(c.name_ar, c.name_en) or {"ar": "", "en": ""},
@@ -1496,8 +1603,10 @@ def all_matches(
     date_to=None,
     limit: int | None = None,
     order: str = "desc",
+    venue_id: int | None = None,
 ) -> dict:
-    """Every match with its competition and teams inlined.
+    """Every match with its competition and teams inlined (``venue_id`` narrows
+    it to one ground — the venue page's match list).
 
     One query plus a few lookup maps — the aggregate view that was impractical
     when each competition was a separate static file.
@@ -1568,6 +1677,8 @@ def all_matches(
     q = Match.query.filter(
         Match.deleted_at.is_(None), Match.stage_id.in_(stage_comp.keys())
     ).options(joinedload(Match.group))
+    if venue_id is not None:
+        q = q.filter(Match.venue_id == venue_id)
     if date_from:
         q = q.filter(Match.match_date >= datetime.combine(date_from, day_time.min))
     if date_to:
@@ -1580,19 +1691,22 @@ def all_matches(
     if limit:
         q = q.limit(limit)
 
+    vnames = _venue_names()
     out = []
     for m in q.all():
         cid = stage_comp.get(m.stage_id)
         if cid is None:
             continue
         season_id = comp_season.get(cid)
+        venue, vid = _venue_out(m, vnames)
         out.append({
             "id": str(m.id),
             "date": m.match_date.strftime("%Y-%m-%d") if m.match_date else "",
             "time": m.match_date.strftime("%H:%M") if m.match_date else "",
             "status": STATUS_OUT.get(m.status, "upcoming"),
             "group": m.round_label_ar or m.round_label_en or (m.group.name_ar or m.group.name_en if m.group else "") or "",
-            "venue": m.venue_ar or m.venue_en or "",
+            "venue": venue,
+            "venue_id": vid,
             "note": m.note_ar or m.note_en or None,
             "home_score": m.home_score,
             "away_score": m.away_score,

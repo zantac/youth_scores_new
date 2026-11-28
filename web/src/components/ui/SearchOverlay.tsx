@@ -8,7 +8,7 @@ import { hrefFor } from '@/lib/links';
 import { localize, cloudinaryUrl } from '@/lib/utils';
 import type { SearchResults } from '@/lib/types';
 
-const EMPTY: SearchResults = { clubs: [], players: [], coaches: [] };
+const EMPTY: SearchResults = { venues: [], clubs: [], players: [], coaches: [] };
 
 /** Full-screen search over clubs (teams), players and coaches. Opened from the
  *  controls bar; each hit deep-links to that entity's profile page. */
@@ -52,7 +52,7 @@ export default function SearchOverlay({ onClose }: { onClose: () => void }) {
     return () => { alive = false; clearTimeout(t); };
   }, [q]);
 
-  const total = res.clubs.length + res.players.length + res.coaches.length;
+  const total = res.clubs.length + res.players.length + res.coaches.length + res.venues.length;
   const go = (path: string) => { onClose(); router.push(path); };
 
   const born = (y: number) => (isAr ? `مواليد ${y}` : String(y));
@@ -86,6 +86,15 @@ export default function SearchOverlay({ onClose }: { onClose: () => void }) {
           .filter(Boolean).join(' · '),
       })),
     },
+    {
+      key: 'venues',
+      label: isAr ? 'الملاعب' : 'Venues',
+      rows: res.venues.map(v => ({
+        id: v.id, path: hrefFor('venue', v.id), img: null as string | null, round: false,
+        name: localize(v.name, locale),
+        sub: v.matches ? (isAr ? `${v.matches} مباراة` : `${v.matches} matches`) : '',
+      })),
+    },
   ]), [res, locale, isAr]);
 
   const typed = q.trim().length >= 2;
@@ -104,7 +113,7 @@ export default function SearchOverlay({ onClose }: { onClose: () => void }) {
             ref={inputRef}
             value={q}
             onChange={e => setQ(e.target.value)}
-            placeholder={isAr ? 'ابحث عن فريق أو لاعب أو مدرب…' : 'Search teams, players, coaches…'}
+            placeholder={isAr ? 'ابحث عن فريق أو لاعب أو مدرب أو ملعب…' : 'Search teams, players, coaches, venues…'}
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="off"
@@ -143,7 +152,7 @@ export default function SearchOverlay({ onClose }: { onClose: () => void }) {
                       >
                         {r.img
                           ? <img src={cloudinaryUrl(r.img, 80)} alt="" className={`w-9 h-9 bg-darkBg flex-shrink-0 ${r.round ? 'rounded-full object-cover' : 'rounded-lg object-contain'}`} />
-                          : <span className={`w-9 h-9 grid place-items-center bg-darkBg text-hint text-sm flex-shrink-0 ${r.round ? 'rounded-full' : 'rounded-lg'}`}>{s.key === 'clubs' ? '🛡️' : '👤'}</span>}
+                          : <span className={`w-9 h-9 grid place-items-center bg-darkBg text-hint text-sm flex-shrink-0 ${r.round ? 'rounded-full' : 'rounded-lg'}`}>{s.key === 'clubs' ? '🛡️' : s.key === 'venues' ? '🏟️' : '👤'}</span>}
                         <span className="min-w-0 flex-1">
                           <span className="block text-text text-sm font-bold truncate">{r.name || '—'}</span>
                           {r.sub && <span className="block text-hint text-[11px] truncate">{r.sub}</span>}
