@@ -145,7 +145,11 @@ export interface EntryPlayer { name: string; position: string }
 export const apiTeamPlayers = (t: string, teamId: number) => get<{ players: EntryPlayer[] }>(t, `/api/admin/teams/${teamId}/players`).then(d => d.players);
 // Venue suggestions scoped to one competition — only the grounds already used
 // on its matches (empty until fixtures are entered).
-export const apiMatchVenues = (t: string, cid: number) => get<{ venues: string[] }>(t, `/api/admin/competitions/${cid}/match-venues`).then(d => d.venues);
+// `directory` = every registered venue's name; a match saved with one of these
+// (or a spelling already linked in the venue cleanup) links to it automatically.
+export const apiMatchVenues = (t: string, cid: number) =>
+  get<{ venues: string[]; directory?: string[] }>(t, `/api/admin/competitions/${cid}/match-venues`)
+    .then(d => ({ venues: d.venues, directory: d.directory ?? [] }));
 
 // Send one round-results digest notification to the competition's followers.
 // Runs in dry-run (logs the payload) until Firebase credentials are configured.

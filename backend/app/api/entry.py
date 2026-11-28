@@ -42,7 +42,7 @@ from app.models import (
 )
 from app.models import codes
 from app.api.manage import default_spell_start
-from app.services import auth, notifications
+from app.services import auth, notifications, venue_names
 
 entry_bp = Blueprint("entry", __name__)
 
@@ -326,37 +326,45 @@ def competition_match_venues(cid: int):
     stays short and relevant — empty for a brand-new competition, growing as
     fixtures are entered — instead of scanning every match in the database.
     Spelling variants are collapsed (preferring the registered directory's
-    spelling), and the free-text field still accepts any new ground.
+    spelling, or the venue a spelling was linked to in the cleanup screen), and
+    the free-text field still accepts any new ground.
+
+    ``directory`` lists every registered venue's name: the photo import snaps
+    its OCR text to these so an imported match saves the clean name and links.
     """
+    venues = db.session.query(Venue.id, Venue.name_ar, Venue.name_en).all()
+    directory = sorted({(ar or en).strip() for _, ar, en in venues if (ar or en) and (ar or en).strip()})
+
     stage_ids = [s.id for s in Stage.query.filter_by(competition_id=cid).all()]
     if not stage_ids:
-        return jsonify({"venues": []})
+        return jsonify({"venues": [], "directory": directory})
 
-    typed = []
-    for col in (Match.venue_ar, Match.venue_en):
-        typed += [
-            r[0].strip() for r in
-            db.session.query(col).filter(
-                Match.stage_id.in_(stage_ids), col.isnot(None), col != ""
-            ).all()
-            if r[0] and r[0].strip()
-        ]
+    vname = {vid: (ar or en or "").strip() for vid, ar, en in venues}
+    typed: list[str] = []
+    linked_to: dict[str, str] = {}  # spelling -> its linked venue's name
+    for ar, en, vid in db.session.query(Match.venue_ar, Match.venue_en, Match.venue_id).filter(
+            Match.stage_id.in_(stage_ids), Match.deleted_at.is_(None)).all():
+        for t in (ar, en):
+            if t and t.strip():
+                typed.append(t.strip())
+                if vid and vname.get(vid):
+                    linked_to.setdefault(t.strip(), vname[vid])
 
     # Canonical spelling per ground — the registered directory's wins.
     canonical: dict[str, str] = {}
-    for n_ar, n_en in db.session.query(Venue.name_ar, Venue.name_en).all():
+    for _, n_ar, n_en in venues:
         for n in (n_ar, n_en):
             if n and n.strip():
                 canonical.setdefault(_venue_key(n), n.strip())
 
-    # One entry per ground used in this competition: the directory's spelling
-    # when it has one, otherwise the most common way it was typed here.
+    # One entry per ground used in this competition: the linked venue's name, or
+    # the directory's spelling, otherwise the most common way it was typed here.
     rep: dict[str, str] = {}
     for spelling, _ in Counter(typed).most_common():
-        key = _venue_key(spelling)
-        rep.setdefault(key, canonical.get(key, spelling))
+        clean = linked_to.get(spelling) or canonical.get(_venue_key(spelling), spelling)
+        rep.setdefault(_venue_key(clean), clean)
 
-    return jsonify({"venues": sorted(rep.values())})
+    return jsonify({"venues": sorted(set(rep.values())), "directory": directory})
 
 
 # A match in one of these statuses may still gain or change its result, so while
@@ -569,13 +577,14 @@ def create_match(cid: int):
 
     week = (j.get("week") or "").strip() or None
     note = (j.get("note") or "").strip()[:255] or None
+    venue = (j.get("venue") or "").strip() or None
     m = Match(
         stage_id=stage.id,
         group_id=req_group_id,
         home_team_id=home_id, away_team_id=away_id,
         match_date=dt, week=week,
         round_label_ar=(j.get("round") or None), round_label_en=(j.get("round") or None),
-        venue_ar=(j.get("venue") or None), note_ar=note,
+        venue_ar=venue, venue_id=venue_names.resolve_venue_id(venue), note_ar=note,
         status=(j.get("status") if j.get("status") in codes.MATCH_STATUS else "scheduled"),
     )
     db.session.add(m)
@@ -688,7 +697,12 @@ def update_match(mid: int):
     if "note" in j:
         m.note_ar = (j["note"] or "").strip()[:255] or None
     if "venue" in j:
-        m.venue_ar = (j["venue"] or "").strip() or None
+        venue = (j["venue"] or "").strip() or None
+        # Re-link only when the ground actually changed, so re-saving a match a
+        # person linked by hand (a spelling with no exact directory match) keeps it.
+        if venue_names.exact_key(venue) != venue_names.exact_key(m.venue_ar or m.venue_en):
+            m.venue_id = venue_names.resolve_venue_id(venue)
+        m.venue_ar = venue
     if "date" in j:
         date_s = (j.get("date") or "").strip()
         if not date_s:
@@ -815,6 +829,7 @@ def bulk_update_matches():
     time_s = (j.get("time") or "").strip()
     has_venue = "venue" in j
     venue = (j.get("venue") or "").strip() or None
+    venue_id = venue_names.resolve_venue_id(venue) if has_venue else None
 
     # Stage/group placement. Both go together against the chosen stage: a group
     # only makes sense inside its stage, so an empty group with a stage set means
@@ -871,6 +886,8 @@ def bulk_update_matches():
 
         changed = False
         if has_venue:
+            if venue_names.exact_key(venue) != venue_names.exact_key(m.venue_ar or m.venue_en):
+                m.venue_id = venue_id
             m.venue_ar = venue
             changed = True
         if date_s or time_s:
