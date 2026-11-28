@@ -250,6 +250,64 @@ function GroupCard({ token, group, venues, byId, maybe, onSearch, onApplied }: {
   );
 }
 
+// Type-to-filter venue picker: the list narrows with every letter typed
+// (spelling-folded, so "الاميريه" matches "الأميرية"). Picking one fills the box;
+// typing again clears the pick until another is chosen.
+function VenueSearch({ venues, value, onChange, placeholder }: {
+  venues: AdminVenue[]; value: string; onChange: (id: string) => void; placeholder: string;
+}) {
+  const picked = venues.find(v => String(v.id) === value) ?? null;
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(false);
+  const [hi, setHi] = useState(0);
+
+  // A pick that disappears from the list (e.g. chosen as the other side) clears.
+  useEffect(() => { if (value && !picked) onChange(''); }, [value, picked, onChange]);
+
+  const nq = norm(q);
+  const hits = useMemo(
+    () => (nq ? venues.filter(v => norm(`${v.name_ar ?? ''} ${v.name_en ?? ''}`).includes(nq)) : venues).slice(0, 50),
+    [venues, nq]);
+  useEffect(() => { setHi(0); }, [nq]);
+
+  const choose = (v: AdminVenue) => { onChange(String(v.id)); setQ(''); setOpen(false); };
+
+  return (
+    <div className="relative">
+      <input
+        value={picked && !open ? vname(picked) : q}
+        onChange={e => { setQ(e.target.value); setOpen(true); if (value) onChange(''); }}
+        onFocus={() => { setOpen(true); if (picked) setQ(''); }}
+        onBlur={() => setTimeout(() => setOpen(false), 120)}
+        onKeyDown={e => {
+          if (e.key === 'ArrowDown') { e.preventDefault(); setHi(i => Math.min(i + 1, hits.length - 1)); }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(i => Math.max(i - 1, 0)); }
+          else if (e.key === 'Enter' && hits[hi]) { e.preventDefault(); choose(hits[hi]); }
+          else if (e.key === 'Escape') setOpen(false);
+        }}
+        placeholder={placeholder}
+        className={`${inputCls} ${picked ? 'border-aqua/60 font-bold' : ''}`}
+      />
+      {open && (
+        <div className="absolute z-20 inset-x-0 mt-1 max-h-60 overflow-y-auto bg-cardBg border border-bdr rounded-xl shadow-lg">
+          {hits.length === 0
+            ? <p className="text-hint text-xs text-center py-3">لا يوجد ملعب بهذا الاسم</p>
+            : hits.map((v, i) => (
+              <button key={v.id} type="button"
+                onMouseDown={e => { e.preventDefault(); choose(v); }}
+                onMouseEnter={() => setHi(i)}
+                className={`w-full flex items-center gap-2 px-3 py-2 text-start text-xs ${i === hi ? 'bg-aqua/10 text-aqua' : 'text-text'} ${i > 0 ? 'border-t border-bdr/40' : ''}`}>
+                <span className="flex-1 truncate">{vname(v)}</span>
+                {v.url && <span title="له رابط خريطة">📍</span>}
+                <span className="text-hint text-[10px] tnum">#{v.id}</span>
+              </button>
+            ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Two directory entries for the same ground: fold one into the other.
 function MergeVenues({ token, venues, onMerged }: { token: string; venues: AdminVenue[]; onMerged: () => void }) {
   const [from, setFrom] = useState('');
@@ -275,14 +333,10 @@ function MergeVenues({ token, venues, onMerged }: { token: string; venues: Admin
     <div className="bg-cardBg border border-bdr rounded-2xl p-4 space-y-2">
       <p className="text-text font-bold text-sm">🔀 دمج ملعبين مسجّلين مكررين</p>
       <p className="text-hint text-[11px]">ينقل المباريات إلى الملعب الثاني ويحذف الأول (يُحتفظ برابط الخريطة).</p>
-      <select value={from} onChange={e => setFrom(e.target.value)} className={inputCls}>
-        <option value="">الملعب المكرر (سيُحذف)…</option>
-        {venues.map(v => <option key={v.id} value={v.id}>{vname(v)}</option>)}
-      </select>
-      <select value={into} onChange={e => setInto(e.target.value)} className={inputCls}>
-        <option value="">يُدمج في…</option>
-        {venues.filter(v => String(v.id) !== from).map(v => <option key={v.id} value={v.id}>{vname(v)}</option>)}
-      </select>
+      <VenueSearch venues={venues} value={from} onChange={setFrom}
+        placeholder="🔍 اكتب اسم الملعب المكرر (سيُحذف)…" />
+      <VenueSearch venues={venues.filter(v => String(v.id) !== from)} value={into} onChange={setInto}
+        placeholder="🔍 اكتب اسم الملعب الذي يُدمج فيه…" />
       {msg && <p className={`text-[11px] ${msg.ok ? 'text-win' : 'text-loss'}`}>{msg.text}</p>}
       <button onClick={merge} disabled={busy || !from || !into || from === into}
         className="w-full bg-aqua text-on-accent text-xs font-extrabold py-2 rounded-xl disabled:opacity-50">
