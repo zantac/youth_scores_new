@@ -224,16 +224,40 @@ export default function MatchesFeed({ locale, favouritesOnly = false }: { locale
 
   const anchorRef = useRef<HTMLDivElement | null>(null);
 
-  // Land on the nearest match once, after the first load. `scroll-mt` on the
-  // anchor keeps it clear of the pinned controls + CTA bars. Only the first
-  // render scrolls, so loading older/newer matches never yanks the view.
-  const didScroll = useRef(false);
+  // Land on the nearest match in time after the first load — and again whenever
+  // the All / Favourites tab switches (each tab has its own nearest match) — and
+  // keep it pinned for a brief settle window, like the tla3bny feed: content
+  // above the feed renders late (news, images, ad strips, the CTA bars), each
+  // shift nudging the anchor, so a single scroll would leave the view parked on
+  // older matches. Stop the instant the user takes over (wheel / touch / key),
+  // and never re-centre on later refreshes or when loading older/newer matches.
+  // `scroll-mt` on the anchor keeps it clear of the pinned controls + CTA bars.
+  const scrollLocked = useRef(false);
+  useEffect(() => { scrollLocked.current = false; }, [favouritesOnly]);
   useEffect(() => {
-    if (didScroll.current || loading || anchorMatchId == null || !anchorRef.current) return;
-    didScroll.current = true;
-    const el = anchorRef.current;
-    requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
-  }, [loading, anchorMatchId]);
+    if (scrollLocked.current || loading || anchorMatchId == null) return;
+    const lock = () => { scrollLocked.current = true; };
+    const opts: AddEventListenerOptions = { passive: true };
+    window.addEventListener('wheel', lock, opts);
+    window.addEventListener('touchmove', lock, opts);
+    window.addEventListener('keydown', lock);
+    let frame = 0;
+    let raf = 0;
+    const tick = () => {
+      if (scrollLocked.current) return;
+      anchorRef.current?.scrollIntoView({ block: 'start' });
+      // ~0.75s at 60fps — long enough for the news block and images to settle.
+      if (++frame < 45) raf = requestAnimationFrame(tick);
+      else scrollLocked.current = true;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('wheel', lock, opts);
+      window.removeEventListener('touchmove', lock, opts);
+      window.removeEventListener('keydown', lock);
+    };
+  }, [loading, anchorMatchId, favouritesOnly]);
 
   // Prepending older matches shifts everything down; keep the viewport steady.
   const pendingOlder = useRef<number | null>(null);
