@@ -85,6 +85,7 @@ function parseMatch(j: Record<string, unknown>): Match {
     homeTeamId:  String(j.home_team_id ?? ''),
     awayTeamId:  String(j.away_team_id ?? ''),
     venue:       String(j.venue ?? ''),
+    venueId:     j.venue_id ? String(j.venue_id) : undefined,
     status:      String(j.status ?? ''),
     note:        j.note ? String(j.note) : undefined,
     homeScore:   parseInt2(j.home_score),
@@ -257,6 +258,7 @@ export async function fetchConfig(opts?: { fresh?: boolean }): Promise<ConfigDat
         venue_id: String(v.venue_id ?? ''),
         name: parseLocalized(v.name) ?? '',
         url: v.url ? String(v.url) : undefined,
+        matches: typeof v.matches === 'number' ? v.matches : undefined,
       })),
     news: (Array.isArray(data.news) ? data.news : [])
       .filter((n: unknown): n is Record<string, unknown> => typeof n === 'object' && n !== null)
@@ -315,6 +317,7 @@ function parseHomeMatch(j: Record<string, unknown>): HomeMatch {
     status:      String(j.status ?? ''),
     group:       String(j.group ?? ''),
     venue:       String(j.venue ?? ''),
+    venueId:     j.venue_id ? String(j.venue_id) : undefined,
     note:        j.note ? String(j.note) : undefined,
     homeScore:   parseInt2(j.home_score),
     awayScore:   parseInt2(j.away_score),
@@ -383,6 +386,22 @@ export async function fetchCoach(id: string | number) {
   return (await jsonObject(res)) as import('./types').CoachFull | null;
 }
 
+export async function fetchVenue(id: string | number): Promise<import('./types').VenuePublic | null> {
+  const res = await fetch(`${API_ORIGIN}/api/venues/${id}`, { cache: 'no-store' });
+  if (!res.ok) return null;
+  const j = await jsonObject(res);
+  if (!j) return null;
+  const rows = Array.isArray(j.matches) ? j.matches : [];
+  return {
+    ...(j as unknown as import('./types').VenuePublic),
+    competitions: Array.isArray(j.competitions) ? j.competitions : [],
+    top_teams: Array.isArray(j.top_teams) ? j.top_teams : [],
+    matches: rows
+      .filter((m: unknown): m is Record<string, unknown> => typeof m === 'object' && m !== null)
+      .map(parseHomeMatch),
+  };
+}
+
 export async function fetchClub(id: string | number) {
   const res = await fetch(`${API_ORIGIN}/api/clubs/${id}`, { cache: 'no-store' });
   if (!res.ok) return null;
@@ -390,7 +409,7 @@ export async function fetchClub(id: string | number) {
 }
 
 export async function fetchSearch(q: string): Promise<import('./types').SearchResults> {
-  const empty = { clubs: [], players: [], coaches: [] };
+  const empty = { venues: [], clubs: [], players: [], coaches: [] };
   const term = q.trim();
   if (term.length < 2) return empty;
   const res = await fetch(`${API_ORIGIN}/api/search?q=${encodeURIComponent(term)}`, { cache: 'no-store' });
@@ -400,7 +419,7 @@ export async function fetchSearch(q: string): Promise<import('./types').SearchRe
   const j = await jsonObject(res);
   const arr = (v: unknown) => (Array.isArray(v) ? v : []);
   return j
-    ? { clubs: arr(j.clubs), players: arr(j.players), coaches: arr(j.coaches) } as import('./types').SearchResults
+    ? { venues: arr(j.venues), clubs: arr(j.clubs), players: arr(j.players), coaches: arr(j.coaches) } as import('./types').SearchResults
     : empty;
 }
 

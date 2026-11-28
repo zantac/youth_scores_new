@@ -30,9 +30,10 @@ STATIC_PATHS = [
 
 def _entity_models() -> dict:
     """slug -> (Model, extra filter or None). Imported lazily to dodge cycles."""
-    from app.models import Club, Coach, Competition, Match, Player, Team
+    from app.models import Club, Coach, Competition, Match, Player, Team, Venue
 
     return {
+        "venue": (Venue, None),
         "competition": (Competition, None),
         "club": (Club, None),
         "team": (Team, None),

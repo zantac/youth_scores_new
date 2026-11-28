@@ -11,6 +11,8 @@ export interface Venue {
   venue_id: string;
   name: string | Localized;
   url?: string;
+  /** Matches linked to this venue (absent on older backends). */
+  matches?: number;
 }
 
 export interface NewsItem {
@@ -116,6 +118,8 @@ export interface Match {
   homeTeamId: string;
   awayTeamId: string;
   venue: string;
+  /** Set when the venue is linked to the directory — the venue page id. */
+  venueId?: string;
   status: string;
   note?: string;
   homeScore?: number;
@@ -195,6 +199,7 @@ export interface HomeMatch {
   status: string;
   group: string;
   venue: string;
+  venueId?: string;
   note?: string;
   homeScore?: number;
   awayScore?: number;
@@ -214,7 +219,7 @@ export interface MatchLineup { home: MatchLineupSide; away: MatchLineupSide; }
 export interface MatchFull {
   id: number;
   competition: { id: number; name: Localized; age?: Localized | null } | null;
-  date: string; time: string; week: string | null; group?: string | null; venue: string | null; note?: string | null; status: string;
+  date: string; time: string; week: string | null; group?: string | null; venue: string | null; venue_id?: number | null; note?: string | null; status: string;
   home: { id: number; name: Localized | string; clubName?: Localized | string; logo?: string };
   away: { id: number; name: Localized | string; clubName?: Localized | string; logo?: string };
   home_score: number | null; away_score: number | null;
@@ -288,7 +293,19 @@ export interface ClubListItem { id: number; name: Localized; city: Localized | n
 export interface SearchClub   { id: number; name: Localized; city: Localized | null; logo: string | null; }
 export interface SearchPlayer { id: number; name: Localized; birth_year: number; position: Localized | null; club: Localized | null; photo: string | null; }
 export interface SearchCoach  { id: number; name: Localized; role: Localized | null; club: Localized | null; photo: string | null; }
-export interface SearchResults { clubs: SearchClub[]; players: SearchPlayer[]; coaches: SearchCoach[]; }
+export interface SearchVenue  { id: number; name: Localized; matches: number; }
+export interface SearchResults { venues: SearchVenue[]; clubs: SearchClub[]; players: SearchPlayer[]; coaches: SearchCoach[]; }
+
+// ── Public venue page ───────────────────────────────────────────────────────
+export interface VenueCompetition { id: number; title: Localized; matches: number; season: { id: number; name: Localized | null } | null; }
+export interface VenueTopTeam { id: string; name: string | Localized; clubName?: string | Localized; logo?: string | null; matches: number; }
+export interface VenuePublic {
+  id: number; name: Localized; url: string | null;
+  stats: { matches: number; played: number; goals: number; avg_goals: number | null; competitions: number; teams: number };
+  competitions: VenueCompetition[];
+  top_teams: VenueTopTeam[];
+  matches: HomeMatch[];
+}
 
 export interface TeamStaffMember { id: number; name: Localized; photo: string | null; role: Localized | null; current: boolean; }
 export interface TeamRosterPlayer { id: number; name: Localized; photo: string | null; shirt: number | null; position: Localized | null; birth_year: number; current: boolean; guest?: boolean; }

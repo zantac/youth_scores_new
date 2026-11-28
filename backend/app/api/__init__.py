@@ -130,6 +130,21 @@ def coach_detail(coach_id: int):
     return jsonify(serializers.coach_full(c))
 
 
+@api_bp.get("/api/venues/<int:venue_id>")
+def venue_detail(venue_id: int):
+    from app.models import Venue
+
+    v = Venue.query.get(venue_id)
+    if v is None:
+        return jsonify({"error": "not found"}), 404
+    base = _base_url()
+    build = lambda: serializers.venue_public(v, base)  # noqa: E731
+    # A ground's history changes slowly; 60s server cache, bypassed on no-store.
+    if _fresh_requested():
+        return jsonify(build())
+    return jsonify(cache.get_or_compute(f"venue:{venue_id}:{base}", 60, build))
+
+
 @api_bp.get("/api/clubs")
 def clubs_index():
     return jsonify(serializers.clubs_index())
@@ -144,7 +159,7 @@ def search():
     # DoS lever without a per-IP cap.
     q = (request.args.get("q") or "").strip()
     if len(q) < 2:
-        return jsonify({"clubs": [], "players": [], "coaches": []})
+        return jsonify({"venues": [], "clubs": [], "players": [], "coaches": []})
     return jsonify(serializers.search_all(q))
 
 

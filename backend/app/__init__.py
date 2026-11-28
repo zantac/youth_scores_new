@@ -838,6 +838,40 @@ def _club_share_page(index_abs: str, item_id: int | None = None):
     return _render_share_page(index_abs, meta, schema_type="SportsOrganization")
 
 
+def _venue_share_meta(venue_id: int) -> dict | None:
+    """Venue preview: the ground's name and how many matches it hosted, with its
+    map link in the JSON-LD. None when the venue doesn't exist."""
+    import sqlalchemy as sa
+
+    from app.extensions import db
+    from app.models import Match, Venue
+
+    v = db.session.get(Venue, venue_id)
+    if v is None:
+        return None
+    name = (v.name_ar or v.name_en or "ملعب").strip()
+    n = (db.session.query(sa.func.count(Match.id))
+         .filter(Match.venue_id == v.id, Match.deleted_at.is_(None)).scalar() or 0)
+    extra = {"address": name}
+    if (v.url or "").strip():
+        extra["hasMap"] = v.url.strip()
+    return {"title": name,
+            "description": f"{n} مباراة على هذا الملعب" if n else "",
+            "jsonld_extra": extra}
+
+
+def _venue_share_page(index_abs: str, item_id: int | None = None):
+    """Venue preview. ``item_id`` serves the /venue/<id> path form; falls back to ?id=."""
+    from flask import request
+
+    try:
+        vid = item_id if item_id is not None else int(request.args.get("id", ""))
+        meta = _venue_share_meta(vid)
+    except (TypeError, ValueError):
+        return None
+    return _render_share_page(index_abs, meta, schema_type="StadiumOrArena")
+
+
 def _team_share_meta(team_id: int) -> dict | None:
     """Title (club name + age) + the academy/sponsor alias (description) + the
     club's logo for a shared team link. A team is a club's squad for one age
@@ -1436,6 +1470,7 @@ def create_app(config_name: str | None = None) -> Flask:
             "team": _team_share_page,
             "player": _player_share_page,
             "coach": _coach_share_page,
+            "venue": _venue_share_page,
         }
         if not _is_tla3bny_host():
             head = path.split("/", 1)[0]
@@ -1479,6 +1514,7 @@ def create_app(config_name: str | None = None) -> Flask:
                 "team": _team_share_page,
                 "player": _player_share_page,
                 "coach": _coach_share_page,
+                "venue": _venue_share_page,
             }
             page = path.strip("/")
             shared = None
