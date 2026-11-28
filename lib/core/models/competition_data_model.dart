@@ -79,6 +79,8 @@ class Match {
   final String homeTeamId;
   final String awayTeamId;
   final String venue;
+  /// Set when the venue is linked to the directory — opens its venue page.
+  final String? venueId;
   final String status;
   final String? note;
   final int? homeScore;
@@ -106,6 +108,7 @@ class Match {
     required this.homeTeamId,
     required this.awayTeamId,
     required this.venue,
+    this.venueId,
     required this.status,
     this.note,
     this.homeScore,
@@ -150,6 +153,7 @@ class Match {
     homeTeamId:  json['home_team_id']?.toString() ?? '',
     awayTeamId:  json['away_team_id']?.toString() ?? '',
     venue:       json['venue']?.toString() ?? '',
+    venueId:     (json['venue_id']?.toString().isNotEmpty ?? false) ? json['venue_id'].toString() : null,
     status:      json['status']?.toString() ?? '',
     note:        json['note']?.toString(),
     homeScore:   _parseInt(json['home_score']),

@@ -9,6 +9,7 @@ import '../../core/services/admin_api.dart';
 import 'admin_error.dart';
 import 'admin_match_editor_screen.dart';
 import 'admin_new_match_screen.dart';
+import 'venue_autocomplete_field.dart';
 
 /// Matches for one competition — filterable list, tap to edit, + to add. Mirrors
 /// the match list in the web MatchesEntry.
@@ -1087,7 +1088,7 @@ class _BulkEditSheetState extends State<_BulkEditSheet> {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: TextField(
+              child: VenueAutocompleteField(
                 controller: _venue,
                 style: TextStyle(color: AppColors.white, fontSize: 13),
                 decoration: _dec(isAr ? 'الملعب' : 'Venue'),

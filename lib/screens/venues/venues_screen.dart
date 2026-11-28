@@ -3,10 +3,12 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/l10n/app_l10n.dart';
 import '../../core/providers/app_provider.dart';
+import '../../core/utils/arabic_fold.dart';
 import '../../core/utils/safe_launch.dart';
 import '../../widgets/common/empty_widget.dart';
 import '../../widgets/common/loading_widget.dart';
 import '../../widgets/common/search_field.dart';
+import 'venue_detail_screen.dart';
 
 class VenuesScreen extends StatefulWidget {
   const VenuesScreen({super.key});
@@ -44,12 +46,16 @@ class _VenuesScreenState extends State<VenuesScreen> {
 
     final locale = provider.locale;
     final all    = provider.config?.venues ?? [];
-    final venues = _query.isEmpty
-        ? all
-        : all
-            .where((v) =>
-                v.getName(locale).toLowerCase().contains(_query.toLowerCase()))
-            .toList();
+    // Spelling-folded search ("الاميريه" finds "الأميرية"); busiest grounds
+    // first (when the backend sends counts), then by name.
+    final q = foldArabic(_query);
+    final venues = all
+        .where((v) => q.isEmpty || foldArabic(v.getName(locale)).contains(q))
+        .toList()
+      ..sort((a, b) {
+        final byCount = (b.matches ?? 0).compareTo(a.matches ?? 0);
+        return byCount != 0 ? byCount : a.getName(locale).compareTo(b.getName(locale));
+      });
 
     return Column(
       children: [
@@ -71,11 +77,17 @@ class _VenuesScreenState extends State<VenuesScreen> {
                       itemCount: venues.length,
                       itemBuilder: (_, i) {
                         final v = venues[i];
+                        final n = v.matches ?? 0;
+                        final vid = int.tryParse(v.id);
                         return Card(
                           child: ListTile(
                             leading: Icon(Icons.stadium, color: AppColors.aqua),
                             title: Text(v.getName(locale),
                                 style: TextStyle(color: AppColors.white)),
+                            subtitle: n > 0
+                                ? Text(locale == 'ar' ? '$n مباراة' : '$n matches',
+                                    style: TextStyle(color: AppColors.hint, fontSize: 11))
+                                : null,
                             trailing: v.url != null
                                 ? IconButton(
                                     icon: Icon(Icons.map_outlined,
@@ -84,8 +96,14 @@ class _VenuesScreenState extends State<VenuesScreen> {
                                     onPressed: () => launchExternal(safeUri(v.url)),
                                   )
                                 : null,
-                            onTap: v.url != null
-                                ? () => launchExternal(safeUri(v.url))
+                            // The card opens the venue's page; the map icon
+                            // still jumps straight to the map.
+                            onTap: vid != null
+                                ? () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                          builder: (_) => VenueDetailScreen(venueId: vid)),
+                                    )
                                 : null,
                           ),
                         );

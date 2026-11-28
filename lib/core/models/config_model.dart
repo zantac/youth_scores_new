@@ -208,8 +208,10 @@ class Venue {
   final String id;
   final Map<String, String> name;
   final String? url;
+  /// Matches linked to this venue (absent on older backends).
+  final int? matches;
 
-  const Venue({required this.id, required this.name, this.url});
+  const Venue({required this.id, required this.name, this.url, this.matches});
 
   String getName(String locale) =>
       name[locale] ?? name['ar'] ?? name['en'] ?? '';
@@ -228,6 +230,7 @@ class Venue {
       id: json['venue_id']?.toString() ?? '',
       name: nameMap,
       url: json['url']?.toString(),
+      matches: (json['matches'] as num?)?.toInt(),
     );
   }
 }

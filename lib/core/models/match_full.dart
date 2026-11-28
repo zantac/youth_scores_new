@@ -147,6 +147,8 @@ class MatchFull {
   final String week;
   final String group;
   final String venue;
+  /// The directory venue's id when linked — opens its venue page.
+  final int? venueId;
   final String note;
   final String status;
   final MatchSide home;
@@ -171,6 +173,7 @@ class MatchFull {
     required this.week,
     this.group = '',
     required this.venue,
+    this.venueId,
     required this.note,
     required this.status,
     required this.home,
@@ -217,6 +220,7 @@ class MatchFull {
       week: _ps(j['week']),
       group: _ps(j['group']),
       venue: _ps(j['venue']),
+      venueId: _pi(j['venue_id']),
       note: _ps(j['note']),
       status: _ps(j['status']),
       home: MatchSide.fromJson(side('home')),

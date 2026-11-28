@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import '../models/admin/match_entry.dart';
 import '../models/admin/admin_data.dart';
 import '../models/admin/structure_models.dart';
+import '../models/admin/venue_cleanup.dart';
 
 /// A logged-in admin user, as returned by `/api/auth/login` and `/api/auth/me`.
 class AdminUser {
@@ -368,6 +369,37 @@ class AdminApi {
 
   Future<void> deleteVenue(String token, int id) =>
       _send(token, 'DELETE', '/api/admin/venues/$id');
+
+  // ── Venue cleanup: link typed match venues to the directory ─────────────────
+  Future<VenueCleanupData> venueCleanup(String token) async =>
+      VenueCleanupData.fromJson(await _get(token, '/api/admin/venue-cleanup'));
+
+  /// Link every match typed with one of [texts] to [venueId], or to a new venue
+  /// built from [newVenue] {name_ar, url}. Returns (linked count, the venue).
+  Future<(int, AdminVenue)> linkVenueTexts(String token, List<String> texts,
+      {int? venueId, Map<String, dynamic>? newVenue}) async {
+    final r = await _send(token, 'POST', '/api/admin/venue-cleanup/link', {
+      'texts': texts,
+      if (venueId != null) 'venue_id': venueId else 'new_venue': newVenue,
+    });
+    return (
+      (r['linked'] as num?)?.toInt() ?? 0,
+      AdminVenue.fromJson((r['venue'] as Map).cast<String, dynamic>()),
+    );
+  }
+
+  Future<int> unlinkVenueTexts(String token, List<String> texts) async =>
+      ((await _send(token, 'POST', '/api/admin/venue-cleanup/unlink', {'texts': texts}))['unlinked']
+              as num?)
+          ?.toInt() ??
+      0;
+
+  /// Fold duplicate directory venue [from] into [into]; returns matches moved.
+  Future<int> mergeVenue(String token, int from, int into) async =>
+      ((await _send(token, 'POST', '/api/admin/venues/$from/merge', {'into': into}))['moved']
+              as num?)
+          ?.toInt() ??
+      0;
 
   // ── Content: ads ────────────────────────────────────────────────────────────
   Future<List<AdminAd>> listAds(String token) async =>

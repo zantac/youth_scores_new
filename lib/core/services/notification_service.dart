@@ -15,6 +15,7 @@ import '../../screens/player/player_detail_screen.dart';
 import '../../screens/team/team_profile_screen.dart';
 import '../../screens/team/team_detail_screen.dart';
 import '../../screens/venues/venues_screen.dart';
+import '../../screens/venues/venue_detail_screen.dart';
 
 /// Global navigator so a notification tap can push a screen from anywhere.
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -215,10 +216,16 @@ class NotificationService {
       return;
     }
 
-    // A "new venue" push (/venues) carries no id — open the venues list. Without
-    // this it fell through the id guard below and the tap opened Home.
+    // A venue page (/venue/<id>/) opens that venue. A "new venue" push
+    // (/venues) carries no id — open the venues list. Without this it fell
+    // through the id guard below and the tap opened Home.
     if (target.startsWith('venue')) {
-      nav.push(MaterialPageRoute(builder: (_) => const VenuesScreen()));
+      final venueId = target == 'venue' ? int.tryParse(id ?? '') : null;
+      nav.push(MaterialPageRoute(
+        builder: (_) => venueId != null
+            ? VenueDetailScreen(venueId: venueId)
+            : const VenuesScreen(),
+      ));
       return;
     }
 

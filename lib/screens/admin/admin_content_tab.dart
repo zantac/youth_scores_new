@@ -7,6 +7,7 @@ import '../../core/providers/app_provider.dart';
 import '../../core/services/admin_api.dart';
 import 'admin_error.dart';
 import 'admin_upload_button.dart';
+import 'admin_venue_cleanup.dart';
 
 /// Content tab — mirrors the website's /admin/content: News and Venues. Ads
 /// moved to their own top-level tab (see AdminAdsTab).
@@ -18,7 +19,7 @@ class AdminContentTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final isAr = context.watch<AppProvider>().locale == 'ar';
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Column(
         children: [
           TabBar(
@@ -28,11 +29,12 @@ class AdminContentTab extends StatelessWidget {
             tabs: [
               Tab(text: isAr ? 'الأخبار' : 'News'),
               Tab(text: isAr ? 'الملاعب' : 'Venues'),
+              Tab(text: isAr ? 'توحيد الملاعب' : 'Venue cleanup'),
             ],
           ),
           const Expanded(
             child: TabBarView(
-              children: [_NewsSection(), _VenuesSection()],
+              children: [_NewsSection(), _VenuesSection(), AdminVenueCleanupSection()],
             ),
           ),
         ],

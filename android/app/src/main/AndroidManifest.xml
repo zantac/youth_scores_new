@@ -58,6 +58,8 @@
                      links opened the browser even though _route handles them. -->
                 <data android:pathPrefix="/match"/>
                 <data android:pathPrefix="/coach"/>
+                <!-- Venue pages (/venue/<id>/) — the prefix also covers /venues. -->
+                <data android:pathPrefix="/venue"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

@@ -57,6 +57,7 @@ class HomeMatch {
   final String status;
   final String group;
   final String venue;
+  final String? venueId;
   final String? note;
   final int? homeScore;
   final int? awayScore;
@@ -73,6 +74,7 @@ class HomeMatch {
     required this.status,
     required this.group,
     required this.venue,
+    this.venueId,
     this.note,
     this.homeScore,
     this.awayScore,
@@ -90,6 +92,7 @@ class HomeMatch {
         status: j['status']?.toString() ?? '',
         group: j['group']?.toString() ?? '',
         venue: j['venue']?.toString() ?? '',
+        venueId: (j['venue_id']?.toString().isNotEmpty ?? false) ? j['venue_id'].toString() : null,
         note: j['note']?.toString(),
         homeScore: _pInt(j['home_score']),
         awayScore: _pInt(j['away_score']),
@@ -118,6 +121,7 @@ class HomeMatch {
         homeTeamId: homeTeam?.id ?? '',
         awayTeamId: awayTeam?.id ?? '',
         venue: venue,
+        venueId: venueId,
         status: status,
         note: note,
         homeScore: homeScore,

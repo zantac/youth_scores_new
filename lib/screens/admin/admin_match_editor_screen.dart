@@ -10,6 +10,7 @@ import '../../core/services/admin_api.dart';
 import 'admin_content_tab.dart' show showNewsEditor;
 import 'admin_error.dart';
 import 'admin_widgets.dart';
+import 'venue_autocomplete_field.dart';
 
 /// Edit an existing match: score, status, schedule, venue, note, stage/group,
 /// goals, cards, line-up and substitutions. Mirrors the web MatchEditor.
@@ -469,7 +470,7 @@ class _AdminMatchEditorScreenState extends State<AdminMatchEditorScreen> {
             Expanded(
               child: AdminField(
                 label: isAr ? 'الملعب' : 'Venue',
-                child: TextField(
+                child: VenueAutocompleteField(
                   controller: _venue,
                   style: TextStyle(color: AppColors.white),
                   decoration: adminInputDecoration(),
