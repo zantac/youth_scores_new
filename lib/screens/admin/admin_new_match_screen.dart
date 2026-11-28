@@ -7,6 +7,7 @@ import '../../core/providers/app_provider.dart';
 import '../../core/services/admin_api.dart';
 import 'admin_error.dart';
 import 'admin_widgets.dart';
+import 'venue_autocomplete_field.dart';
 
 /// Create a fixture in a competition. Mirrors the web NewMatchForm (league
 /// case): pick the two teams, date/time, week, venue and status.
@@ -205,7 +206,7 @@ class _AdminNewMatchScreenState extends State<AdminNewMatchScreen> {
           ]),
           AdminField(
             label: isAr ? 'الملعب' : 'Venue',
-            child: TextField(
+            child: VenueAutocompleteField(
               controller: _venue,
               style: TextStyle(color: AppColors.white),
               decoration: adminInputDecoration(),

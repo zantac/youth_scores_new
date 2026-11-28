@@ -3,6 +3,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/models/competition_data_model.dart';
 import '../../core/utils/date_utils.dart';
 import '../common/cached_logo.dart';
+import '../../screens/venues/venue_detail_screen.dart';
 
 class MatchCard extends StatelessWidget {
   final Match match;
@@ -10,6 +11,8 @@ class MatchCard extends StatelessWidget {
   final Team? awayTeam;
   final VoidCallback? onTap;
   final String locale;
+  /// Tapping a linked venue opens its page; off on the venue page itself.
+  final bool linkVenue;
 
   const MatchCard({
     super.key,
@@ -18,6 +21,7 @@ class MatchCard extends StatelessWidget {
     this.awayTeam,
     this.onTap,
     this.locale = 'ar',
+    this.linkVenue = true,
   });
 
   @override
@@ -33,17 +37,41 @@ class MatchCard extends StatelessWidget {
               _buildTeamRow(),
               if (match.venue.isNotEmpty) ...[
                 const SizedBox(height: 4),
-                Text(
-                  match.venue,
-                  style: TextStyle(color: AppColors.hint, fontSize: 11),
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                _venue(context),
               ],
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _venue(BuildContext context) {
+    final vid = int.tryParse(match.venueId ?? '');
+    final linked = linkVenue && vid != null;
+    final text = Text(
+      linked ? '🏟️ ${match.venue}' : match.venue,
+      style: TextStyle(
+        color: linked ? AppColors.teal : AppColors.hint,
+        fontSize: 11,
+        decoration: linked ? TextDecoration.underline : null,
+        decorationColor: AppColors.teal.withValues(alpha: 0.5),
+      ),
+      textAlign: TextAlign.center,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    if (!linked) return text;
+    // Its own tap target, so it opens the venue instead of the card's match.
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => VenueDetailScreen(venueId: vid)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        child: text,
       ),
     );
   }

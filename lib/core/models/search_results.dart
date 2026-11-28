@@ -81,20 +81,37 @@ class SearchCoach {
       );
 }
 
-/// Global search results — teams, players and coaches — from `/api/search`.
+class SearchVenue {
+  final int id;
+  final Map<String, String> name;
+  final int matches;
+  const SearchVenue({required this.id, required this.name, this.matches = 0});
+
+  String getName(String locale) => pickLocale(name, locale);
+
+  factory SearchVenue.fromJson(Map<String, dynamic> j) => SearchVenue(
+        id: (j['id'] as num?)?.toInt() ?? 0,
+        name: localizedMap(j['name']),
+        matches: (j['matches'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// Global search results — teams, players, coaches and venues — from `/api/search`.
 class SearchResults {
   final List<SearchClub> clubs;
   final List<SearchPlayer> players;
   final List<SearchCoach> coaches;
+  final List<SearchVenue> venues;
   const SearchResults({
     this.clubs = const [],
     this.players = const [],
     this.coaches = const [],
+    this.venues = const [],
   });
 
   static const empty = SearchResults();
 
-  int get total => clubs.length + players.length + coaches.length;
+  int get total => clubs.length + players.length + coaches.length + venues.length;
   bool get isEmpty => total == 0;
 
   factory SearchResults.fromJson(Map<String, dynamic> j) => SearchResults(
@@ -109,6 +126,10 @@ class SearchResults {
         coaches: (j['coaches'] as List? ?? [])
             .whereType<Map<String, dynamic>>()
             .map(SearchCoach.fromJson)
+            .toList(),
+        venues: (j['venues'] as List? ?? [])
+            .whereType<Map<String, dynamic>>()
+            .map(SearchVenue.fromJson)
             .toList(),
       );
 }

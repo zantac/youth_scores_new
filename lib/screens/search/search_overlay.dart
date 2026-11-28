@@ -11,6 +11,7 @@ import '../club/club_detail_screen.dart';
 import '../coach/coach_detail_screen.dart';
 import '../competition/competition_data_screen.dart';
 import '../player/player_detail_screen.dart';
+import '../venues/venue_detail_screen.dart';
 
 /// Opens the full-screen global search — the in-app twin of the website's
 /// SearchOverlay. Searches teams/players/coaches via `/api/search`, plus the
@@ -173,8 +174,8 @@ class _SearchScreenState extends State<_SearchScreen> {
                       isCollapsed: true,
                       border: InputBorder.none,
                       hintText: isAr
-                          ? 'ابحث عن بطولة أو فريق أو لاعب أو مدرب…'
-                          : 'Search competitions, teams, players, coaches…',
+                          ? 'ابحث عن بطولة أو فريق أو لاعب أو مدرب أو ملعب…'
+                          : 'Search competitions, teams, players, coaches, venues…',
                       hintStyle: TextStyle(color: AppColors.hint, fontSize: 13),
                     ),
                   ),
@@ -300,6 +301,23 @@ class _SearchScreenState extends State<_SearchScreen> {
                   ].where((s) => s.isNotEmpty).join(' · '),
                   isAr: isAr,
                   onTap: () => _go(CoachDetailScreen(coachId: c.id)),
+                ),
+            ],
+          ),
+        if (_res.venues.isNotEmpty)
+          _section(
+            isAr ? 'الملاعب' : 'Venues',
+            [
+              for (final v in _res.venues)
+                _row(
+                  leading: _avatar(null, '🏟️'),
+                  round: false,
+                  title: v.getName(locale),
+                  sub: v.matches > 0
+                      ? (isAr ? '${v.matches} مباراة' : '${v.matches} matches')
+                      : '',
+                  isAr: isAr,
+                  onTap: () => _go(VenueDetailScreen(venueId: v.id)),
                 ),
             ],
           ),

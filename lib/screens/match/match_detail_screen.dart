@@ -11,6 +11,7 @@ import '../../core/utils/group_utils.dart';
 import '../../widgets/common/cached_logo.dart';
 import '../player/player_detail_screen.dart';
 import '../team/team_detail_screen.dart';
+import '../venues/venue_detail_screen.dart';
 
 /// Match centre — fetches the full match by id (goals, cards, subs, line-up) so
 /// it works from anywhere, including the aggregate home feed, and refreshes
@@ -196,8 +197,28 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
           ),
           if (m.venue.isNotEmpty) ...[
             const SizedBox(height: 14),
-            Text('🏟️ ${m.venue}',
-                style: TextStyle(color: AppColors.hint, fontSize: 11)),
+            // A linked venue opens its page.
+            m.venueId != null
+                ? InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => VenueDetailScreen(venueId: m.venueId!)),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      child: Text('🏟️ ${m.venue}',
+                          style: TextStyle(
+                            color: AppColors.teal,
+                            fontSize: 11,
+                            decoration: TextDecoration.underline,
+                            decorationColor: AppColors.teal.withValues(alpha: 0.5),
+                          )),
+                    ),
+                  )
+                : Text('🏟️ ${m.venue}',
+                    style: TextStyle(color: AppColors.hint, fontSize: 11)),
           ],
           if (m.note.isNotEmpty) ...[
             const SizedBox(height: 10),

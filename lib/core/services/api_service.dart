@@ -7,6 +7,7 @@ import '../models/home_match.dart';
 import '../models/match_full.dart';
 import '../models/profile_models.dart';
 import '../models/search_results.dart';
+import '../models/venue_public.dart';
 
 class ApiService {
   static const _configUrl = 'https://www.youthscores.org/api/config';
@@ -125,6 +126,10 @@ class ApiService {
 
   Future<CoachFull> fetchCoach(int id) async =>
       CoachFull.fromJson(await _getJson('/api/coaches/$id'));
+
+  /// A ground's page (`/api/venues/<id>`): map link, numbers, linked matches.
+  Future<VenuePublic> fetchVenue(int id) async =>
+      VenuePublic.fromJson(await _getJson('/api/venues/$id'));
 
   Future<ClubPublic> fetchClub(int id) async =>
       ClubPublic.fromJson(await _getJson('/api/clubs/$id'));
