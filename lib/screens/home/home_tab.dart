@@ -51,6 +51,13 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   int _pastLimit = _kStep;
   int _futureLimit = _kStep;
   bool _didScroll = false;
+  // Settle window after landing on the nearest match (like the tla3bny feed):
+  // config-driven rows (ads) can arrive just after the jump and shift the list,
+  // so for a moment we re-pin the anchor whenever its row index moves — until
+  // the user touches the list.
+  DateTime? _settleUntil;
+  int? _pinnedIndex;
+  static const _kSettle = Duration(milliseconds: 1500);
   // Home feed tab: false = All (every competition/team), true = Favourites
   // (only followed competitions/teams). Defaults to All.
   bool _favOnly = false;
@@ -192,6 +199,27 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
       if (i != null) {
         _didScroll = true;
         _itemCtrl.jumpTo(index: i);
+        _pinnedIndex = i;
+        _settleUntil = DateTime.now().add(_kSettle);
+      }
+    });
+  }
+
+  /// During the settle window, keep the anchor match on top if rows above it
+  /// changed (e.g. a feed ad row was inserted once the config loaded).
+  void _repinIfSettling() {
+    final until = _settleUntil;
+    if (until == null) return;
+    if (DateTime.now().isAfter(until)) {
+      _settleUntil = null;
+      return;
+    }
+    final i = _anchorScrollIndex();
+    if (i == null || i == _pinnedIndex) return;
+    _pinnedIndex = i;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _itemCtrl.isAttached && _settleUntil != null) {
+        _itemCtrl.jumpTo(index: i);
       }
     });
   }
@@ -235,8 +263,10 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   }
 
   // The row to scroll to: the anchor match's row, pulled up to include the
-  // date / competition / group headers printed right above it, so the match
-  // keeps its context on screen. Falls back to the anchor date's header.
+  // competition / group headers printed right above it so the match keeps its
+  // context — but NOT the day header: landing on the date pushed the match
+  // itself down the screen (the tla3bny feed anchors the same way). Falls back
+  // to the anchor date's header when there's no match to land on.
   int? _anchorScrollIndex() {
     final id = _anchorMatchId();
     if (id == null) {
@@ -253,13 +283,11 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
     }
     if (mi < 0) return null;
     var start = mi;
-    while (start > 0 && _isHeaderRow(_rows[start - 1])) {
+    while (start > 0 && (_rows[start - 1] is _CompRow || _rows[start - 1] is _GroupRow)) {
       start--;
     }
     return start;
   }
-
-  bool _isHeaderRow(_Row r) => r is _DateRow || r is _CompRow || r is _GroupRow;
 
   /// Match ids an inline ad unit renders after, given its 1-based slot [position]
   /// (counted from the anchor date downward, so it sits in the natural
@@ -447,6 +475,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
       hasFollows: hasFollows,
       matches: matches,
     );
+    _repinIfSettling();
 
     return Column(
       children: [
@@ -458,11 +487,19 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
               await _load();
             },
             color: AppColors.aqua,
-            child: ScrollablePositionedList.builder(
-              itemScrollController: _itemCtrl,
-              physics: const AlwaysScrollableScrollPhysics(),
-              itemCount: _rows.length,
-              itemBuilder: (ctx, i) => _rowWidget(ctx, _rows[i], locale, provider),
+            // The user dragging the list ends the settle window at once, so a
+            // late re-pin never yanks the view out from under their finger.
+            child: NotificationListener<UserScrollNotification>(
+              onNotification: (_) {
+                _settleUntil = null;
+                return false;
+              },
+              child: ScrollablePositionedList.builder(
+                itemScrollController: _itemCtrl,
+                physics: const AlwaysScrollableScrollPhysics(),
+                itemCount: _rows.length,
+                itemBuilder: (ctx, i) => _rowWidget(ctx, _rows[i], locale, provider),
+              ),
             ),
           ),
         ),
