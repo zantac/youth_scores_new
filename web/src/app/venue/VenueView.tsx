@@ -49,8 +49,8 @@ function dayLabel(d: string, today: string, locale: string): string {
 
 function Stat({ v, label, color = 'text-text' }: { v: string | number; label: string; color?: string }) {
   return (
-    <div className="bg-gradient-to-b from-cardBg to-cardBg2 border border-bdr rounded-xl py-3 px-1 text-center">
-      <p className={`font-extrabold text-xl tnum ${color}`}>{v}</p>
+    <div className="bg-gradient-to-b from-cardBg to-cardBg2 border border-bdr rounded-xl py-2 px-1 text-center">
+      <p className={`font-extrabold text-lg leading-tight tnum ${color}`}>{v}</p>
       <p className="text-hint text-[10px] mt-0.5">{label}</p>
     </div>
   );
@@ -70,6 +70,10 @@ export default function VenueView({ id }: { id: string }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [copied, setCopied] = useState(false);
   const dayRefs = useRef(new Map<string, HTMLDivElement>());
+  // The venue header (name, map button, numbers) stays pinned while the match
+  // list scrolls under it; its live height offsets each day's scroll target.
+  const pinnedRef = useRef<HTMLDivElement>(null);
+  const [pinnedH, setPinnedH] = useState(0);
 
   useEffect(() => {
     if (!id) { setLoading(false); return; }
@@ -115,15 +119,24 @@ export default function VenueView({ id }: { id: string }) {
   const today = todayStr();
   const focus = useMemo(() => nearestDate(days.map(d => d.date), today), [days, today]);
 
+  useEffect(() => {
+    const el = pinnedRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setPinnedH(el.offsetHeight));
+    ro.observe(el);
+    setPinnedH(el.offsetHeight);
+    return () => ro.disconnect();
+  }, [v, loading]);
+
   // Expand + scroll to the nearest day whenever the list (or a filter) changes.
   useEffect(() => {
-    if (!focus) return;
+    if (!focus || loading) return;  // the list must be on the page to scroll to it
     setOpen(new Set([focus]));
     const t = setTimeout(() => {
       dayRefs.current.get(focus)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }, 50);
     return () => clearTimeout(t);
-  }, [focus]);
+  }, [focus, loading]);
 
   const name = v ? localize(v.name, locale) : '';
   useDocumentMeta(name, v ? (isAr ? `${v.stats.matches} مباراة على هذا الملعب` : `${v.stats.matches} matches at this venue`) : '');
@@ -148,41 +161,40 @@ export default function VenueView({ id }: { id: string }) {
   const s = v.stats;
   return (
     <div className="min-h-screen bg-darkBg pb-24">
-      <div className="sticky top-[var(--header-h,0px)] z-30 bg-cardBg/90 backdrop-blur border-b border-bdr flex items-center gap-3 px-4 py-3">
-        <button onClick={() => router.back()} className="text-aqua text-xl font-bold" aria-label={isAr ? 'رجوع' : 'Back'}>‹</button>
-        <span className="flex-1 text-aqua font-bold text-sm truncate">{name}</span>
-        <button onClick={share} className="text-aqua text-xs font-bold border border-aqua/30 rounded-lg px-2.5 py-1">
-          {copied ? (isAr ? '✓ تم النسخ' : '✓ Copied') : (isAr ? '↗ مشاركة' : '↗ Share')}
-        </button>
-      </div>
-
-      {/* Hero */}
-      <div className="relative overflow-hidden bg-gradient-to-b from-cardBg to-cardBg2 border-b border-bdr p-5">
-        <div className="absolute -left-10 -top-10 w-44 h-44 rounded-full bg-[radial-gradient(circle,rgb(var(--accent-rgb)/0.16),transparent_65%)]" />
-        <div className="relative flex items-center gap-4">
-          <div className="w-20 h-20 rounded-2xl grid place-items-center text-4xl bg-aqua/10 border border-aqua/20 flex-shrink-0">🏟️</div>
-          <div className="min-w-0">
-            <h1 className="text-xl font-extrabold leading-tight">{name}</h1>
-            <div className="flex flex-wrap gap-1.5 mt-2">
-              {s.competitions > 0 && <span className="text-[11px] text-teal bg-cardBg2 border border-bdr rounded-full px-2.5 py-0.5 tnum">{isAr ? `${s.competitions} بطولة` : `${s.competitions} competitions`}</span>}
-              {s.teams > 0 && <span className="text-[11px] text-teal bg-cardBg2 border border-bdr rounded-full px-2.5 py-0.5 tnum">{isAr ? `${s.teams} فريق` : `${s.teams} teams`}</span>}
+      {/* Pinned: venue header (back · name · share) + map button + numbers. */}
+      <div ref={pinnedRef} className="sticky top-[var(--header-h,0px)] z-30 bg-darkBg border-b border-bdr shadow-[0_10px_24px_-18px_rgba(0,0,0,0.8)]">
+        {/* Hero — kept compact since it stays on screen. */}
+        <div className="relative overflow-hidden bg-gradient-to-b from-cardBg to-cardBg2 border-b border-bdr px-4 py-3">
+          <div className="absolute -left-10 -top-10 w-44 h-44 rounded-full bg-[radial-gradient(circle,rgb(var(--accent-rgb)/0.16),transparent_65%)]" />
+          <div className="relative flex items-center gap-3">
+            <button onClick={() => router.back()} className="text-aqua text-2xl font-bold leading-none" aria-label={isAr ? 'رجوع' : 'Back'}>‹</button>
+            <div className="w-14 h-14 rounded-2xl grid place-items-center text-3xl bg-aqua/10 border border-aqua/20 flex-shrink-0">🏟️</div>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-lg font-extrabold leading-tight">{name}</h1>
+              <div className="flex flex-wrap gap-1.5 mt-1.5">
+                {s.competitions > 0 && <span className="text-[11px] text-teal bg-cardBg2 border border-bdr rounded-full px-2.5 py-0.5 tnum">{isAr ? `${s.competitions} بطولة` : `${s.competitions} competitions`}</span>}
+                {s.teams > 0 && <span className="text-[11px] text-teal bg-cardBg2 border border-bdr rounded-full px-2.5 py-0.5 tnum">{isAr ? `${s.teams} فريق` : `${s.teams} teams`}</span>}
+              </div>
             </div>
+            <button onClick={share} className="self-start text-aqua text-xs font-bold border border-aqua/30 rounded-lg px-2.5 py-1 flex-shrink-0">
+              {copied ? (isAr ? '✓ تم النسخ' : '✓ Copied') : (isAr ? '↗ مشاركة' : '↗ Share')}
+            </button>
           </div>
+          {mapUrl && (
+            <a href={mapUrl} target="_blank" rel="noopener noreferrer"
+              className="relative mt-3 flex items-center justify-center gap-2 w-full text-on-accent font-extrabold text-sm bg-aqua rounded-xl py-2 hover:opacity-90 transition-opacity">
+              📍 {isAr ? 'فتح في الخرائط' : 'Open in Maps'}
+            </a>
+          )}
         </div>
-        {mapUrl && (
-          <a href={mapUrl} target="_blank" rel="noopener noreferrer"
-            className="relative mt-4 flex items-center justify-center gap-2 w-full text-on-accent font-extrabold text-sm bg-aqua rounded-xl py-2.5 hover:opacity-90 transition-opacity">
-            📍 {isAr ? 'فتح في الخرائط' : 'Open in Maps'}
-          </a>
-        )}
-      </div>
 
-      {/* Numbers */}
-      <div className="px-4 pt-4 grid grid-cols-4 gap-2">
-        <Stat v={s.matches} label={isAr ? 'مباراة' : 'Matches'} />
-        <Stat v={s.played} label={isAr ? 'لُعبت' : 'Played'} color="text-aqua" />
-        <Stat v={s.goals} label={isAr ? 'هدف' : 'Goals'} color="text-gold" />
-        <Stat v={s.avg_goals ?? '—'} label={isAr ? 'هدف/مباراة' : 'Goals/match'} color="text-gold" />
+        {/* Numbers */}
+        <div className="px-4 py-2.5 grid grid-cols-4 gap-2">
+          <Stat v={s.matches} label={isAr ? 'مباراة' : 'Matches'} />
+          <Stat v={s.played} label={isAr ? 'لُعبت' : 'Played'} color="text-aqua" />
+          <Stat v={s.goals} label={isAr ? 'هدف' : 'Goals'} color="text-gold" />
+          <Stat v={s.avg_goals ?? '—'} label={isAr ? 'هدف/مباراة' : 'Goals/match'} color="text-gold" />
+        </div>
       </div>
 
       {/* Matches by date */}
@@ -216,7 +228,7 @@ export default function VenueView({ id }: { id: string }) {
             return (
               <div key={d.date || 'tbd'}
                 ref={el => { if (el) dayRefs.current.set(d.date, el); else dayRefs.current.delete(d.date); }}
-                className="scroll-mt-28">
+                style={{ scrollMarginTop: `calc(var(--header-h, 0px) + ${pinnedH + 8}px)` }}>
                 <button onClick={() => toggle(d.date)} aria-expanded={isOpen}
                   className={`w-full flex items-center gap-2 rounded-xl border px-3 py-2.5 text-start transition-colors ${
                     isToday ? 'bg-aqua/10 border-aqua/40' : 'bg-cardBg border-bdr hover:border-aqua/30'}`}>
