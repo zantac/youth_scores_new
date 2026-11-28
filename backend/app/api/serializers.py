@@ -1422,7 +1422,7 @@ def club_public(c: Club) -> dict:
 def venue_public(v: Venue, base_url: str) -> dict:
     """A ground's page: its map link, headline numbers and every match linked to
     it (newest first), with the competitions it hosted — and their seasons — for
-    the page's filters, and the teams that played there most."""
+    the page's filters."""
     matches = all_matches(base_url, venue_id=v.id, order="desc")["matches"]
     played = [m for m in matches if m["status"] == "completed"
               and m["home_score"] is not None and m["away_score"] is not None]
@@ -1442,16 +1442,7 @@ def venue_public(v: Venue, base_url: str) -> dict:
             }
         competitions[c["id"]]["matches"] += 1
 
-    # Teams by matches played here — a club's ground shows its own sides on top.
-    team_count: dict[str, int] = defaultdict(int)
-    team_dto: dict[str, dict] = {}
-    for m in matches:
-        for side in (m["home_team"], m["away_team"]):
-            if side:
-                team_count[side["id"]] += 1
-                team_dto.setdefault(side["id"], side)
-    top_teams = [{**team_dto[tid], "matches": n}
-                 for tid, n in sorted(team_count.items(), key=lambda kv: -kv[1])[:6]]
+    teams = {side["id"] for m in matches for side in (m["home_team"], m["away_team"]) if side}
 
     return {
         "id": v.id,
@@ -1463,10 +1454,9 @@ def venue_public(v: Venue, base_url: str) -> dict:
             "goals": goals,
             "avg_goals": round(goals / len(played), 2) if played else None,
             "competitions": len(competitions),
-            "teams": len(team_count),
+            "teams": len(teams),
         },
         "competitions": sorted(competitions.values(), key=lambda c: -c["matches"]),
-        "top_teams": top_teams,
         "matches": matches,
     }
 

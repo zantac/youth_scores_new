@@ -81,7 +81,6 @@ def test_venue_page_payload():
     assert [m["status"] for m in d["matches"]] == ["upcoming", "completed"]  # newest first
     assert d["competitions"][0]["id"] == ids["comp"]
     assert d["competitions"][0]["season"]["name"]["ar"] == "2026"
-    assert {t["matches"] for t in d["top_teams"]} == {2}
 
 
 def test_venue_with_no_matches_and_unknown_venue():

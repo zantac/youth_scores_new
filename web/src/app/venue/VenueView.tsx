@@ -1,12 +1,11 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { fetchVenue } from '@/lib/api';
 import { hrefFor } from '@/lib/links';
 import { useDocumentMeta } from '@/lib/useDocumentMeta';
-import { localize, formatMatchDate, safeUrl, teamNameLines, cloudinaryUrl } from '@/lib/utils';
-import TabStrip from '@/components/ui/TabStrip';
+import { localize, formatMatchDate, safeUrl, todayStr } from '@/lib/utils';
 import MatchCard from '@/components/competition/MatchCard';
 import { toMatch, toTeam } from '@/lib/homeMatch';
 import type { HomeMatch, VenuePublic } from '@/lib/types';
@@ -17,15 +16,35 @@ const Spinner = () => (
   </div>
 );
 
-const PAGE = 30;
-const TAB_SLUGS = ['upcoming', 'results'] as const;
-// Not played yet (or still running): everything except a final result.
-const isUpcoming = (m: HomeMatch) => m.status !== 'completed' && m.status !== 'cancelled';
-
-// The tab/filters live on the CURRENT path's query so a view is shareable.
+// The filters live on the CURRENT path's query so a view is shareable.
 function venueHref(search: string): string {
   const base = typeof window !== 'undefined' ? window.location.pathname : '/venue';
   return search ? `${base}?${search}` : base;
+}
+
+const dayNum = (d: string) => Math.round(Date.parse(`${d}T00:00:00Z`) / 86_400_000);
+
+/** The match date closest to today (a future date wins a tie), or null. */
+function nearestDate(dates: string[], today: string): string | null {
+  const t = dayNum(today);
+  let best: string | null = null;
+  let bestGap = Infinity;
+  for (const d of dates) {
+    if (!d) continue;
+    const diff = dayNum(d) - t;
+    const gap = Math.abs(diff) - (diff >= 0 ? 0.5 : 0);  // prefer upcoming on a tie
+    if (gap < bestGap) { bestGap = gap; best = d; }
+  }
+  return best;
+}
+
+/** "اليوم" / "غداً" / weekday + date — with the year when it isn't this year,
+ *  since a venue's history spans seasons. */
+function dayLabel(d: string, today: string, locale: string): string {
+  if (d.slice(0, 4) === today.slice(0, 4)) return formatMatchDate(d, locale);
+  const [y, mo, dd] = d.split('-').map(Number);
+  return new Date(y, (mo || 1) - 1, dd || 1).toLocaleDateString(
+    locale === 'ar' ? 'ar-EG' : 'en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 function Stat({ v, label, color = 'text-text' }: { v: string | number; label: string; color?: string }) {
@@ -37,9 +56,10 @@ function Stat({ v, label, color = 'text-text' }: { v: string | number; label: st
   );
 }
 
-// Venue page keyed by an explicit id: the ground's map link, headline numbers,
-// the teams that play there most, and its matches (upcoming / results) with
-// season + competition filters.
+// Venue page keyed by an explicit id. Its job: "how many matches are played here
+// on a given day, and who plays here today". So matches are one flat list grouped
+// by date (oldest → newest), every day collapsed to a header with its match count
+// except the day nearest today, which is expanded and scrolled into view.
 export default function VenueView({ id }: { id: string }) {
   const { locale } = useApp();
   const router = useRouter();
@@ -47,8 +67,9 @@ export default function VenueView({ id }: { id: string }) {
   const isAr = locale === 'ar';
   const [v, setV] = useState<VenuePublic | null>(null);
   const [loading, setLoading] = useState(true);
-  const [shown, setShown] = useState(PAGE);
+  const [open, setOpen] = useState<Set<string>>(new Set());
   const [copied, setCopied] = useState(false);
+  const dayRefs = useRef(new Map<string, HTMLDivElement>());
 
   useEffect(() => {
     if (!id) { setLoading(false); return; }
@@ -61,7 +82,6 @@ export default function VenueView({ id }: { id: string }) {
     if (val) q.set(k, val); else q.delete(k);
     if (k === 'season') q.delete('comp');  // a competition belongs to one season
     router.replace(venueHref(q.toString()), { scroll: false });
-    setShown(PAGE);
   };
   const season = params.get('season') ?? '';
   const comp = params.get('comp') ?? '';
@@ -78,17 +98,32 @@ export default function VenueView({ id }: { id: string }) {
     [v, season]);
   const compIds = useMemo(() => new Set(comps.map(c => c.id)), [comps]);
 
-  const filtered = useMemo(() => (v?.matches ?? []).filter(m =>
-    (!comp || String(m.competition.id) === comp) && (!season || compIds.has(m.competition.id))),
-  [v, comp, season, compIds]);
-  // Upcoming soonest-first; results newest-first (the server sends newest-first).
-  const upcoming = useMemo(() => filtered.filter(isUpcoming).reverse(), [filtered]);
-  const results = useMemo(() => filtered.filter(m => !isUpcoming(m)), [filtered]);
+  // One group per day, oldest first, each day by kickoff time; undated last.
+  const days = useMemo(() => {
+    const list = (v?.matches ?? []).filter(m =>
+      (!comp || String(m.competition.id) === comp) && (!season || compIds.has(m.competition.id)));
+    const byDate = new Map<string, HomeMatch[]>();
+    for (const m of list) (byDate.get(m.date) ?? byDate.set(m.date, []).get(m.date)!).push(m);
+    return [...byDate.entries()]
+      .sort(([a], [b]) => (!a ? 1 : !b ? -1 : a.localeCompare(b)))
+      .map(([date, items]) => ({
+        date,
+        items: items.sort((x, y) => (x.time || '99').localeCompare(y.time || '99')),
+      }));
+  }, [v, comp, season, compIds]);
 
-  const rawTab = (TAB_SLUGS as readonly string[]).indexOf(params.get('tab') ?? '');
-  // With no explicit tab, open on upcoming only when there is something coming.
-  const tab = rawTab >= 0 ? rawTab : (upcoming.length ? 0 : 1);
-  const list = tab === 0 ? upcoming : results;
+  const today = todayStr();
+  const focus = useMemo(() => nearestDate(days.map(d => d.date), today), [days, today]);
+
+  // Expand + scroll to the nearest day whenever the list (or a filter) changes.
+  useEffect(() => {
+    if (!focus) return;
+    setOpen(new Set([focus]));
+    const t = setTimeout(() => {
+      dayRefs.current.get(focus)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }, 50);
+    return () => clearTimeout(t);
+  }, [focus]);
 
   const name = v ? localize(v.name, locale) : '';
   useDocumentMeta(name, v ? (isAr ? `${v.stats.matches} مباراة على هذا الملعب` : `${v.stats.matches} matches at this venue`) : '');
@@ -105,13 +140,10 @@ export default function VenueView({ id }: { id: string }) {
       setCopied(true); setTimeout(() => setCopied(false), 2000);
     } catch { /* dismissed */ }
   };
-
-  // One date header per day, cards beneath with the competition named on each.
-  const rows: { date: string; items: HomeMatch[] }[] = [];
-  for (const m of list.slice(0, shown)) {
-    const last = rows[rows.length - 1];
-    if (last && last.date === m.date) last.items.push(m); else rows.push({ date: m.date, items: [m] });
-  }
+  const toggle = (d: string) => setOpen(o => {
+    const n = new Set(o); if (n.has(d)) n.delete(d); else n.add(d); return n;
+  });
+  const countLabel = (n: number) => (isAr ? `${n} مباراة` : `${n} ${n === 1 ? 'match' : 'matches'}`);
 
   const s = v.stats;
   return (
@@ -153,41 +185,12 @@ export default function VenueView({ id }: { id: string }) {
         <Stat v={s.avg_goals ?? '—'} label={isAr ? 'هدف/مباراة' : 'Goals/match'} color="text-gold" />
       </div>
 
-      {/* Teams that play here most */}
-      {v.top_teams.length > 0 && (
-        <div className="px-4 pt-5">
-          <h2 className="text-text font-bold text-sm mb-2">{isAr ? 'الأكثر لعبًا هنا' : 'Plays here most'}</h2>
-          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-            {v.top_teams.map(t => {
-              const lines = teamNameLines({ name: t.name, clubName: t.clubName }, locale);
-              return (
-                <button key={t.id} onClick={() => router.push(hrefFor('team', t.id))}
-                  className="flex-shrink-0 w-28 bg-cardBg border border-bdr rounded-xl p-2.5 text-center hover:border-aqua/30 transition-colors">
-                  {t.logo
-                    ? <img src={cloudinaryUrl(t.logo, 80)} alt="" className="w-9 h-9 mx-auto rounded-lg object-contain" />
-                    : <span className="w-9 h-9 mx-auto grid place-items-center rounded-lg bg-darkBg text-hint">🛡️</span>}
-                  <p className="text-text text-[11px] font-bold mt-1.5 leading-tight line-clamp-2">{lines.primary}</p>
-                  <p className="text-hint text-[10px] tnum mt-0.5">{isAr ? `${t.matches} مباراة` : `${t.matches} matches`}</p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Matches */}
-      <div className="pt-5">
-        <TabStrip
-          tabs={[
-            { label: `${isAr ? 'القادمة' : 'Upcoming'} (${upcoming.length})`, icon: '📅' },
-            { label: `${isAr ? 'النتائج' : 'Results'} (${results.length})`, icon: '🏁' },
-          ]}
-          current={tab}
-          onChange={i => setParam('tab', TAB_SLUGS[i])}
-        />
+      {/* Matches by date */}
+      <div className="px-4 pt-5">
+        <h2 className="text-text font-bold text-sm mb-2">{isAr ? 'المباريات حسب اليوم' : 'Matches by day'}</h2>
 
         {(seasons.length > 1 || v.competitions.length > 1) && (
-          <div className="px-4 pt-3 grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2 mb-3">
             <select value={season} onChange={e => setParam('season', e.target.value || null)}
               className="bg-cardBg border border-bdr rounded-xl px-3 py-2 text-text text-xs outline-none focus:border-aqua">
               <option value="">{isAr ? 'كل المواسم' : 'All seasons'}</option>
@@ -201,36 +204,45 @@ export default function VenueView({ id }: { id: string }) {
           </div>
         )}
 
-        <div className="px-4 pt-3">
-          {list.length === 0 && (
-            <p className="text-hint text-sm text-center py-10">
-              {tab === 0 ? (isAr ? 'لا توجد مباريات قادمة على هذا الملعب' : 'No upcoming matches here')
-                         : (isAr ? 'لا توجد نتائج بعد' : 'No results yet')}
-            </p>
-          )}
-          {rows.map(r => (
-            <div key={r.date || 'tbd'} className="mb-3">
-              <p className="text-teal text-xs font-bold mb-1.5">
-                {r.date ? formatMatchDate(r.date, locale) : (isAr ? 'موعد غير محدد' : 'Date TBD')}
-              </p>
-              {r.items.map(m => (
-                <div key={m.id}>
-                  <button onClick={() => router.push(hrefFor('competition', m.competition.id))}
-                    className="text-hint text-[10px] hover:text-aqua truncate max-w-full block mb-0.5">
-                    🏆 {localize(m.competition.title, locale)}
-                  </button>
-                  <MatchCard match={toMatch(m)} homeTeam={toTeam(m.homeTeam)} awayTeam={toTeam(m.awayTeam)}
-                    locale={locale} onClick={() => router.push(hrefFor('match', m.id))} />
-                </div>
-              ))}
-            </div>
-          ))}
-          {list.length > shown && (
-            <button onClick={() => setShown(n => n + PAGE)}
-              className="w-full text-sm font-bold py-2.5 rounded-xl border border-bdr text-teal bg-cardBg">
-              {isAr ? `عرض المزيد (${list.length - shown})` : `Show more (${list.length - shown})`}
-            </button>
-          )}
+        {days.length === 0 && (
+          <p className="text-hint text-sm text-center py-10">{isAr ? 'لا توجد مباريات على هذا الملعب' : 'No matches at this venue'}</p>
+        )}
+
+        <div className="space-y-2">
+          {days.map(d => {
+            const isOpen = open.has(d.date);
+            const isToday = d.date === today;
+            const past = !!d.date && d.date < today;
+            return (
+              <div key={d.date || 'tbd'}
+                ref={el => { if (el) dayRefs.current.set(d.date, el); else dayRefs.current.delete(d.date); }}
+                className="scroll-mt-28">
+                <button onClick={() => toggle(d.date)} aria-expanded={isOpen}
+                  className={`w-full flex items-center gap-2 rounded-xl border px-3 py-2.5 text-start transition-colors ${
+                    isToday ? 'bg-aqua/10 border-aqua/40' : 'bg-cardBg border-bdr hover:border-aqua/30'}`}>
+                  <span className={`flex-1 text-sm font-bold ${isToday ? 'text-aqua' : past ? 'text-hint' : 'text-text'}`}>
+                    {d.date ? dayLabel(d.date, today, locale) : (isAr ? 'موعد غير محدد' : 'Date TBD')}
+                  </span>
+                  <span className="text-[11px] text-teal tnum">{countLabel(d.items.length)}</span>
+                  <span className={`text-hint text-xs transition-transform ${isOpen ? 'rotate-90' : ''}`}>{isAr ? '‹' : '›'}</span>
+                </button>
+                {isOpen && (
+                  <div className="pt-2">
+                    {d.items.map(m => (
+                      <div key={m.id}>
+                        <button onClick={() => router.push(hrefFor('competition', m.competition.id))}
+                          className="text-hint text-[10px] hover:text-aqua truncate max-w-full block mb-0.5">
+                          🏆 {localize(m.competition.title, locale)}
+                        </button>
+                        <MatchCard match={toMatch(m)} homeTeam={toTeam(m.homeTeam)} awayTeam={toTeam(m.awayTeam)}
+                          locale={locale} onClick={() => router.push(hrefFor('match', m.id))} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
