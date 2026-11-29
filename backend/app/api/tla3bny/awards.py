@@ -38,7 +38,7 @@ from app.services import tla3bny_tables as tables
 
 from . import tla3bny_bp
 from .audit import _log
-from ._helpers import _err, _forbid, _int, _utcnow
+from ._helpers import _err, _forbid, _int, _today_local
 
 _FINISHED = TLA3BNY_MATCH_DONE
 
@@ -185,7 +185,7 @@ def _announce_award(award):
         competition_age_id=award.competition_age_id,
         award_id=award.id,
         title=title[:255], body=body, image_path=photo,
-        news_date=_utcnow().date(), is_published=True,
+        news_date=_today_local(), is_published=True,
         author_user_id=user.id if user else None,
     ))
 
@@ -253,7 +253,7 @@ def _announce_team_of_round(totr):
         team_of_round_id=totr.id,
         title=f"👕 {header} — أفضل {len(starters)}"[:255],
         body=body,
-        news_date=_utcnow().date(), is_published=True,
+        news_date=_today_local(), is_published=True,
         author_user_id=user.id if user else None,
     ))
 

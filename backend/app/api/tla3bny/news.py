@@ -11,7 +11,7 @@ from app.services import tla3bny_auth as auth
 from . import tla3bny_bp
 from ._helpers import (
     _bool, _clip, _err, _forbid, _fresh_requested, _parse_date, _read_payload,
-    _utcnow, save_upload,
+    _today_local, save_upload,
 )
 
 
@@ -107,7 +107,7 @@ def _write_news(n: Tla3bnyNews, data, files, creating: bool) -> None:
     if "date" in data:
         n.news_date = _parse_date(data.get("date"))
     elif creating:
-        n.news_date = _utcnow().date()
+        n.news_date = _today_local()
     if "is_published" in data:
         n.is_published = _bool(data.get("is_published"), True)
 
@@ -222,7 +222,7 @@ def upload_image():
 def home():
     """Today's matches + recent news for the tla3bny landing page."""
     def build():
-        today = _utcnow().date()
+        today = _today_local()
         todays = (
             Tla3bnyMatch.query.filter(Tla3bnyMatch.date == today)
             .order_by(Tla3bnyMatch.time.asc())

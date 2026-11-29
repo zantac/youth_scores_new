@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 
 import requests
-from flask import current_app
+from flask import current_app, has_app_context
 
 FCM_SEND_URL = "https://fcm.googleapis.com/v1/projects/{project_id}/messages:send"
 IID_TOPIC_URL = "https://iid.googleapis.com/iid/v1/{token}/rel/topics/{topic}"
@@ -254,6 +254,22 @@ def send_to_topic(topic: str, title: str, body: str, data: dict | None = None) -
     except Exception as exc:  # noqa: BLE001 - a failed push must not break the request
         current_app.logger.exception("FCM send error")
         return {"status": "error", "error": str(exc)}
+
+
+def _send_in_background(topic: str, title: str, body: str, data: dict | None = None) -> dict:
+    """send_to_topic off the request thread: each send is a blocking FCM round-trip,
+    so a live score save must not wait for several of them. Takes plain values only,
+    never ORM objects. Runs inline in dry-run mode, where nothing is sent."""
+    if not has_app_context() or not is_configured():
+        return send_to_topic(topic, title, body, data=data)
+    app = current_app._get_current_object()
+
+    def _run():
+        with app.app_context():
+            send_to_topic(topic, title, body, data=data)
+
+    _executor.submit(_run)
+    return {"status": "queued", "topic": topic}
 
 
 def subscribe_token_to_topic(token: str, topic: str) -> dict:
@@ -552,18 +568,18 @@ def notify_tla3bny_match_result(match) -> dict:
         "url": _t3_match_url(match, "events"),
     }
     results = {
-        "competition": send_to_topic(
+        "competition": _send_in_background(
             tla3bny_competition_topic(match.competition_id), title, body, data=data),
     }
     for tid in (match.home_team_id, match.away_team_id):
         if tid:
-            results[f"team_{tid}"] = send_to_topic(
+            results[f"team_{tid}"] = _send_in_background(
                 tla3bny_team_follow_topic(tid), title, body, data=data)
     # Devices that haven't followed any competition/team/player ride the broadcast
     # so every match result still reaches them — mirrors notify_tla3bny_round_results.
     # The android tag (type + match id) collapses any overlap with the competition
     # send into a single notification, so a follower is never double-notified.
-    results["broadcast"] = send_to_topic(TLA3BNY_TOPIC_RESULTS, title, body, data=data)
+    results["broadcast"] = _send_in_background(TLA3BNY_TOPIC_RESULTS, title, body, data=data)
     return results
 
 
@@ -579,7 +595,7 @@ def notify_tla3bny_player_goals(match, scorers: dict) -> dict:
     body = f"{home} {hs} - {as_} {away}"
     results = {}
     for pid, name in scorers.items():
-        results[pid] = send_to_topic(
+        results[pid] = _send_in_background(
             tla3bny_player_follow_topic(pid),
             f"⚽ {name or 'لاعبك'} سجّل!",
             body,
@@ -596,7 +612,7 @@ def notify_tla3bny_player_goals(match, scorers: dict) -> dict:
 def notify_tla3bny_lineup(match, team) -> dict:
     """Immediate: a team's lineup was posted for a match, to competition followers."""
     team_name = team.display_name() if team else "فريق"
-    return send_to_topic(
+    return _send_in_background(
         tla3bny_competition_topic(match.competition_id),
         f"تشكيلة — {_t3_comp_name(match.competition)}",
         f"تم إضافة تشكيلة {team_name}",

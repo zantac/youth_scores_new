@@ -1573,6 +1573,10 @@ class Tla3bnyMatch(TimestampMixin, db.Model):
                 hh, mm = (int(x) for x in self.time.split(":")[:2])
             except ValueError:
                 hh, mm = 0, 0
+            # A stored out-of-range time ("25:99") must not break every list
+            # and standings table this match appears in.
+            if not (0 <= hh <= 23 and 0 <= mm <= 59):
+                hh, mm = 0, 0
         return datetime(self.date.year, self.date.month, self.date.day, hh, mm)
 
     @property

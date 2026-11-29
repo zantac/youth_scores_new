@@ -41,6 +41,7 @@ from ._helpers import (
     _int,
     _parse_date,
     _parse_date_or_error,
+    _parse_time_or_error,
     _utcnow,
 )
 
@@ -158,6 +159,9 @@ def create_match():
     err = _validate_match_teams(comp_id, age_id, home_id, away_id)
     if err:
         return _err(err, 409)
+    time_, terr = _parse_time_or_error(data.get("time"))
+    if terr:
+        return _err(terr, 400)
     match = Tla3bnyMatch(
         competition_id=comp_id,
         age_category_id=age_id,
@@ -167,7 +171,7 @@ def create_match():
         home_team_id=home_id,
         away_team_id=away_id,
         date=_parse_date(data.get("date")),
-        time=_clip(data.get("time"), 10),
+        time=time_,
         venue=_clip(data.get("venue"), 255),
         round=_clip(data.get("round"), 120),
         status="scheduled",
@@ -186,6 +190,13 @@ def update_match(match_id: int):
     data = request.get_json(silent=True) or {}
     if "status" in data and data.get("status") not in codes.TLA3BNY_MATCH_STATUS:
         return _err("Invalid match status", 400)
+    # An unchanged legacy value passes through, so it can't block other edits.
+    if "time" in data and data.get("time") != match.time:
+        time_, terr = _parse_time_or_error(data.get("time"))
+        if terr:
+            return _err(terr, 400)
+        match.time = time_
+    was_finished = match.status in _FINISHED
     if "status" in data:
         new_status = data.get("status")
         # First kick-off: auto-seed the score to 0-0 so the live scoreboard
@@ -197,8 +208,8 @@ def update_match(match_id: int):
         _stamp_finished(match)
     # Clip the free-text fields to their column lengths — an over-long value
     # would otherwise raise a DataError (500) and poison the session. Column
-    # widths: time String(10), venue String(255), round String(120).
-    for field, maxlen in (("time", 10), ("venue", 255), ("round", 120)):
+    # widths: venue String(255), round String(120).
+    for field, maxlen in (("venue", 255), ("round", 120)):
         if field in data:
             setattr(match, field, _clip(data.get(field), maxlen))
     if "date" in data:
@@ -212,6 +223,11 @@ def update_match(match_id: int):
         if field in data:
             setattr(match, field, _int(data.get(field)))
     db.session.commit()
+    # The final whistle: the score was already pushed as it changed, but followers
+    # still get the final result once.
+    if (not was_finished and match.status in _FINISHED
+            and match.home_score is not None and match.away_score is not None):
+        notifications.notify_tla3bny_match_result(match)
     return jsonify(match.to_dict())
 
 
@@ -263,6 +279,10 @@ def bulk_update_matches():
         if derr:
             return _err(derr, 400)
 
+    new_time, terr = _parse_time_or_error(data.get("time"))
+    if terr:
+        return _err(terr, 400)
+
     user = auth.current_user()
     matches = Tla3bnyMatch.query.filter(Tla3bnyMatch.id.in_(ids)).all()
     updated = 0
@@ -272,7 +292,7 @@ def bulk_update_matches():
         if "date" in data:
             match.date = new_date
         if "time" in data:
-            match.time = _clip(data.get("time"), 10)
+            match.time = new_time
         if "venue" in data:
             match.venue = _clip(data.get("venue"), 255)
         if "round" in data:
@@ -425,6 +445,9 @@ def enter_result(match_id: int):
             if any(pid not in on_field for pid in outs):
                 return _err("اللاعب الخارج يجب أن يكون في أرض الملعب", 400)
 
+    old_scores = _score_tuple(match)
+    old_goals = _goal_counts(match.events)
+
     # A missing key leaves the stored value alone (saving an event must not erase
     # the extra-time/shootout score); an explicit null clears it.
     for suffix in ("", "_et", "_pen"):
@@ -504,9 +527,9 @@ def enter_result(match_id: int):
                 )
             )
 
-        # Only auto-finish a scheduled match, and only once it has a score. Live matches stay live (the admin
-        # updates status separately via the match-info save), and already-finished
-        # matches keep their status when a result is corrected.
+        # Only auto-finish a scheduled match, and only once it has a score. Live
+        # matches stay live (the admin updates status separately via the match-info
+        # save), and already-finished matches keep their status when corrected.
         if (match.status == "scheduled"
                 and match.home_score is not None and match.away_score is not None):
             match.status = codes.TLA3BNY_MATCH_STATUS_FINISHED
@@ -524,22 +547,39 @@ def enter_result(match_id: int):
     except Exception:
         db.session.rollback()
         raise
-    # Immediate push to this competition's followers (organizers enter live).
+    # Immediate push to this competition's followers (organizers enter live) — only
+    # when the score changed or the match just finished. Every save re-sends the
+    # whole result, so a card or substitution must not re-announce it.
     if match.home_score is not None and match.away_score is not None:
-        notifications.notify_tla3bny_match_result(match)
-        # Ping each scorer's own followers (a parent following their child). One per
-        # distinct scorer, own goals excluded.
-        scorer_ids: set[int] = set()
-        for ev in events:
-            pid = _int(ev.get("player_id"))
-            if ev.get("event_type") == "goal" and not ev.get("is_own_goal") and pid:
-                scorer_ids.add(pid)
+        just_finished = not was_finished and match.status in _FINISHED
+        if just_finished or _score_tuple(match) != old_scores:
+            notifications.notify_tla3bny_match_result(match)
+        # Ping the followers of each player who has a new goal (a parent following
+        # their child). Own goals excluded.
+        scorer_ids = {
+            pid for pid, n in _goal_counts(match.events).items()
+            if n > old_goals.get(pid, 0)
+        }
         if scorer_ids:
             players = {p.id: p.name or "" for p in
                        Tla3bnyPlayer.query.filter(Tla3bnyPlayer.id.in_(scorer_ids)).all()}
             scorers = {pid: players.get(pid, "") for pid in scorer_ids}
             notifications.notify_tla3bny_player_goals(match, scorers)
     return jsonify(match.to_dict(include_events=True))
+
+
+def _score_tuple(match: "Tla3bnyMatch") -> tuple:
+    return (match.home_score, match.away_score, match.home_score_et,
+            match.away_score_et, match.home_score_pen, match.away_score_pen)
+
+
+def _goal_counts(events) -> dict[int, int]:
+    """player_id → goals scored (own goals excluded)."""
+    counts: dict[int, int] = defaultdict(int)
+    for e in events:
+        if e.event_type == "goal" and not e.is_own_goal and e.player_id:
+            counts[e.player_id] += 1
+    return counts
 
 
 # ── lineups ──────────────────────────────────────────────────────────────────
