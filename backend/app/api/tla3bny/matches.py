@@ -8,6 +8,7 @@ from sqlalchemy.orm import joinedload, selectinload
 from app.extensions import db
 from app.models import (
     Tla3bnyAward,
+    Tla3bnyCoach,
     Tla3bnyCompetition,
     Tla3bnyCompetitionAge,
     Tla3bnyCompetitionPlayer,
@@ -349,6 +350,24 @@ def enter_result(match_id: int):
                 400,
             )
 
+    # A coach can only be shown a card, and only for the team they're on. Former
+    # staff stay valid so an old result can still be corrected after they leave.
+    coach_evs = [ev for ev in events if _int(ev.get("coach_id")) is not None]
+    if coach_evs:
+        coach_team = {
+            c.id: c.team_id for c in Tla3bnyCoach.query.filter(
+                Tla3bnyCoach.id.in_({_int(ev.get("coach_id")) for ev in coach_evs})
+            )
+        }
+        for ev in coach_evs:
+            if ev.get("event_type") not in ("yellow", "second_yellow", "red"):
+                return _err("المدرب يمكن أن يحصل على بطاقات فقط", 400)
+            if _int(ev.get("player_id")) is not None:
+                return _err("البطاقة تُسجَّل للاعب أو لمدرب وليس لكليهما", 400)
+            ctid = coach_team.get(_int(ev.get("coach_id")))
+            if ctid not in valid_team_ids or _int(ev.get("team_id")) != ctid:
+                return _err("المدرب ليس ضمن الجهاز الفني لهذا الفريق", 400)
+
     # Substitution integrity. tla3bny is all friendly football, so every named
     # bench player may come on — but a player who leaves the pitch can't return,
     # only bench players may enter, and nobody enters or leaves twice. The manage
@@ -447,6 +466,7 @@ def enter_result(match_id: int):
             obj = Tla3bnyMatchEvent(
                 match_id=match.id,
                 player_id=_int(ev.get("player_id")),
+                coach_id=_int(ev.get("coach_id")),
                 team_id=_int(ev.get("team_id")),
                 event_type=etype,
                 minute=_clamp_int(ev.get("minute"), 0, 130),
