@@ -3,7 +3,7 @@ import { Suspense, useEffect, useRef, useState, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
-  tMatch, tMatchLineups, tUpdateMatch, tDeleteMatch, tEnterResult, tSetPlayerOfMatch,
+  TApiError, tMatch, tMatchLineups, tUpdateMatch, tDeleteMatch, tEnterResult, tSetPlayerOfMatch,
   tCompTeams, tRoster, tCompetition, tCompetitionCoaches, tSetMatchTimer,
   mediaUrl, T_BASE,
   type TMatch, type TLineup, type TLineupSlot, type TMatchEvent, type TCompPlayer, type TCompAge, type TCoachPool,
@@ -623,6 +623,31 @@ function AdminPanel({ token, m, lineups, onUpdate, onLineupsUpdate, onTimerSync 
 
   // Events state (all in one array, sectioned in UI)
   const [events, setEvents] = useState<TMatchEvent[]>(m.events ?? []);
+  // The server's result version that `events` is based on. Sent with every save so
+  // the server refuses one that would erase another organizer's entries.
+  const versionRef = useRef(m.result_version ?? 0);
+  // Bumped when the events are reloaded after a conflict, to remount the event
+  // forms — an edit in progress points at an event id that no longer exists.
+  const [eventsEpoch, setEventsEpoch] = useState(0);
+
+  // Another organizer saved first: load what the server has now.
+  const reloadResult = async (): Promise<TMatch> => {
+    const fresh = await tMatch(m.id, token);
+    versionRef.current = fresh.result_version ?? 0;
+    setEvents(fresh.events ?? []);
+    const str = (v: number | null) => (v != null ? String(v) : '');
+    setHasET(fresh.home_score_et != null);
+    setHomeET(str(fresh.home_score_et)); setAwayET(str(fresh.away_score_et));
+    setHasPen(fresh.home_score_pen != null);
+    setHomePen(str(fresh.home_score_pen)); setAwayPen(str(fresh.away_score_pen));
+    setEventsEpoch(n => n + 1);
+    onUpdate(fresh);
+    return fresh;
+  };
+  const isStale = (e: unknown) => e instanceof TApiError && e.code === 'stale_result';
+  const staleMessage = () => tt(
+    'منظّم آخر عدّل هذه المباراة. تم تحميل آخر البيانات — راجعها ثم أعد تعديلك.',
+    'Another organizer changed this match. The latest data was loaded — review it, then redo your change.');
 
   // The manage panel is long, so split it into sub-tabs — one part at a time.
   const [subTab, setSubTab] = useState<'info' | 'potm' | 'goals' | 'cards' | 'subs' | 'lineup'>('info');
@@ -765,22 +790,39 @@ function AdminPanel({ token, m, lineups, onUpdate, onLineupsUpdate, onTimerSync 
 
   // Persist an explicit events list (so a just-added event is saved in the same
   // click, without waiting for a state update to flush).
-  const persistEvents = async (list: TMatchEvent[]) => {
+  const saveEvents = async (list: TMatchEvent[], base: TMatch) => {
+    setEvents(list);
+    // Auto-derive the score from goals only when the match is live.
+    // For completed matches the organiser may have entered the final
+    // result manually before logging the events, so the recorded score
+    // must win over the event count in that case.
+    const isLive = base.status === 'live';
+    const scoreHome = isLive ? computeGoalScore(list, m.home_team_id) : (base.home_score ?? null);
+    const scoreAway = isLive ? computeGoalScore(list, m.away_team_id) : (base.away_score ?? null);
+    if (isLive) { setHomeScore(String(scoreHome)); setAwayScore(String(scoreAway)); }
+    // ET/penalty scores are left out on purpose: the server keeps what it has.
+    return tEnterResult(token, m.id, {
+      home_score: scoreHome, away_score: scoreAway,
+      events: eventsPayload(list),
+      result_version: versionRef.current,
+    });
+  };
+  // `added` are the events this save appends. If another organizer saved first they
+  // are appended to the latest list instead; an edit or removal can't be replayed
+  // that way, so the organizer is asked to redo it.
+  const persistEvents = async (list: TMatchEvent[], added?: TMatchEvent[]) => {
     setErr(null); setEventsBusy(true);
     try {
-      setEvents(list);
-      // Auto-derive the score from goals only when the match is live.
-      // For completed matches the organiser may have entered the final
-      // result manually before logging the events, so the recorded score
-      // must win over the event count in that case.
-      const isLive = m.status === 'live';
-      const scoreHome = isLive ? computeGoalScore(list, m.home_team_id) : (m.home_score ?? null);
-      const scoreAway = isLive ? computeGoalScore(list, m.away_team_id) : (m.away_score ?? null);
-      if (isLive) { setHomeScore(String(scoreHome)); setAwayScore(String(scoreAway)); }
-      const updated = await tEnterResult(token, m.id, {
-        home_score: scoreHome, away_score: scoreAway,
-        events: eventsPayload(list),
-      });
+      let updated: TMatch;
+      try {
+        updated = await saveEvents(list, m);
+      } catch (e) {
+        if (!isStale(e)) throw e;
+        const fresh = await reloadResult();
+        if (!added) throw new Error(staleMessage());
+        updated = await saveEvents([...(fresh.events ?? []), ...added], fresh);
+      }
+      versionRef.current = updated.result_version ?? 0;
       // Clear the local draft too, so reopening the tab doesn't offer to recover
       // changes that are already saved.
       clearDraft(m.id);
@@ -796,7 +838,7 @@ function AdminPanel({ token, m, lineups, onUpdate, onLineupsUpdate, onTimerSync 
     const stamped = bare.map((ev, i) => ({
       ...ev, id: Date.now() + i, match_id: m.id, related_event_id: null as number | null,
     }));
-    return persistEvents([...events, ...stamped]);
+    return persistEvents([...events, ...stamped], stamped);
   };
 
   // One save for the whole result-&-info section: match info (date/time/venue/
@@ -852,17 +894,16 @@ function AdminPanel({ token, m, lineups, onUpdate, onLineupsUpdate, onTimerSync 
         const body: Record<string, unknown> = {
           home_score: homeScore === '' ? null : Number(homeScore),
           away_score: awayScore === '' ? null : Number(awayScore),
+          // Always sent, so unticking ET / penalties clears them (null).
+          home_score_et: hasET && homeET !== '' ? Number(homeET) : null,
+          away_score_et: hasET && awayET !== '' ? Number(awayET) : null,
+          home_score_pen: hasPen && homePen !== '' ? Number(homePen) : null,
+          away_score_pen: hasPen && awayPen !== '' ? Number(awayPen) : null,
           events: eventsPayload(),
+          result_version: versionRef.current,
         };
-        if (hasET) {
-          body.home_score_et = homeET === '' ? null : Number(homeET);
-          body.away_score_et = awayET === '' ? null : Number(awayET);
-        }
-        if (hasPen) {
-          body.home_score_pen = homePen === '' ? null : Number(homePen);
-          body.away_score_pen = awayPen === '' ? null : Number(awayPen);
-        }
         const res = await tEnterResult(token, m.id, body);
+        versionRef.current = res.result_version ?? 0;
         savedEvents = res.events ?? savedEvents;
       }
       // 2) Match info + status last, so the organizer's explicit status sticks.
@@ -870,7 +911,7 @@ function AdminPanel({ token, m, lineups, onUpdate, onLineupsUpdate, onTimerSync 
       const info = await tUpdateMatch(token, m.id, infoPayload);
       clearDraft(m.id);
       draftRef.current.dirty = false;
-      onUpdate({ ...info, events: savedEvents });
+      onUpdate({ ...info, events: savedEvents, result_version: versionRef.current });
       setMatchOk(true); setTimeout(() => setMatchOk(false), 1500);
       // Auto-start the timer when the match goes live; stop+reset when it ends.
       if (finalStatus === 'live' && m.status !== 'live') {
@@ -880,7 +921,18 @@ function AdminPanel({ token, m, lineups, onUpdate, onLineupsUpdate, onTimerSync 
         tSetMatchTimer(token, m.id, 'stop').catch(() => {});
         onTimerSync();
       }
-    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+    } catch (e) {
+      if (isStale(e)) {
+        try {
+          draftRef.current.dirty = false;
+          clearDraft(m.id);
+          const fresh = await reloadResult();
+          setHomeScore(fresh.home_score != null ? String(fresh.home_score) : '');
+          setAwayScore(fresh.away_score != null ? String(fresh.away_score) : '');
+          setErr(staleMessage());
+        } catch (e2) { setErr(e2 instanceof Error ? e2.message : String(e2)); }
+      } else setErr(e instanceof Error ? e.message : String(e));
+    }
     finally { setResultBusy(false); }
   };
 
@@ -1145,6 +1197,7 @@ function AdminPanel({ token, m, lineups, onUpdate, onLineupsUpdate, onTimerSync 
       {/* 4. Goals */}
       {subTab === 'goals' && (
       <GoalSection
+        key={eventsEpoch}
         events={events}
         m={m}
         rosters={rosters}
@@ -1161,6 +1214,7 @@ function AdminPanel({ token, m, lineups, onUpdate, onLineupsUpdate, onTimerSync 
       {/* 5. Cards */}
       {subTab === 'cards' && (
       <EventSection
+        key={eventsEpoch}
         title={tt('البطاقات', 'Cards')}
         icon="🟨"
         events={events}
@@ -1181,6 +1235,7 @@ function AdminPanel({ token, m, lineups, onUpdate, onLineupsUpdate, onTimerSync 
       {/* 6. Penalty shootout takers — only shown when a shootout was recorded (Goals tab) */}
       {subTab === 'goals' && hasPen && (
         <EventSection
+          key={`pen-${eventsEpoch}`}
           title={tt('ضاربو الجزاء', 'Penalty takers')}
           icon="🎯"
           events={events}
@@ -1200,6 +1255,7 @@ function AdminPanel({ token, m, lineups, onUpdate, onLineupsUpdate, onTimerSync 
       {/* 7. Substitutions */}
       {subTab === 'subs' && (
       <SubSection
+        key={eventsEpoch}
         events={events}
         m={m}
         lineups={lineups}

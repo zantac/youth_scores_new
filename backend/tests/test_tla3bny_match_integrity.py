@@ -124,8 +124,10 @@ def test_consistent_extra_time_and_penalties_are_accepted(client):
                        "home_score_et": 2, "away_score_et": 2,
                        "home_score_pen": 4, "away_score_pen": 3})
     assert r.status_code == 200
-    # A plain FT score with no ET/pens is fine too.
-    assert _result(c, s, {"home_score": 3, "away_score": 0}).status_code == 200
+    # A plain FT score is fine too, once the ET/pens are explicitly cleared.
+    assert _result(c, s, {"home_score": 3, "away_score": 0,
+                          "home_score_et": None, "away_score_et": None,
+                          "home_score_pen": None, "away_score_pen": None}).status_code == 200
 
 
 def _totr(c, s, slots):

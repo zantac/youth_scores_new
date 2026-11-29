@@ -530,6 +530,8 @@ export interface TMatch {
   /** Penalty-shootout score (null if no shootout). */
   home_score_pen: number | null;
   away_score_pen: number | null;
+  /** Bumped by every result save; sent back so a stale save is refused. */
+  result_version?: number;
   note: string | null;
   /** The organizer's player of the match, shown on the card and detail. */
   /** Players of the match — may be more than one. */
@@ -645,6 +647,15 @@ export interface TMeResponse {
   impersonation?: { super_admin_id: number; username: string | null; name: string | null };
 }
 
+/** A failed API call. `code` is the server's machine-readable reason, when it gave one. */
+export class TApiError extends Error {
+  code?: string;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
 // ── fetch helpers ───────────────────────────────────────────────────────────
 function authHeaders(token?: string | null, json = false): HeadersInit {
   const h: Record<string, string> = {};
@@ -663,7 +674,8 @@ async function parse<T>(res: Response): Promise<T> {
       localStorage.removeItem('tla3bny_token');
       window.dispatchEvent(new Event('tla3bny-session-expired'));
     }
-    throw new Error((data as { error?: string }).error || `خطأ (${res.status})`);
+    const body = data as { error?: string; code?: string };
+    throw new TApiError(body.error || `خطأ (${res.status})`, body.code);
   }
   return data as T;
 }
