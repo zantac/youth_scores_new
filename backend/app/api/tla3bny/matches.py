@@ -27,6 +27,7 @@ from app.models import codes
 from app.services import cache
 from app.services import notifications
 from app.services import tla3bny_auth as auth
+from app.services import tla3bny_reminders
 from app.services import tla3bny_tables as tables
 
 from . import tla3bny_bp
@@ -962,7 +963,9 @@ def save_lineup(match_id: int, team_id: int):
     # Deadline applies to the team coach, not the competition admin.
     if is_team and not is_admin and rules and match.match_date:
         deadline = match.match_date - timedelta(minutes=rules.lineup_deadline_minutes)
-        if _utcnow() > deadline:
+        # Match times are local, so compare with local time: in UTC the deadline
+        # would pass 2-3 hours late, after kick-off.
+        if tla3bny_reminders.now_local() > deadline:
             return _err("Lineup submission deadline has passed", 409)
 
     data = request.get_json(silent=True) or {}

@@ -25,7 +25,8 @@ DEFAULT_DEADLINE_MINUTES = 60
 DEFAULT_TZ = "Africa/Cairo"
 
 
-def _now_local() -> datetime:
+def now_local() -> datetime:
+    """The current naive local time — comparable with a match's local date + time."""
     tz = current_app.config.get("TLA3BNY_TIMEZONE") or DEFAULT_TZ
     return datetime.now(ZoneInfo(tz)).replace(tzinfo=None)
 
@@ -41,11 +42,11 @@ def _team_has_lineup(match_id: int, team_id: int) -> bool:
     ).first() is not None
 
 
-def send_due_lineup_reminders(now_local: datetime | None = None) -> dict:
+def send_due_lineup_reminders(at: datetime | None = None) -> dict:
     """Ping the staff of any team without a submitted lineup for a match whose deadline
     is inside the reminder window. Guarded by ``lineup_reminder_sent_at`` so a team is
     reminded at most once per match."""
-    now = now_local or _now_local()
+    now = at or now_local()
     candidates = (
         Tla3bnyMatch.query.filter(
             Tla3bnyMatch.status == "scheduled",
