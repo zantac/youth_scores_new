@@ -1513,6 +1513,12 @@ class Tla3bnyMatch(TimestampMixin, db.Model):
     # Penalty-shootout scores (e.g. 4-3). NULL means no shootout was played.
     home_score_pen: Mapped[int | None] = mapped_column(sa.Integer)
     away_score_pen: Mapped[int | None] = mapped_column(sa.Integer)
+    # Bumped on every result save. Each save replaces the whole event list, so a
+    # client sends back the version it loaded and a stale one is refused instead
+    # of erasing what another organizer just entered.
+    result_version: Mapped[int] = mapped_column(
+        sa.Integer, nullable=False, default=0, server_default="0"
+    )
     note: Mapped[str | None] = mapped_column(sa.String(512))
 
     competition: Mapped["Tla3bnyCompetition"] = relationship()
@@ -1625,6 +1631,7 @@ class Tla3bnyMatch(TimestampMixin, db.Model):
             "away_score_et": self.away_score_et,
             "home_score_pen": self.home_score_pen,
             "away_score_pen": self.away_score_pen,
+            "result_version": self.result_version or 0,
             "note": self.note,
         }
         data["player_of_match"] = [

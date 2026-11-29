@@ -311,14 +311,30 @@ def bulk_delete_matches():
 @tla3bny_bp.post("/matches/<int:match_id>/result")
 @auth.login_required
 def enter_result(match_id: int):
-    """Enter final score + events, replacing existing events. An assist links to
-    its goal via related_temp_id, resolved after the goals are inserted."""
+    """Enter the score and/or events. Only the keys present in the body are
+    touched: a missing score, ET/penalty score or ``events`` key is left as it is;
+    an explicit null clears a score and an ``events`` list replaces the stored one.
+    An assist links to its goal via related_temp_id, resolved after the goals are
+    inserted. ``result_version`` (optional) refuses a save based on a stale copy."""
     match = Tla3bnyMatch.query.get_or_404(match_id)
     if not auth.can_enter_match_data(auth.current_user(), match.competition_id):
         return _forbid()
+    # Serialise result saves on the match row, so the version check below and the
+    # event rebuild can't interleave with another organizer's save.
+    match = (
+        Tla3bnyMatch.query.filter_by(id=match_id)
+        .populate_existing().with_for_update().first_or_404()
+    )
     if match.status in ("cancelled", "postponed"):
         return _err("لا يمكن إدخال نتيجة مباراة ملغاة أو مؤجلة", 409)
     data = request.get_json(silent=True) or {}
+    base_version = _int(data.get("result_version"))
+    if base_version is not None and base_version != (match.result_version or 0):
+        return jsonify({
+            "error": "تم تعديل نتيجة المباراة من منظّم آخر — حدّث الصفحة ثم أعد المحاولة",
+            "code": "stale_result",
+        }), 409
+    replace_events = data.get("events") is not None
     events = data.get("events") or []
 
     # Validate that every event's team_id belongs to this match.
@@ -408,22 +424,13 @@ def enter_result(match_id: int):
             if any(pid not in on_field for pid in outs):
                 return _err("اللاعب الخارج يجب أن يكون في أرض الملعب", 400)
 
-    match.home_score = _clamp_int(data.get("home_score"), 0, 99)
-    match.away_score = _clamp_int(data.get("away_score"), 0, 99)
-    # Extra time — key present means ET was played; absent means it wasn't.
-    if "home_score_et" in data:
-        match.home_score_et = _clamp_int(data.get("home_score_et"), 0, 99)
-        match.away_score_et = _clamp_int(data.get("away_score_et"), 0, 99)
-    else:
-        match.home_score_et = None
-        match.away_score_et = None
-    # Penalty shootout — same convention.
-    if "home_score_pen" in data:
-        match.home_score_pen = _clamp_int(data.get("home_score_pen"), 0, 99)
-        match.away_score_pen = _clamp_int(data.get("away_score_pen"), 0, 99)
-    else:
-        match.home_score_pen = None
-        match.away_score_pen = None
+    # A missing key leaves the stored value alone (saving an event must not erase
+    # the extra-time/shootout score); an explicit null clears it.
+    for suffix in ("", "_et", "_pen"):
+        for side in ("home", "away"):
+            field = f"{side}_score{suffix}"
+            if field in data:
+                setattr(match, field, _clamp_int(data.get(field), 0, 99))
 
     # Consistency of the optional ET / penalty lines. A knockout winner is derived
     # from these, so reject impossible combinations rather than store them (nothing
@@ -451,7 +458,9 @@ def enter_result(match_id: int):
     # dangling related_event_id, …) roll back so the old events aren't left
     # deleted and the session isn't handed on in a broken state.
     try:
-        Tla3bnyMatchEvent.query.filter_by(match_id=match.id).delete()
+        if replace_events:
+            Tla3bnyMatchEvent.query.filter_by(match_id=match.id).delete()
+        match.result_version = (match.result_version or 0) + 1
         db.session.flush()
 
         temp_map: dict = {}
@@ -494,10 +503,11 @@ def enter_result(match_id: int):
                 )
             )
 
-        # Only auto-finish a scheduled match. Live matches stay live (the admin
+        # Only auto-finish a scheduled match, and only once it has a score. Live matches stay live (the admin
         # updates status separately via the match-info save), and already-finished
         # matches keep their status when a result is corrected.
-        if match.status == "scheduled":
+        if (match.status == "scheduled"
+                and match.home_score is not None and match.away_score is not None):
             match.status = codes.TLA3BNY_MATCH_STATUS_FINISHED
         _stamp_finished(match)
         event_type = "result_corrected" if was_finished else "result_entered"
