@@ -9,6 +9,8 @@ Flask-SQLAlchemy==3.1.1
 Flask-Migrate==4.1.0
 SQLAlchemy==2.1.5
 PyMySQL==1.2.3
+# Timezone data for zoneinfo (Africa/Cairo) where the OS ships none (Windows).
+tzdata==2025.2
 cryptography==50.0.2
 python-dotenv==1.2.4
 Werkzeug==3.1.9

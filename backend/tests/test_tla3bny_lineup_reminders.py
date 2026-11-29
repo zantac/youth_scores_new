@@ -81,7 +81,7 @@ def test_reminds_only_the_team_without_a_lineup(app_db, monkeypatch):
     topics = []
     monkeypatch.setattr(n, "send_to_topic",
                         lambda topic, title, body, data=None: topics.append(topic) or {})
-    result = r.send_due_lineup_reminders(now_local=IN_WINDOW)
+    result = r.send_due_lineup_reminders(at=IN_WINDOW)
 
     assert result == {"matches": 1, "teams": 1}
     assert n.tla3bny_team_topic(s["home"]) in topics       # home has no lineup → reminded
@@ -90,7 +90,7 @@ def test_reminds_only_the_team_without_a_lineup(app_db, monkeypatch):
 
     # Running again does nothing — the match is flagged.
     topics.clear()
-    assert r.send_due_lineup_reminders(now_local=IN_WINDOW) == {"matches": 0, "teams": 0}
+    assert r.send_due_lineup_reminders(at=IN_WINDOW) == {"matches": 0, "teams": 0}
     assert topics == []
 
 
@@ -101,7 +101,7 @@ def test_no_reminder_outside_the_window(app_db, monkeypatch):
     _seed(db)
     monkeypatch.setattr(n, "send_to_topic", lambda *a, **k: {})
     # 09:00 is well before the 12:00–15:00 reminder window.
-    assert r.send_due_lineup_reminders(now_local=datetime(2026, 9, 10, 9, 0)) == {"matches": 0, "teams": 0}
+    assert r.send_due_lineup_reminders(at=datetime(2026, 9, 10, 9, 0)) == {"matches": 0, "teams": 0}
 
 
 def test_task_endpoint_requires_the_admin_key(app_db):

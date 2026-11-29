@@ -6,7 +6,8 @@ name: tla3bny lineup reminders
 #
 # SETUP (one-time): add a repository secret TLA3BNY_ADMIN_KEY = the backend's
 # ADMIN_API_KEY. Optionally set a repo variable TLA3BNY_API_BASE if the API isn't at
-# https://www.youthscores.org. Until the secret is set the call just returns 403 (no-op).
+# https://www.youthscores.org. Until the secret is set (and correct) the run FAILS,
+# so a broken reminder is visible instead of looking green.
 #
 # Alternatives to this workflow: a Railway cron job or any uptime cron POSTing the same
 # URL with the X-Admin-Key header.
@@ -21,9 +22,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Trigger the lineup-reminder task
+        env:
+          ADMIN_KEY: ${{ secrets.TLA3BNY_ADMIN_KEY }}
         run: |
+          if [ -z "$ADMIN_KEY" ]; then
+            echo "::error::Repository secret TLA3BNY_ADMIN_KEY is not set"
+            exit 1
+          fi
           BASE="${{ vars.TLA3BNY_API_BASE }}"
           BASE="${BASE:-https://www.youthscores.org}"
-          curl -sS -X POST \
-            -H "X-Admin-Key: ${{ secrets.TLA3BNY_ADMIN_KEY }}" \
+          curl -sS --fail-with-body -X POST \
+            -H "X-Admin-Key: $ADMIN_KEY" \
             "$BASE/api/tla3bny/tasks/lineup-reminders"
