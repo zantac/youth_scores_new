@@ -1655,12 +1655,12 @@ function SideSelect({ match, value, onChange }: { match: EntryMatch; value: stri
 function sideNames(s: EntrySide): string[] { return [...s.starters, ...s.subs, ...s.called]; }
 function sideCount(s: EntrySide): number { return sideNames(s).length; }
 
-// Names to suggest when entering a goal/card for a team: the called squad once
-// it's saved, else the full roster — so entry is never blocked (e.g. an own goal
-// credited to an opponent whose squad wasn't entered).
+// Names to suggest when entering a goal/card for a team: the saved squad first,
+// then the rest of the roster. The squad is often entered only partially, so it
+// orders the list but never hides a registered player.
 function squadNames(match: EntryMatch, teamId: number, roster: string[]): string[] {
   const named = sideNames(teamId === match.home.id ? match.lineup.home : match.lineup.away);
-  return named.length ? named : roster;
+  return Array.from(new Set([...named, ...roster]));
 }
 
 function GoalForm({ token, match, players, onAdd, editGoal, onCancelEdit }: {
