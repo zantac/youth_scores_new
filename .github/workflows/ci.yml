@@ -20,7 +20,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          # Same minor version as the Dockerfile's runtime image.
+          python-version: '3.14'
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - name: Install dependencies
@@ -31,6 +32,55 @@ jobs:
         working-directory: backend
         env:
           PYTHONPATH: .
+
+  # The test suite builds its SQLite database from the models, so it never runs a
+  # migration. This runs them all from scratch on MySQL, as the deploy does, then
+  # checks that every model column exists.
+  migrations:
+    name: Migrations (MySQL)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci
+          MYSQL_DATABASE: ci
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DATABASE_URL: mysql://root:ci@127.0.0.1:3306/ci
+      FLASK_APP: wsgi.py
+      FLASK_ENV: production
+      SECRET_KEY: ci-only
+      ADMIN_API_KEY: ci-only
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+        working-directory: backend
+      - name: Run every migration
+        run: flask db upgrade heads
+        working-directory: backend
+      - name: Check models against the migrated schema
+        run: python scripts/check_schema.py
+        working-directory: backend
+
+  # The image Railway builds, so a Dockerfile or lockfile break shows up here first.
+  docker:
+    name: Docker (build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t app .
+      - name: The app imports in the image
+        run: docker run --rm --entrypoint python -w /app/backend app -c "import app"
 
   web:
     name: Web (build)
@@ -43,7 +93,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          # Same major version as the Dockerfile's build image.
+          node-version: 26
           cache: npm
           cache-dependency-path: ${{ matrix.app }}/package-lock.json
       - name: Install dependencies
@@ -76,3 +127,4 @@ jobs:
       # Fully strict now that the lint debt is cleared: analyze fails on any
       # info/warning/error, so new deprecations or style regressions can't creep in.
       - run: flutter analyze
+      - run: flutter test
