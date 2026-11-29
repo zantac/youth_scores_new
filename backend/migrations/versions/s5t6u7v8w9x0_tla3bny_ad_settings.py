@@ -17,6 +17,10 @@ depends_on = None
 
 
 def upgrade():
+    # Already there on a database built from scratch: b7c1d2e3f4a5 creates the
+    # tla3bny tables from the current models.
+    if sa.inspect(op.get_bind()).has_table('tla3bny_ad_settings'):
+        return
     op.create_table(
         'tla3bny_ad_settings',
         sa.Column('id', sa.Integer(), nullable=False),

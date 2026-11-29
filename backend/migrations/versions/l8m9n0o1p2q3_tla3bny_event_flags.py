@@ -16,6 +16,11 @@ depends_on = None
 
 
 def upgrade():
+    # Already there on a database built from scratch: b7c1d2e3f4a5 creates the
+    # tla3bny tables from the current models.
+    if 'is_extra_time' in {
+            c['name'] for c in sa.inspect(op.get_bind()).get_columns('tla3bny_match_events')}:
+        return
     with op.batch_alter_table('tla3bny_match_events', schema=None) as batch_op:
         batch_op.add_column(sa.Column('is_extra_time',  sa.Boolean(), nullable=False, server_default='0'))
         batch_op.add_column(sa.Column('is_own_goal',    sa.Boolean(), nullable=False, server_default='0'))
