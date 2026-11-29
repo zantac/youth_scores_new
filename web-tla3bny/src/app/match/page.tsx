@@ -427,6 +427,7 @@ function LineupTab({ m, lineups, canEdit, view, onView, canViewCards = false, ca
 /** Unified event timeline — goals (with assist), cards, subs, penalties. */
 function EventsTab({ m }: { m: TMatch }) {
   const tt = useTT();
+  const nm = useName();
   const evs = m.events ?? [];
   if (evs.length === 0) return <EmptyState icon="⚽" text={tt('لا أحداث بعد', 'No events yet')} />;
 
@@ -455,6 +456,11 @@ function EventsTab({ m }: { m: TMatch }) {
     }
   }
 
+  // A card may go to a coach instead of a player.
+  const cardName = (e: typeof evs[number]) =>
+    shortName(e.coach_id != null ? nm(e.coach_name, e.coach_name_en) : e.player_name) || '—';
+  const coachTag = (e: typeof evs[number]) => e.coach_id != null ? tt('مدرب', 'Coach') : undefined;
+
   const entries: Entry[] = [];
   for (const e of evs) {
     if (consumed.has(e.id) || e.event_type === 'assist' || e.event_type === 'substitution_out') continue;
@@ -473,11 +479,11 @@ function EventsTab({ m }: { m: TMatch }) {
       ].filter(Boolean).join(' · ');
       entries.push({ ...base, icon: '⚽', iconCls: 'bg-gold/15 text-gold', main: shortName(e.player_name) || '—', sub: tags || undefined });
     } else if (e.event_type === 'yellow') {
-      entries.push({ ...base, icon: '🟨', iconCls: 'bg-gold/15 text-gold', main: shortName(e.player_name) || '—' });
+      entries.push({ ...base, icon: '🟨', iconCls: 'bg-gold/15 text-gold', main: cardName(e), sub: coachTag(e) });
     } else if (e.event_type === 'second_yellow') {
-      entries.push({ ...base, icon: '🟨🟥', iconCls: 'bg-loss/10 text-loss', main: shortName(e.player_name) || '—', sub: tt('صفراء ثانية', '2nd yellow') });
+      entries.push({ ...base, icon: '🟨🟥', iconCls: 'bg-loss/10 text-loss', main: cardName(e), sub: [tt('صفراء ثانية', '2nd yellow'), coachTag(e)].filter(Boolean).join(' · ') });
     } else if (e.event_type === 'red') {
-      entries.push({ ...base, icon: '🟥', iconCls: 'bg-loss/15 text-loss', main: shortName(e.player_name) || '—' });
+      entries.push({ ...base, icon: '🟥', iconCls: 'bg-loss/15 text-loss', main: cardName(e), sub: coachTag(e) });
     } else if (e.event_type === 'substitution_in') {
       const out = outFor.get(e.id);
       entries.push({
@@ -741,9 +747,9 @@ function AdminPanel({ token, m, lineups, onUpdate, onLineupsUpdate, onTimerSync 
   };
 
   // Serialize an events list for the /result endpoint.
-  const eventsPayload = (list: TMatchEvent[] = events) => list.filter(e => e.player_id != null).map(e => ({
+  const eventsPayload = (list: TMatchEvent[] = events) => list.filter(e => e.player_id != null || e.coach_id != null).map(e => ({
     event_type: e.event_type, team_id: e.team_id,
-    player_id: e.player_id, minute: e.minute ?? undefined,
+    player_id: e.player_id, coach_id: e.coach_id ?? undefined, minute: e.minute ?? undefined,
     is_extra_time: e.is_extra_time, is_own_goal: e.is_own_goal,
     is_penalty: e.is_penalty, kick_order: e.kick_order ?? undefined,
     is_winning_kick: e.is_winning_kick,
@@ -1566,13 +1572,20 @@ function EventSection({ title, icon, events, types, m, rosters, lineups, coaches
 
   const teamId = Number(evTeam);
   const roster = rosterFor(teamId);
+  // The pool lists current staff only. A carded coach who has since left stays
+  // selectable while their own card is being edited, so saving doesn't lose them.
+  const editingEv = editId != null ? events.find(e => e.id === editId) : undefined;
+  const formerCoach = editingEv?.coach_id != null && editingEv.team_id === teamId
+    && !((coaches ?? {})[teamId] ?? []).some(c => c.id === editingEv.coach_id)
+    ? { id: editingEv.coach_id, name: editingEv.coach_name ?? '—', name_en: editingEv.coach_name_en }
+    : null;
 
   // Build the event — append a new one, or replace the one being edited.
   const save = () => {
     const isCoach = isCardSection && subject === 'coach';
     if (isCoach ? !evCoach : !evPlayer) return;
     const teamCoaches = (coaches ?? {})[teamId] ?? [];
-    const coach = isCoach ? teamCoaches.find(c => String(c.id) === evCoach) : null;
+    const coach = isCoach ? (teamCoaches.find(c => String(c.id) === evCoach) ?? formerCoach) : null;
     const player = !isCoach ? roster.find(p => String(p.player_id) === evPlayer) : null;
     const fields = {
       event_type: evType as EvType,
@@ -1582,7 +1595,7 @@ function EventSection({ title, icon, events, types, m, rosters, lineups, coaches
       player_name_en: null as string | null,
       coach_id: coach?.id ?? null,
       coach_name: coach?.name ?? (isCoach ? evCoach : null),
-      coach_name_en: null as string | null,
+      coach_name_en: coach?.name_en ?? null,
       minute: evMinute ? Number(evMinute) : null,
       is_extra_time: isEvET,
       is_own_goal: false,
@@ -1669,6 +1682,9 @@ function EventSection({ title, icon, events, types, m, rosters, lineups, coaches
                 {((coaches ?? {})[teamId] ?? []).map(c => (
                   <option key={c.id} value={String(c.id)}>{nm(c.name, c.name_en)}</option>
                 ))}
+                {formerCoach && (
+                  <option value={String(formerCoach.id)}>{nm(formerCoach.name, formerCoach.name_en)}</option>
+                )}
               </select>
             </Field>
           ) : (

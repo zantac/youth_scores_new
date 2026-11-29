@@ -1681,8 +1681,14 @@ class Tla3bnyMatchEvent(TimestampMixin, db.Model):
     kick_order: Mapped[int | None] = mapped_column(sa.SmallInteger)
     is_winning_kick: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=False)
 
+    # Recipient of a card shown to a coach; player_id is NULL on those rows.
+    coach_id: Mapped[int | None] = mapped_column(
+        sa.ForeignKey("tla3bny_coaches.id", ondelete="SET NULL")
+    )
+
     match: Mapped["Tla3bnyMatch"] = relationship(back_populates="events")
     player: Mapped["Tla3bnyPlayer | None"] = relationship()
+    coach: Mapped["Tla3bnyCoach | None"] = relationship()
 
     __table_args__ = (
         # Analysis / top-scorer boards filter a match's events by type.
@@ -1698,6 +1704,9 @@ class Tla3bnyMatchEvent(TimestampMixin, db.Model):
             "player_id": self.player_id,
             "player_name": self.player.name if self.player else None,
             "player_name_en": self.player.name_en if self.player else None,
+            "coach_id": self.coach_id,
+            "coach_name": self.coach.name if self.coach else None,
+            "coach_name_en": self.coach.name_en if self.coach else None,
             "team_id": self.team_id,
             "event_type": self.event_type,
             "minute": self.minute,
