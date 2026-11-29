@@ -10,6 +10,7 @@ from werkzeug.utils import secure_filename
 from app.extensions import db
 from app.models import Tla3bnyPlayerFile, Tla3bnyUser
 from app.services import storage
+from app.services import tla3bny_reminders
 
 # Images are resized / recompressed to stay within this budget.
 _IMAGE_MAX_BYTES = 500 * 1024   # 500 KB
@@ -30,6 +31,11 @@ _MIN_PASSWORD_LEN = 4
 _MAX_PASSWORD_LEN = 128
 # PIL format name keyed by canonical extension.
 _PIL_FMT = {"jpg": "JPEG", "png": "PNG", "gif": "GIF", "webp": "WEBP"}
+
+
+def _today_local():
+    """Today's date where the matches are played (Cairo), not in UTC."""
+    return tla3bny_reminders.now_local().date()
 
 
 def _utcnow() -> datetime:
@@ -315,6 +321,21 @@ def _parse_date_or_error(value):
     if d is None:
         return None, "Invalid date (expected YYYY-MM-DD)"
     return d, None
+
+
+def _parse_time_or_error(value):
+    """A match time as ("HH:MM", None); empty → (None, None); anything that isn't a
+    real time of day → (None, error)."""
+    if value in (None, ""):
+        return None, None
+    parts = str(value).strip().split(":")
+    try:
+        hh, mm = int(parts[0]), int(parts[1])
+    except (ValueError, IndexError):
+        hh = mm = -1
+    if len(parts) > 3 or not (0 <= hh <= 23 and 0 <= mm <= 59):
+        return None, "وقت غير صحيح (HH:MM)"
+    return f"{hh:02d}:{mm:02d}", None
 
 
 # Arabic-Indic (٠-٩) and Extended/Persian (۰-۹) digits → ASCII, so a national ID
