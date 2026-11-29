@@ -9,18 +9,18 @@
 # Trade-off: a pinned base does NOT auto-receive upstream security patches, so
 # refresh these digests periodically (e.g. monthly). To get the current digest
 # for a tag (Docker installed):
-#   docker buildx imagetools inspect node:20-alpine --format '{{.Manifest.Digest}}'
-#   docker buildx imagetools inspect python:3.12-slim --format '{{.Manifest.Digest}}'
+#   docker buildx imagetools inspect node:26-alpine --format '{{.Manifest.Digest}}'
+#   docker buildx imagetools inspect python:3.14-slim --format '{{.Manifest.Digest}}'
 # then update the @sha256:… below and keep the human-readable tag alongside it.
 
 # ── 1) build the youthscores web export ──────────────────────────────────────
 FROM node:26-alpine@sha256:143494b1da2945f061539253adc65e4f1569ddf07da2d384c022c791a9d90a4a AS web
 WORKDIR /web
-COPY web/package.json web/package-lock.json* ./
-RUN npm install --no-audit --no-fund
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
 # Cache-buster: bump this value to force the COPY + build below to re-run when a
 # newly-generated export file (e.g. robots.txt / sitemap.xml) must appear but the
-# builder is reusing a stale web/out layer. Leaves the slow npm install cached.
+# builder is reusing a stale web/out layer. Leaves the slow npm ci cached.
 ARG CACHEBUST=2026-09-01d
 COPY web/ ./
 # No NEXT_PUBLIC_CONFIG_URL: the app defaults to a same-origin (relative) API,
@@ -30,8 +30,8 @@ RUN npm run build
 # ── 2) build the tla3bny subdomain export ────────────────────────────────────
 FROM node:26-alpine@sha256:143494b1da2945f061539253adc65e4f1569ddf07da2d384c022c791a9d90a4a AS web-tla3bny
 WORKDIR /app
-COPY web-tla3bny/package.json web-tla3bny/package-lock.json* ./
-RUN npm install --no-audit --no-fund
+COPY web-tla3bny/package.json web-tla3bny/package-lock.json ./
+RUN npm ci --no-audit --no-fund
 COPY web-tla3bny/ ./
 # Same-origin (relative) API by default — served on tla3bny.youthscores.org.
 RUN npm run build

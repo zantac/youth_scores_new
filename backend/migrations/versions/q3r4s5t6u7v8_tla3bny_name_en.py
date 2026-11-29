@@ -26,7 +26,11 @@ _TABLES = (
 
 
 def upgrade():
+    # Already there on a database built from scratch: b7c1d2e3f4a5 creates the
+    # tla3bny tables from the current models.
     for table in _TABLES:
+        if 'name_en' in {c['name'] for c in sa.inspect(op.get_bind()).get_columns(table)}:
+            continue
         with op.batch_alter_table(table, schema=None) as batch_op:
             batch_op.add_column(sa.Column('name_en', sa.String(length=255), nullable=True))
 

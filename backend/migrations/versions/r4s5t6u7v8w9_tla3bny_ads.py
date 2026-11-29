@@ -18,10 +18,16 @@ depends_on = None
 
 
 def upgrade():
-    with op.batch_alter_table('tla3bny_competitions', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('max_ads', sa.Integer(), nullable=False, server_default='0'))
-        batch_op.add_column(sa.Column('ads_enabled', sa.Boolean(), nullable=False, server_default=sa.true()))
+    # Already there on a database built from scratch: b7c1d2e3f4a5 creates the
+    # tla3bny tables from the current models.
+    insp = sa.inspect(op.get_bind())
+    if 'max_ads' not in {c['name'] for c in insp.get_columns('tla3bny_competitions')}:
+        with op.batch_alter_table('tla3bny_competitions', schema=None) as batch_op:
+            batch_op.add_column(sa.Column('max_ads', sa.Integer(), nullable=False, server_default='0'))
+            batch_op.add_column(sa.Column('ads_enabled', sa.Boolean(), nullable=False, server_default=sa.true()))
 
+    if insp.has_table('tla3bny_ads'):
+        return
     op.create_table(
         'tla3bny_ads',
         sa.Column('id', sa.Integer(), nullable=False),

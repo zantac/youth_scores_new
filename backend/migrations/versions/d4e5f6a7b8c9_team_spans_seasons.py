@@ -49,6 +49,21 @@ def upgrade():
         batch_op.create_check_constraint('ck_competition_team_deduction',
                                          'point_deduction >= 0')
 
+    if op.get_bind().dialect.name != 'sqlite':
+        # A server database alters in place and won't drop an index or a column a
+        # foreign key still needs: add the new unique key first (it covers the
+        # club_id key) and drop season_id's own foreign key before the column.
+        op.create_unique_constraint('uq_team_club_age', 'teams',
+                                    ['club_id', 'age_group_id'])
+        for fk in sa.inspect(op.get_bind()).get_foreign_keys('teams'):
+            if fk['constrained_columns'] == ['season_id']:
+                op.drop_constraint(op.f(fk['name']), 'teams', type_='foreignkey')
+        op.drop_constraint('ck_team_point_deduction', 'teams', type_='check')
+        op.drop_index('ix_teams_club_age_season', 'teams')
+        op.drop_column('teams', 'season_id')
+        op.drop_column('teams', 'point_deduction')
+        return
+
     # Batch mode rebuilds the table, carrying every existing constraint into the
     # new definition — including the CHECK on point_deduction, which would then
     # reference a column that is no longer there. It has to go in the same block.

@@ -14,6 +14,11 @@ depends_on = None
 
 
 def upgrade():
+    # Already there on a database built from scratch: b7c1d2e3f4a5 creates the
+    # tla3bny tables from the current models.
+    if 'like_count' in {
+            c['name'] for c in sa.inspect(op.get_bind()).get_columns('tla3bny_news')}:
+        return
     op.add_column('tla3bny_news', sa.Column('like_count', sa.Integer(), nullable=False, server_default='0'))
 
 
