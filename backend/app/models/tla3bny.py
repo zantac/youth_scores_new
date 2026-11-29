@@ -471,7 +471,7 @@ def teams_by_age(teams: list["Tla3bnyTeam"]) -> list["Tla3bnyTeam"]:
 
 
 def sorted_coaches(coaches: list["Tla3bnyCoach"]) -> list["Tla3bnyCoach"]:
-    """Current coaches first, then by seniority rank, then manual sort_order."""
+    """The current coaches, by manual sort_order, then seniority rank."""
     current = [c for c in coaches if c.end_date is None]
     return sorted(
         current,

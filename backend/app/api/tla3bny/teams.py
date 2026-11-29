@@ -5,13 +5,16 @@ from sqlalchemy.orm import selectinload
 from app.extensions import db, limiter
 from app.models import (
     Tla3bnyAgeCategory,
+    Tla3bnyAward,
     Tla3bnyCoach,
     Tla3bnyCompetition,
     Tla3bnyCompetitionAge,
     Tla3bnyCompetitionPlayer,
     Tla3bnyCompetitionTeam,
     Tla3bnyMatch,
+    Tla3bnyMatchEvent,
     Tla3bnyPlayerTeam,
+    Tla3bnyPunishment,
     Tla3bnyTeam,
     Tla3bnyUser,
 )
@@ -31,6 +34,7 @@ from ._helpers import (
     _parse_date_or_error,
     _read_payload,
     _safe_photo_path,
+    _today_local,
     _validate_password,
     save_upload,
 )
@@ -285,9 +289,23 @@ def delete_coach(coach_id: int):
     coach = Tla3bnyCoach.query.get_or_404(coach_id)
     if not auth.can_manage_team(auth.current_user(), coach.team_id):
         return _forbid()
-    db.session.delete(coach)
+    if _coach_has_records(coach_id):
+        # Deleting would strip the name off their cards and cascade away their
+        # honours and punishments (an academy must not be able to erase those), so
+        # end the stint instead: they leave the staff, the records stay.
+        coach.end_date = coach.end_date or _today_local()
+        coach.phone = None
+    else:
+        db.session.delete(coach)
     db.session.commit()
     return jsonify({"message": "deleted"})
+
+
+def _coach_has_records(coach_id: int) -> bool:
+    return any(
+        db.session.query(model.id).filter(model.coach_id == coach_id).first()
+        for model in (Tla3bnyMatchEvent, Tla3bnyAward, Tla3bnyPunishment)
+    )
 
 
 # ── players (person + dated membership) ──────────────────────────────────────

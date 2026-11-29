@@ -52,6 +52,7 @@ def search():
         Tla3bnyCoach.query
         .filter(sa.or_(Tla3bnyCoach.name.ilike(like, escape="\\"),
                        Tla3bnyCoach.name_en.ilike(like, escape="\\")))
+        .filter(Tla3bnyCoach.end_date.is_(None))  # current staff only
         .order_by(Tla3bnyCoach.name)
         .limit(_LIMIT)
         .all()

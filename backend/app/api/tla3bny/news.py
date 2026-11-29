@@ -1,5 +1,6 @@
 from datetime import datetime
 
+import sqlalchemy as sa
 from flask import jsonify, request
 
 from app.extensions import db, limiter
@@ -177,15 +178,21 @@ def update_news(news_id: int):
 
 
 @tla3bny_bp.post("/news/<int:news_id>/like")
-@limiter.limit("5 per minute; 20 per hour", key_func=lambda: request.remote_addr)
+@limiter.limit(
+    "10 per minute; 60 per hour",
+    key_func=lambda: f"{request.remote_addr}:{request.view_args['news_id']}",
+)
 def like_news(news_id: int):
-    """Public: increment like_count by 1. Rate-limited per IP as a spam guard.
+    """Public: increment like_count by 1. Rate-limited per IP *and article* as a spam
+    guard: mobile carriers put many people behind one IP, so a limit across all
+    articles would block real likes.
     The client deduplicates with localStorage so a user can't like twice from
     the same device without the server needing to track individual users."""
     n = Tla3bnyNews.query.get_or_404(news_id)
     if not n.is_published:
         return _err("Not found", 404)
-    n.like_count = (n.like_count or 0) + 1
+    # Incremented in SQL, so two likes at once both count.
+    n.like_count = sa.func.coalesce(Tla3bnyNews.like_count, 0) + 1
     db.session.commit()
     return jsonify({"like_count": n.like_count})
 
