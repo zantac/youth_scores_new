@@ -32,5 +32,5 @@ if __name__ == "__main__":
         problems = missing()
     for p in problems:
         print(f"MISSING {p}")
-    print("schema OK" if not problems else f"{len(problems)} missing — add a migration")
+    print("schema OK" if not problems else f"{len(problems)} missing - add a migration")
     sys.exit(1 if problems else 0)

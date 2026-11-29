@@ -20,6 +20,13 @@ depends_on = None
 
 
 def upgrade():
+    # Already there on a database built from scratch (an earlier migration creates
+    # the table in its later shape).
+    insp = sa.inspect(op.get_bind())
+    if 'competition_age_id' in {
+            c['name'] for c in insp.get_columns('tla3bny_competition_teams')}:
+        return
+
     with op.batch_alter_table('tla3bny_competition_teams', schema=None) as batch_op:
         batch_op.add_column(sa.Column(
             'competition_age_id', sa.Integer(),
