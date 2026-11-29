@@ -271,7 +271,7 @@ class _AdminMatchEditorScreenState extends State<AdminMatchEditorScreen> {
   }
 
   // The whole called squad for a side — the names to suggest when entering
-  // goals/cards/subs; falls back to the roster before a squad is saved.
+  // substitutions; falls back to the roster before a squad is saved.
   List<String> _squadFor(String side) {
     final ln = side == 'home' ? _m.lineupHome : _m.lineupAway;
     final named = ln.all;
@@ -283,6 +283,20 @@ class _AdminMatchEditorScreenState extends State<AdminMatchEditorScreen> {
 
   Map<String, List<String>> get _squads =>
       {'home': _squadFor('home'), 'away': _squadFor('away')};
+
+  // The names to suggest when entering goals/cards: the saved squad first, then
+  // the rest of the roster. The squad is often entered only partially, so it
+  // orders the list but never hides a registered player.
+  List<String> _eventNamesFor(String side) {
+    final tid = side == 'home' ? _m.row.home.id : _m.row.away.id;
+    return {
+      ..._squadFor(side),
+      ...(_players[tid] ?? const <RosterPlayer>[]).map((p) => p.name),
+    }.toList();
+  }
+
+  Map<String, List<String>> get _eventNames =>
+      {'home': _eventNamesFor('home'), 'away': _eventNamesFor('away')};
 
   // Fetch the prefilled squad-news draft, then open the news editor so the admin
   // can add a cover photo, review, and publish it (no auto-post).
@@ -889,7 +903,7 @@ class _AdminMatchEditorScreenState extends State<AdminMatchEditorScreen> {
         goal: goal,
         homeName: _m.row.home.getName(context.read<AppProvider>().locale),
         awayName: _m.row.away.getName(context.read<AppProvider>().locale),
-        squads: _squads,
+        squads: _eventNames,
       ),
     );
     if (body == null) return;
@@ -912,7 +926,7 @@ class _AdminMatchEditorScreenState extends State<AdminMatchEditorScreen> {
         card: card,
         homeName: _m.row.home.getName(context.read<AppProvider>().locale),
         awayName: _m.row.away.getName(context.read<AppProvider>().locale),
-        squads: _squads,
+        squads: _eventNames,
       ),
     );
     if (body == null) return;
