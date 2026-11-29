@@ -193,8 +193,6 @@ def competition_data(competition_id: int):
         payload = build()
     else:
         payload = cache.get_or_compute(f"comp:{competition_id}", 15, build)
-        if payload is None:
-            payload = build()
     if payload is None:
         return jsonify({"error": "competition not found"}), 404
     return jsonify(payload)
