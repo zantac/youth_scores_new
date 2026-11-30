@@ -9,7 +9,7 @@ import {
   apiGetAppVersion, apiSetAppVersion,
   type NotifyResult, type AdminNews, type AdminVenue, type AppVersionInfo,
 } from '@/lib/adminApi';
-import { safeUrl } from '@/lib/utils';
+import { safeUrl, todayStr } from '@/lib/utils';
 
 export default function AdminContentPage() {
   return <AdminShell title="الأخبار والملاعب" requireEditor><Content /></AdminShell>;
@@ -184,7 +184,7 @@ function NewsTab() {
 function NewsForm({ token, news, draft, onCreated, onCancel }: {
   token: string; news?: AdminNews; draft?: NewsDraft; onCreated: () => void; onCancel?: () => void;
 }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayStr();
   // A create form may arrive pre-filled from a squad-news draft (title + body).
   const blank = {
     title_ar: draft?.title_ar ?? '', title_en: '',

@@ -701,6 +701,8 @@ class _RoundNotifySheet extends StatefulWidget {
 
 class _RoundNotifySheetState extends State<_RoundNotifySheet> {
   String _week = '';
+  int? _stageId;
+  int? _groupId; // null = the whole round (all groups)
   bool _confirm = false;
   bool _busy = false;
   String? _msg;
@@ -731,7 +733,9 @@ class _RoundNotifySheetState extends State<_RoundNotifySheet> {
       _msg = null;
     });
     try {
-      final r = await widget.api.notifyRound(widget.token, widget.cid, _week);
+      final r = await widget.api.notifyRound(
+          widget.token, widget.cid, _week,
+          stageId: _stageId, groupId: _groupId);
       if (!mounted) return;
       final count = r['count'] ?? 0;
       final notif = r['notification'];
@@ -761,15 +765,32 @@ class _RoundNotifySheetState extends State<_RoundNotifySheet> {
   @override
   Widget build(BuildContext context) {
     final isAr = widget.isAr;
-    final weeks = {for (final m in widget.matches) m.week}
+    // Each stage numbers its rounds from 1, so with several the admin says which.
+    final stages = <int, String>{
+      for (final m in widget.matches)
+        if (m.stageId != null) m.stageId!: m.stageName ?? '#${m.stageId}',
+    };
+    final needsStage = stages.length > 1;
+    final inStage = needsStage
+        ? widget.matches.where((m) => m.stageId == _stageId).toList()
+        : widget.matches;
+    final groups = <int, String>{
+      for (final m in inStage)
+        if (m.groupId != null) m.groupId!: m.groupName ?? '#${m.groupId}',
+    };
+    final weeks = {for (final m in inStage) m.week}
         .where((w) => w.isNotEmpty)
         .toList()
       ..sort((a, b) {
         final na = int.tryParse(a) ?? 0, nb = int.tryParse(b) ?? 0;
         return na != nb ? na.compareTo(nb) : a.compareTo(b);
       });
-    final inWeek = widget.matches.where((m) => m.week == _week).toList();
-    final done = inWeek.where((m) => m.status == 'completed').length;
+    final inWeek = inStage
+        .where((m) =>
+            m.week == _week && (_groupId == null || m.groupId == _groupId))
+        .toList();
+    final done =
+        inWeek.where((m) => m.status == 'completed' && m.hasScore).length;
     final total = inWeek.length;
     final allDone = total > 0 && done == total;
 
@@ -801,7 +822,32 @@ class _RoundNotifySheetState extends State<_RoundNotifySheet> {
                   : "After a round's results are entered, send one digest to this competition's followers instead of one per match.",
               style: TextStyle(color: AppColors.hint, fontSize: 11.5, height: 1.5)),
           const SizedBox(height: 12),
+          if (needsStage) ...[
+            DropdownButtonFormField<int>(
+              initialValue: _stageId,
+              isExpanded: true,
+              dropdownColor: AppColors.cardBg,
+              style: TextStyle(color: AppColors.white, fontSize: 13),
+              hint: Text(isAr ? '— اختر الدور —' : '— Select stage —',
+                  style: TextStyle(color: AppColors.hint, fontSize: 13)),
+              decoration: _dec(null),
+              items: [
+                for (final s in stages.entries)
+                  DropdownMenuItem(value: s.key, child: Text(s.value)),
+              ],
+              onChanged: (v) => setState(() {
+                _stageId = v;
+                _week = '';
+                _groupId = null;
+                _msg = null;
+                _confirm = false;
+              }),
+            ),
+            const SizedBox(height: 10),
+          ],
           DropdownButtonFormField<String>(
+            // Rebuilt per stage: the old week may not be among the new items.
+            key: ValueKey('week-$_stageId'),
             initialValue: _week.isEmpty ? null : _week,
             isExpanded: true,
             dropdownColor: AppColors.cardBg,
@@ -820,6 +866,28 @@ class _RoundNotifySheetState extends State<_RoundNotifySheet> {
               _confirm = false;
             }),
           ),
+          if (groups.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            DropdownButtonFormField<int?>(
+              key: ValueKey('group-$_stageId'),
+              initialValue: _groupId,
+              isExpanded: true,
+              dropdownColor: AppColors.cardBg,
+              style: TextStyle(color: AppColors.white, fontSize: 13),
+              decoration: _dec(null),
+              items: [
+                DropdownMenuItem(
+                    value: null, child: Text(isAr ? 'كل المجموعات' : 'All groups')),
+                for (final g in groups.entries)
+                  DropdownMenuItem(value: g.key, child: Text(g.value)),
+              ],
+              onChanged: (v) => setState(() {
+                _groupId = v;
+                _msg = null;
+                _confirm = false;
+              }),
+            ),
+          ],
           if (_week.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text(

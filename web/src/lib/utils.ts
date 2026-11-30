@@ -542,12 +542,14 @@ export function cloudinaryUrl(src: string | undefined | null, width?: number): s
 }
 
 /**
- * Whether an ad is still live: no expiry, or a parseable expiry still in the
- * future. An unparseable date is treated as non-expiring (fail open) rather than
- * silently dropping the ad.
+ * Whether an ad is still live: no expiry, or an expiry of today (Cairo) or later,
+ * so it runs through the whole of its last day, as the server decides it. An
+ * unparseable date is treated as non-expiring (fail open) rather than silently
+ * dropping the ad.
  */
 export function adNotExpired(expireDate: string | undefined, now: Date = new Date()): boolean {
-  if (!expireDate) return true;
-  const d = new Date(expireDate);
-  return Number.isNaN(d.getTime()) ? true : d > now;
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(expireDate ?? '')?.[0];
+  if (!day) return true;
+  // en-CA formats as YYYY-MM-DD, which compares correctly as text.
+  return day >= new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(now);
 }

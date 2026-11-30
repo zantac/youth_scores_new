@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import AdminShell from '@/components/admin/AdminShell';
 import { Field, inputCls } from '@/components/admin/formKit';
-import { waAdLink } from '@/lib/utils';
+import { todayStr, waAdLink } from '@/lib/utils';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import {
   apiListAds, apiCreateAd, apiUpdateAd, apiDeleteAd, apiAdStats, apiUploadImage,
@@ -208,7 +208,7 @@ function AdsTab() {
   }, [token]);
   useEffect(() => { load(); }, [load]);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayStr();
 
   return (
     <div className="space-y-4">

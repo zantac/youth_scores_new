@@ -5,6 +5,7 @@ import { useAdminAuth } from '@/context/AdminAuthContext';
 import CompetitionSelect from './CompetitionSelect';
 import ImportFromPhoto from './ImportFromPhoto';
 import { useGroupTeamIds } from '@/lib/useGroupTeamIds';
+import { todayStr } from '@/lib/utils';
 import {
   apiCompetitions, apiCompetitionTeams, apiCompetitionMatches, apiTeamPlayers, apiMatchVenues,
   apiCreateMatch, apiGetMatch, apiUpdateMatch, apiBulkUpdateMatches, apiBulkDeleteMatches, apiDeleteMatch, apiRestoreMatch,
@@ -548,7 +549,7 @@ function VenuesDatalist({ venues }: { venues: string[] }) {
 }
 
 function NewMatch({ token, cid, teams, stages, venues, onDone }: { token: string; cid: number; teams: EntryTeam[]; stages: MStage[]; venues: string[]; onDone: () => void }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayStr();
   const [f, setF] = useState({ home_team_id: '', away_team_id: '', date: today, time: '18:00', week: '', venue: '', status: 'scheduled', stage_id: '', group_id: '' });
   const [tbd, setTbd] = useState(false);
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
@@ -1293,35 +1294,50 @@ function RoundNotify({ token, cid, matches }: {
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
-  const weeks = useMemo(() => {
-    const seen = [...new Set(matches.map(m => m.week).filter(Boolean))];
-    return seen.sort((a, b) => (Number(a) || 0) - (Number(b) || 0) || a.localeCompare(b));
+  // Each stage numbers its rounds from 1, so with several the admin says which.
+  const [stage, setStage] = useState('');
+  const stageOptions = useMemo(() => {
+    const seen = new Map<number, string>();
+    for (const m of matches) {
+      if (m.stage_id != null && !seen.has(m.stage_id)) seen.set(m.stage_id, m.stage_name || `#${m.stage_id}`);
+    }
+    return [...seen.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.id - b.id);
   }, [matches]);
+  const needsStage = stageOptions.length > 1;
+  const inStage = useMemo(
+    () => (needsStage ? matches.filter(m => String(m.stage_id) === stage) : matches),
+    [matches, needsStage, stage]);
+
+  const weeks = useMemo(() => {
+    const seen = [...new Set(inStage.map(m => m.week).filter(Boolean))];
+    return seen.sort((a, b) => (Number(a) || 0) - (Number(b) || 0) || a.localeCompare(b));
+  }, [inStage]);
 
   // Groups that have matches — the digest can be scoped to one, so a grouped
   // competition can send a group's round without waiting for the others. Hidden
   // for a flat competition.
   const groups = useMemo(() => {
     const seen = new Map<number, string>();
-    for (const m of matches) {
+    for (const m of inStage) {
       if (m.group_id != null && !seen.has(m.group_id))
         seen.set(m.group_id, m.group_name || `#${m.group_id}`);
     }
     return [...seen.entries()].map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-  }, [matches]);
+  }, [inStage]);
 
   const inWeek = useMemo(
-    () => matches.filter(m => m.week === week && (!group || String(m.group_id) === group)),
-    [matches, week, group]);
-  const done = inWeek.filter(m => m.status === 'completed').length;
+    () => inStage.filter(m => m.week === week && (!group || String(m.group_id) === group)),
+    [inStage, week, group]);
+  const done = inWeek.filter(m =>
+    m.status === 'completed' && m.home_score != null && m.away_score != null).length;
   const total = inWeek.length;
   const allDone = total > 0 && done === total;
 
   const send = async () => {
     setErr(null); setMsg(null); setBusy(true);
     try {
-      const r = await apiNotifyRound(token, cid, week, group ? Number(group) : undefined);
+      const r = await apiNotifyRound(token, cid, week, group ? Number(group) : undefined, needsStage ? Number(stage) : undefined);
       const dry = r.notification?.status === 'dry_run';
       setMsg(dry
         ? `✓ جُهّز الإشعار (وضع التجربة) — ${r.count} مباراة. يُرسل فعليًا بعد ربط Firebase.`
@@ -1337,7 +1353,13 @@ function RoundNotify({ token, cid, matches }: {
       <p className="text-hint text-[11px] leading-relaxed">
         بعد إدخال نتائج الجولة، أرسِل إشعارًا واحدًا لمتابعي هذه البطولة — بدل إشعار لكل مباراة.
       </p>
-      <select value={week} onChange={e => { setWeek(e.target.value); setMsg(null); setConfirm(false); }} className={inputCls}>
+      {needsStage && (
+        <select value={stage} onChange={e => { setStage(e.target.value); setWeek(''); setGroup(''); setMsg(null); setConfirm(false); }} className={inputCls}>
+          <option value="">— اختر الدور —</option>
+          {stageOptions.map(s => <option key={s.id} value={String(s.id)}>{s.name}</option>)}
+        </select>
+      )}
+      <select value={week} disabled={needsStage && !stage} onChange={e => { setWeek(e.target.value); setMsg(null); setConfirm(false); }} className={inputCls}>
         <option value="">— اختر الجولة —</option>
         {weeks.map(w => <option key={w} value={w}>الجولة {w}</option>)}
       </select>

@@ -348,7 +348,7 @@ def notify_new_venue(venue) -> dict:
 
 
 def notify_round_results(competition, week: str, matches, headline: str | None = None,
-                         group=None) -> dict:
+                         group=None, stage=None) -> dict:
     """One digest for a whole round's results — the entry workflow enters a
     round at a time, so a single push per round beats one per match. Sent to the
     competition's own topic and deep-links to that round's results.
@@ -374,6 +374,11 @@ def notify_round_results(competition, week: str, matches, headline: str | None =
     # follower — following is per-competition, not per-group).
     group_name = (getattr(group, "name_ar", None) or getattr(group, "name_en", None) or "").strip() if group else ""
     label = " - ".join(p for p in (name, age, sector) if p)
+    # Passed only when the competition has several stages: each one numbers its
+    # rounds from 1, so the round number alone doesn't say which this is.
+    stage_name = (stage.name_ar or stage.name_en or "").strip() if stage else ""
+    if stage_name:
+        label = f"{label} — {stage_name}"
     if group_name:
         label = f"{label} — {group_name}"
 
@@ -406,6 +411,8 @@ def notify_round_results(competition, week: str, matches, headline: str | None =
         # would otherwise share a tag and the second would replace the first —
         # the follower would miss one group's results. Scope the url per group.
         data["url"] = f"{data['url']}&group={group.id}"
+    elif stage is not None:
+        data["url"] = f"{data['url']}&stage={stage.id}"  # same reason, per stage
     result = send_to_topic(competition_topic(competition.id), title, body, data=data)
     send_to_topic(TOPIC_RESULTS, title, body, data=data)
     return result
@@ -483,8 +490,10 @@ def notify_round_results_to_teams(competition, matches) -> list[dict]:
     return [notify_match_result(competition, m) for m in matches]
 
 
-def dispatch_round_results(competition_id: int, week: str, match_ids: list[int]):
-    """Send a round's digest (league followers + per-team) on a background thread.
+def dispatch_round_results(competition_id: int, week: str, match_ids: list[int],
+                           stage_id: int | None = None, digest: bool = True):
+    """Send a round's digest (league followers + per-team) on a background thread;
+    ``digest=False`` sends only the per-team results.
 
     The request's DB session is gone by the time the worker runs, so the caller
     must pass ids — the worker re-loads the competition/matches inside its own app
@@ -497,7 +506,7 @@ def dispatch_round_results(competition_id: int, week: str, match_ids: list[int])
         with app.app_context():
             try:
                 from app.extensions import db
-                from app.models import Competition, Match
+                from app.models import Competition, Match, Stage
 
                 comp = db.session.get(Competition, competition_id)
                 if comp is None:
@@ -505,7 +514,12 @@ def dispatch_round_results(competition_id: int, week: str, match_ids: list[int])
                 matches = (
                     Match.query.filter(Match.id.in_(match_ids)).all() if match_ids else []
                 )
-                notify_round_results(comp, week, matches)
+                if digest:
+                    kwargs = {}
+                    if (stage_id is not None and
+                            Stage.query.filter_by(competition_id=comp.id).count() > 1):
+                        kwargs["stage"] = db.session.get(Stage, stage_id)
+                    notify_round_results(comp, week, matches, **kwargs)
                 notify_round_results_to_teams(comp, matches)
             except Exception:  # noqa: BLE001 - a background send must never crash a thread
                 current_app.logger.exception("background round-notify failed")

@@ -62,6 +62,10 @@ class Match(TimestampMixin, db.Model):
     home_penalty_score: Mapped[int | None] = mapped_column(sa.SmallInteger)
     away_penalty_score: Mapped[int | None] = mapped_column(sa.SmallInteger)
 
+    # When this result was first pushed, so re-opening and completing a match again
+    # doesn't send it to everyone twice.
+    result_notified_at: Mapped[datetime | None] = mapped_column(sa.DateTime)
+
     referee_main: Mapped[str | None] = mapped_column(sa.String(120))
     referee_assistant_1: Mapped[str | None] = mapped_column(sa.String(120))
     referee_assistant_2: Mapped[str | None] = mapped_column(sa.String(120))

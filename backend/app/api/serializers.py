@@ -41,6 +41,7 @@ from app.models import (
 )
 from app.models import codes
 from app.extensions import db
+from app.services.local_time import today_local
 
 ASSIST_DELIMITER = "صناعة الاهداف"
 
@@ -66,6 +67,7 @@ def _loc(ar, en):
 # ── config blob ─────────────────────────────────────────────────────────────
 
 def config_blob(base_url: str) -> dict:
+    today = today_local()
     return {
         "seasons": [_season(s, base_url) for s in Season.query.order_by(Season.id.desc()).all()],
         "venues": _venue_list(),
@@ -78,8 +80,8 @@ def config_blob(base_url: str) -> dict:
         # Serve only ads that are active and within their start/expiry window.
         "Ads": [_ad(a) for a in Ad.query
                 .filter(Ad.active.is_(True),
-                        sa.or_(Ad.start_date.is_(None), Ad.start_date <= date.today()),
-                        sa.or_(Ad.expire_date.is_(None), Ad.expire_date >= date.today()))
+                        sa.or_(Ad.start_date.is_(None), Ad.start_date <= today),
+                        sa.or_(Ad.expire_date.is_(None), Ad.expire_date >= today))
                 .order_by(Ad.id).all()],
         "app_version": _app_version(),
     }

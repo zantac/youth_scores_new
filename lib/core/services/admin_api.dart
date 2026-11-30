@@ -226,9 +226,13 @@ class AdminApi {
       EntryMatch.fromJson(
           await _send(token, 'POST', '/api/admin/matches/$mid/restore'));
 
-  Future<Map<String, dynamic>> notifyRound(String token, int cid, String week) =>
-      _send(token, 'POST', '/api/admin/competitions/$cid/notify-round',
-          {'week': week});
+  Future<Map<String, dynamic>> notifyRound(String token, int cid, String week,
+          {int? stageId, int? groupId}) =>
+      _send(token, 'POST', '/api/admin/competitions/$cid/notify-round', {
+        'week': week,
+        'stage_id': ?stageId,
+        'group_id': ?groupId,
+      });
 
   // Goals / cards / subs / shootout / lineup — each returns the full match.
   Future<EntryMatch> addGoal(String token, int mid, Map<String, dynamic> b) async =>
