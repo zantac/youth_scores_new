@@ -48,6 +48,14 @@ Map<String, dynamic> changedMatchFields(MatchFields saved, MatchFields shown) {
   return body;
 }
 
+/// Whether [body] would leave a full score on a match that is still scheduled,
+/// where it counts nowhere. Only when this save touches the score or status, so
+/// changing the venue of such a match doesn't ask again.
+bool scoresScheduledMatch(MatchFields shown, Map<String, dynamic> body) =>
+    shown['status'] == 'scheduled' &&
+    _scores.every((k) => (shown[k] ?? '').isNotEmpty) &&
+    (body.containsKey('home_score') || body.containsKey('status'));
+
 /// What to show once the server returns a newer match: the new value wherever the
 /// field wasn't touched, and the typed text elsewhere.
 MatchFields rebaseMatchFields(

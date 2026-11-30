@@ -31,9 +31,9 @@ class _StandingsTabState extends State<StandingsTab>
   final Map<String, bool> _expanded = {};
   final Map<String, bool> _sharing  = {};
 
-  // Standings (with the O(n²) head-to-head tiebreakers) depend only on the
-  // competition data, so cache and recompute only when a poll swaps in a new
-  // object — not on every rebuild.
+  // The server's tables are used as they are; computing them here is only for an
+  // older feed that sends none. That depends only on the competition data, so
+  // cache it and recompute only when a poll swaps in a new object.
   CompetitionData? _cacheComp;
   Map<String, List<Standing>> _groupedCache = const {};
 
@@ -130,8 +130,10 @@ class _StandingsTabState extends State<StandingsTab>
 
     if (!identical(_cacheComp, comp)) {
       _cacheComp = comp;
-      _groupedCache =
-          StandingsCalculator.byGroup(comp.matches, comp.teams, order: comp.groupOrder);
+      _groupedCache = comp.standings.isNotEmpty
+          ? comp.standings
+          : StandingsCalculator.byGroup(comp.matches, comp.teams,
+              order: comp.groupOrder);
     }
     final grouped = _groupedCache;
 
