@@ -1256,7 +1256,9 @@ class _TransferSheet extends StatefulWidget {
 class _TransferSheetState extends State<_TransferSheet> {
   final _q = TextEditingController();
   final _shirt = TextEditingController();
-  final _start = TextEditingController();
+  // Filled in, so the date that will be used is the one on screen.
+  final _start = TextEditingController(
+      text: DateTime.now().toIso8601String().substring(0, 10));
   Timer? _debounce;
   bool _searching = false;
   List<AdminSearchTeam> _results = const [];

@@ -148,16 +148,17 @@ def _age(ag: AgeGroup | None, comps: list[Competition], base_url: str) -> dict:
     # is the bilingual {ar, en} form newer clients localize.
     age_label = (ag.name_en or ag.name_ar) if ag else ""
     age_name = _loc(ag.name_ar, ag.name_en) if ag else None
-    sectored = [c for c in comps if c.sector_key]
 
-    if sectored:
-        sectored.sort(key=lambda c: c.id)
+    # Several competitions of one age are told apart by sector. One entered without
+    # a sector goes by its own name, so it isn't hidden by the others.
+    if len(comps) > 1 or comps[0].sector_key:
+        sectored = sorted(comps, key=lambda c: c.id)
         return {
             "age": age_label,
             "age_name": age_name,
             "sector": {
-                "ar": [c.sector_ar or "" for c in sectored],
-                "en": [c.sector_en or c.sector_ar or "" for c in sectored],
+                "ar": [c.sector_ar or c.sector_en or c.name_ar or c.name_en or "" for c in sectored],
+                "en": [c.sector_en or c.sector_ar or c.name_en or c.name_ar or "" for c in sectored],
             },
             "matchesurl": [f"{base_url}/api/competitions/{c.id}/data" for c in sectored],
         }
