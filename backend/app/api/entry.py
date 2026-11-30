@@ -16,7 +16,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 
 import sqlalchemy as sa
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import joinedload
 from flask import Blueprint, current_app, jsonify, request
 
@@ -44,9 +44,11 @@ from app.models import (
 from app.models import codes
 from app.api.manage import default_spell_start
 from app.services import auth, notifications, venue_names
+from app.services.db_errors import admin_db_error
 from app.services.local_time import today_local
 
 entry_bp = Blueprint("entry", __name__)
+entry_bp.register_error_handler(SQLAlchemyError, admin_db_error)
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
@@ -682,9 +684,9 @@ def create_match(cid: int):
     if duplicate:
         return jsonify({"error": "هذه المباراة موجودة بالفعل في هذا الدور"}), 409
 
-    week = (j.get("week") or "").strip() or None
-    note = (j.get("note") or "").strip()[:255] or None
-    venue = (j.get("venue") or "").strip() or None
+    week = _text(j.get("week"))
+    note = (_text(j.get("note")) or "")[:255] or None
+    venue = _text(j.get("venue"))
     m = Match(
         stage_id=stage.id,
         group_id=req_group_id,
@@ -765,6 +767,12 @@ def get_match(mid: int):
     return jsonify(_match_detail(m))
 
 
+def _text(v) -> str | None:
+    """A typed value as trimmed text, or None when blank. A number sent for a round
+    is text too."""
+    return ("" if v is None else str(v)).strip() or None
+
+
 def _as_int(v):
     try:
         return int(v)
@@ -802,16 +810,21 @@ def update_match(mid: int):
         m.home_penalty_score = _clamp_int(j["home_penalty_score"], 0, 99)
     if "away_penalty_score" in j:
         m.away_penalty_score = _clamp_int(j["away_penalty_score"], 0, 99)
+    if (m.status == codes.MATCH_STATUS_COMPLETED and m.home_penalty_score is not None
+            and m.home_penalty_score == m.away_penalty_score
+            and {"status", "home_penalty_score", "away_penalty_score"} & j.keys()):
+        db.session.rollback()
+        return jsonify({"error": "لا يمكن أن تنتهي ركلات الترجيح بالتعادل"}), 400
     if "week" in j:
-        m.week = (j["week"] or "").strip() or None
+        m.week = _text(j["week"])
     if "round" in j:
-        r = (j["round"] or "").strip() or None
+        r = _text(j["round"])
         m.round_label_ar = r
         m.round_label_en = r
     if "note" in j:
-        m.note_ar = (j["note"] or "").strip()[:255] or None
+        m.note_ar = (_text(j["note"]) or "")[:255] or None
     if "venue" in j:
-        venue = (j["venue"] or "").strip() or None
+        venue = _text(j["venue"])
         # Re-link only when the ground actually changed, so re-saving a match a
         # person linked by hand (a spelling with no exact directory match) keeps it.
         if venue_names.exact_key(venue) != venue_names.exact_key(m.venue_ar or m.venue_en):
@@ -1159,23 +1172,32 @@ def update_goal(gid: int):
     # side, so resolve him there — not against the credited team.
     other_id = m.away_team_id if team_id == m.home_team_id else m.home_team_id
     scorer_team = db.session.get(Team, other_id if is_own_goal else team_id)
-    scorer = _resolve_player(j.get("scorer", ""), scorer_team)
+    # A key that isn't sent keeps its value; only the players of the side it
+    # counted for before can be kept.
+    same_side = team_id == g.team_id and is_own_goal == g.is_own_goal
+    if "scorer" in j or not same_side:
+        scorer = _resolve_player(j.get("scorer", ""), scorer_team)
+    else:
+        scorer = g.scorer
     if scorer is None:
         return jsonify({"error": "اسم الهدّاف مطلوب"}), 400
 
-    # Nobody assists an own goal.
-    assist = None
-    if j.get("assist") and not is_own_goal:
-        assist = _resolve_player(j.get("assist", ""), db.session.get(Team, team_id))
-        if assist and assist.id == scorer.id:
-            assist = None
+    if is_own_goal:
+        assist = None  # nobody assists an own goal
+    elif "assist" in j:
+        assist = _resolve_player(j.get("assist") or "", db.session.get(Team, team_id))
+    else:
+        assist = g.assist if same_side else None
+    if assist and assist.id == scorer.id:
+        assist = None
 
     g.team_id = team_id
     g.scorer_id = scorer.id
     g.assist_id = assist.id if assist else None
-    g.minute = _clamp_int(j.get("minute"), 0, 130)
+    if "minute" in j:
+        g.minute = _clamp_int(j["minute"], 0, 130)
     g.is_own_goal = is_own_goal
-    g.is_penalty = False if is_own_goal else bool(j.get("is_penalty"))
+    g.is_penalty = False if is_own_goal else bool(j.get("is_penalty", g.is_penalty))
     db.session.commit()
     return jsonify(_match_detail(m))
 
@@ -1231,14 +1253,18 @@ def update_card(card_id: int):
     card_type = j.get("card_type", c.card_type)
     if card_type not in codes.CARD_TYPE:
         return jsonify({"error": "نوع البطاقة غير صحيح"}), 400
-    player = _resolve_player(j.get("player", ""), db.session.get(Team, team_id))
+    if "player" in j or team_id != c.team_id:
+        player = _resolve_player(j.get("player", ""), db.session.get(Team, team_id))
+    else:
+        player = c.player
     if player is None:
         return jsonify({"error": "اسم اللاعب مطلوب"}), 400
 
     c.team_id = team_id
     c.player_id = player.id
     c.card_type = card_type
-    c.minute = _clamp_int(j.get("minute"), 0, 130)
+    if "minute" in j:
+        c.minute = _clamp_int(j["minute"], 0, 130)
     db.session.commit()
     return jsonify(_match_detail(m))
 
