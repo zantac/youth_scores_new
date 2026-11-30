@@ -36,6 +36,7 @@ from app.models import (
 )
 from app.models import codes
 from app.services import auth
+from app.services.local_time import today_local
 
 manage_bp = Blueprint("manage", __name__)
 
@@ -76,7 +77,7 @@ def default_spell_start():
     """
     s = (Season.query.order_by(Season.is_active.desc(), Season.start_date.desc())
          .first())
-    return s.start_date if s else date.today()
+    return s.start_date if s else today_local()
 
 
 def _next_order(model, field, pid) -> int:

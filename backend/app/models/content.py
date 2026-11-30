@@ -38,6 +38,8 @@ class News(TimestampMixin, db.Model):
     image_url: Mapped[str | None] = mapped_column(sa.String(512))
     images: Mapped[list | None] = mapped_column(sa.JSON)  # gallery URLs
     is_published: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=True)
+    # When followers were told, so hiding and re-publishing doesn't tell them twice.
+    notified_at: Mapped[datetime | None] = mapped_column(sa.DateTime)
 
     __table_args__ = (sa.Index("ix_news_date", "date"),)
 
@@ -81,7 +83,9 @@ class Ad(TimestampMixin, db.Model):
         return self.placement == surface or self.placement == "both"
 
     def is_live(self, on: date | None = None) -> bool:
-        d = on or date.today()
+        from app.services.local_time import today_local
+
+        d = on or today_local()
         if not self.active:
             return False
         if self.start_date is not None and self.start_date > d:

@@ -11,24 +11,15 @@ timezone (Africa/Cairo by default, overridable via TLA3BNY_TIMEZONE).
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
-
-from flask import current_app
 
 from app.extensions import db
 from app.models import Tla3bnyLineup, Tla3bnyLineupSlot, Tla3bnyMatch, Tla3bnyTeam
 from app.services import notifications
+from app.services.local_time import now_local
 
 # Send the reminder within this window before the lineup deadline.
 REMINDER_LEAD = timedelta(hours=3)
 DEFAULT_DEADLINE_MINUTES = 60
-DEFAULT_TZ = "Africa/Cairo"
-
-
-def now_local() -> datetime:
-    """The current naive local time — comparable with a match's local date + time."""
-    tz = current_app.config.get("TLA3BNY_TIMEZONE") or DEFAULT_TZ
-    return datetime.now(ZoneInfo(tz)).replace(tzinfo=None)
 
 
 def _team_has_lineup(match_id: int, team_id: int) -> bool:

@@ -19,6 +19,7 @@ from app.models import (Ad, AdEvent, AdminUser, AppVersion, DeviceFollow,
                         Match, News, Venue)
 from app.models import codes
 from app.services import auth, images, notifications, venue_names
+from app.services.local_time import today_local
 
 admin_bp = Blueprint("admin", __name__)
 
@@ -140,7 +141,7 @@ def _parse_date(value, default_today=True):
             return date.fromisoformat(str(value))
         except ValueError:
             pass
-    return date.today() if default_today else None
+    return today_local() if default_today else None
 
 
 def _clean_images(raw) -> list[str]:
@@ -183,6 +184,18 @@ def list_news():
     return jsonify({"news": [_news_dto(n) for n in items]})
 
 
+def _notify_news_once(n: News) -> dict:
+    """Tell followers about a published item the first time it is published,
+    whether that is on creation or when a draft is published later."""
+    if not n.is_published:
+        return {"status": "skipped_draft"}
+    if n.notified_at is not None:
+        return {"status": "already_sent"}
+    n.notified_at = datetime.utcnow()
+    db.session.commit()
+    return notifications.notify_new_news(n)
+
+
 @admin_bp.post("/api/admin/news")
 @auth.role_required("editor")
 def create_news():
@@ -204,7 +217,7 @@ def create_news():
 
     db.session.add(news)
     db.session.commit()
-    result = notifications.notify_new_news(news) if news.is_published else {"status": "skipped_draft"}
+    result = _notify_news_once(news)
     return jsonify({"id": news.id, "notification": result, "news": _news_dto(news)}), 201
 
 
@@ -227,7 +240,8 @@ def update_news(nid: int):
     if "is_published" in j:
         n.is_published = bool(j.get("is_published"))
     db.session.commit()
-    return jsonify({"news": _news_dto(n)})
+    result = _notify_news_once(n)
+    return jsonify({"news": _news_dto(n), "notification": result})
 
 
 @admin_bp.delete("/api/admin/news/<int:nid>")

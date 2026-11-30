@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
@@ -43,6 +43,7 @@ from app.models import (
 from app.models import codes
 from app.api.manage import default_spell_start
 from app.services import auth, notifications, venue_names
+from app.services.local_time import today_local
 
 entry_bp = Blueprint("entry", __name__)
 
@@ -418,10 +419,14 @@ def _auto_notify_round_if_settled(m: Match, old_status: str, old_scored: bool) -
     live (result may still change) match holds the digest back; completed /
     postponed / cancelled are all final.
 
-    Fires exactly once, on the transition into that settled state, so later score
-    corrections on an already-finished round don't re-notify. Sends the same two
-    pushes as the manual /notify-round action (the league digest plus a per-team
-    result for each fixture). Best-effort: a failure here never breaks the save.
+    Fires on the transition into that settled state, and only for results that
+    haven't been pushed yet, so neither a score correction nor re-opening and
+    completing a match again re-notifies. Sends the same two pushes as the manual
+    /notify-round action (the league digest plus a per-team result for each
+    fixture). Best-effort: a failure here never breaks the save.
+
+    A round is a round *of a stage*: every stage numbers its rounds from 1, so the
+    same number in another stage is a different round.
     """
     week = (m.week or "").strip()
     if not week:
@@ -430,9 +435,8 @@ def _auto_notify_round_if_settled(m: Match, old_status: str, old_scored: bool) -
         comp = m.stage.competition if m.stage else None
         if comp is None:
             return
-        stage_ids = [s.id for s in Stage.query.filter_by(competition_id=comp.id).all()]
         round_matches = Match.query.filter(
-            Match.stage_id.in_(stage_ids), Match.week == week,
+            Match.stage_id == m.stage_id, Match.week == week,
             Match.deleted_at.is_(None),
         ).all()
 
@@ -451,11 +455,27 @@ def _auto_notify_round_if_settled(m: Match, old_status: str, old_scored: bool) -
                              if rm.status == codes.MATCH_STATUS_COMPLETED and _scored(rm)]
             # Off the request thread: a round can be a dozen fixtures × 2 teams of
             # blocking FCM calls, which could otherwise exceed the request timeout
-            # and fail the admin's match save. The manual /notify-round button stays
-            # synchronous so it can report the send counts.
-            notifications.dispatch_round_results(comp.id, week, completed_ids)
+            # and fail the admin's match save.
+            fresh_ids = _claim_results(completed_ids)
+            if fresh_ids:
+                notifications.dispatch_round_results(
+                    comp.id, week, fresh_ids, stage_id=m.stage_id)
     except Exception:  # noqa: BLE001 - notifying must never break result entry
+        db.session.rollback()  # the result itself is already committed
         current_app.logger.exception("auto round-notify failed for match %s", m.id)
+
+
+def _claim_results(match_ids: list[int]) -> list[int]:
+    """Mark results as pushed and return those that weren't yet. Claimed in SQL, so
+    two admins finishing a round at the same moment don't both send it."""
+    now = datetime.utcnow()
+    fresh = [
+        mid for mid in match_ids
+        if Match.query.filter(Match.id == mid, Match.result_notified_at.is_(None))
+        .update({"result_notified_at": now}, synchronize_session=False)
+    ]
+    db.session.commit()
+    return fresh
 
 
 @entry_bp.post("/api/admin/competitions/<int:cid>/notify-round")
@@ -477,7 +497,12 @@ def notify_round(cid: int):
     if not week:
         return jsonify({"error": "اختر الجولة"}), 400
 
-    stage_ids = [s.id for s in Stage.query.filter_by(competition_id=cid).all()]
+    stages = {s.id: s for s in Stage.query.filter_by(competition_id=cid).all()}
+    stage_ids = list(stages)
+
+    stage_id = _as_int(j.get("stage_id"))
+    if j.get("stage_id") not in (None, "") and stage_id not in stages:
+        return jsonify({"error": "الدور غير صحيح"}), 400
 
     # Optional group scope: for a competition split into groups, an admin can send
     # one group's round without waiting for the others. Absent → the whole round.
@@ -489,29 +514,43 @@ def notify_round(cid: int):
         except (TypeError, ValueError):
             return jsonify({"error": "المجموعة غير صحيحة"}), 400
         group = db.session.get(Group, gid)
-        if group is None or group.stage_id not in set(stage_ids):
+        if group is None or group.stage_id not in stages:
             return jsonify({"error": "المجموعة غير صحيحة"}), 400
+        stage_id = group.stage_id
 
     mq = Match.query.filter(
         Match.stage_id.in_(stage_ids), Match.week == week,
         Match.deleted_at.is_(None),
         Match.status == codes.MATCH_STATUS_COMPLETED,
+        # A completed match whose score isn't in yet would be announced as 0 - 0.
+        Match.home_score.isnot(None), Match.away_score.isnot(None),
     )
+    if stage_id is not None:
+        mq = mq.filter(Match.stage_id == stage_id)
     if group is not None:
         mq = mq.filter(Match.group_id == group.id)
     completed = mq.all() if stage_ids else []
     if not completed:
-        return jsonify({"error": "لا توجد مباريات مكتملة في هذه الجولة"}), 400
+        return jsonify({"error": "لا توجد مباريات مكتملة بنتيجة في هذه الجولة"}), 400
+    if stage_id is None:
+        # An older client doesn't say which stage. Each stage has its own round of
+        # this number, so take the latest one rather than mixing them.
+        stage_id = max({m.stage_id for m in completed},
+                       key=lambda sid: (stages[sid].stage_order or 0, sid))
+        completed = [m for m in completed if m.stage_id == stage_id]
 
-    result = notifications.notify_round_results(comp, week, completed, group=group)
+    result = notifications.notify_round_results(
+        comp, week, completed, group=group,
+        stage=stages[stage_id] if len(stages) > 1 else None)
+    if result.get("status") == "error":
+        return jsonify({"error": "تعذّر إرسال الإشعار، حاول مرة أخرى"}), 500
+    ids = [m.id for m in completed]
+    _claim_results(ids)
     # Also notify followers of each team that played — the digest above only
-    # reaches people who follow the whole competition.
-    team_results = notifications.notify_round_results_to_teams(comp, completed)
-    return jsonify({
-        "notification": result,
-        "team_notifications": team_results,
-        "count": len(completed),
-    })
+    # reaches people who follow the whole competition. Two sends per match, so it
+    # runs in the background instead of holding the request open.
+    notifications.dispatch_round_results(cid, week, ids, digest=False)
+    return jsonify({"notification": result, "count": len(ids)})
 
 
 def _parse_dt(date_s: str, time_s: str) -> datetime | None:
@@ -1281,7 +1320,7 @@ def squad_news(mid: int):
         "title": title,
         "body": body,
         "image_url": logo,   # a low-res suggestion only; the admin replaces it
-        "date": (m.match_date.date().isoformat() if m.match_date else date.today().isoformat()),
+        "date": (m.match_date.date() if m.match_date else today_local()).isoformat(),
         "count": len(names),
     })
 
