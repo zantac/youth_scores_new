@@ -13,6 +13,7 @@ import {
   type MTeamFull, type MTeamCoach, type MRegistration, type AdminSearchTeam,
   type PlayerSearchResult, type CoachSearchResult,
 } from '@/lib/adminApi';
+import { todayStr } from '@/lib/utils';
 import { PhoneField, WaLaunch, WA_DEFAULT_CC } from '@/components/admin/whatsapp';
 
 const inputCls = "w-full bg-darkBg border border-bdr rounded-lg px-3 py-2 text-text text-sm outline-none focus:border-aqua";
@@ -489,7 +490,7 @@ function TransferForm({ token, reg, onDone, onCancel }: {
   const [q, setQ] = useState('');
   const [results, setResults] = useState<AdminSearchTeam[]>([]);
   const [dest, setDest] = useState<AdminSearchTeam | null>(null);
-  const [startDate, setStartDate] = useState('');
+  const [startDate, setStartDate] = useState(todayStr());
   const [shirt, setShirt] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

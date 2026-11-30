@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 
 import sqlalchemy as sa
+from sqlalchemy.exc import SQLAlchemyError
 from flask import Blueprint, current_app, jsonify, request
 
 from app.extensions import db, limiter
@@ -19,9 +20,11 @@ from app.models import (Ad, AdEvent, AdminUser, AppVersion, DeviceFollow,
                         Match, News, Venue)
 from app.models import codes
 from app.services import auth, images, notifications, venue_names
+from app.services.db_errors import admin_db_error
 from app.services.local_time import today_local
 
 admin_bp = Blueprint("admin", __name__)
+admin_bp.register_error_handler(SQLAlchemyError, admin_db_error)
 
 
 def _base_url() -> str:

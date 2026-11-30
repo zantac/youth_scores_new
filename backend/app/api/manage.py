@@ -11,9 +11,10 @@ dependants, since they mean nothing without their parent.
 from __future__ import annotations
 
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import sqlalchemy as sa
+from sqlalchemy.exc import SQLAlchemyError
 from flask import Blueprint, jsonify, request
 
 from app.extensions import db
@@ -36,9 +37,11 @@ from app.models import (
 )
 from app.models import codes
 from app.services import auth
+from app.services.db_errors import admin_db_error
 from app.services.local_time import today_local
 
 manage_bp = Blueprint("manage", __name__)
+manage_bp.register_error_handler(SQLAlchemyError, admin_db_error)
 
 
 def _pd(v):
@@ -78,6 +81,25 @@ def default_spell_start():
     s = (Season.query.order_by(Season.is_active.desc(), Season.start_date.desc())
          .first())
     return s.start_date if s else today_local()
+
+
+def _move_date(given, model, club_id: int, **person):
+    """When a person's spell at a new team or club starts, if no date was given.
+
+    Today when they have been at another club this season: the season's first day
+    would end that spell before it began and rewrite where they played. Otherwise
+    the season's start, as for someone new.
+    """
+    start = _pd(given)
+    if start:
+        return start
+    season = default_spell_start()
+    elsewhere = any(
+        (r.end_date is None or r.end_date >= season)
+        and (r.club_id if model is ClubStaff else r.team.club_id) != club_id
+        for r in model.query.filter_by(**person).all()
+    )
+    return max(season, today_local()) if elsewhere else season
 
 
 def _next_order(model, field, pid) -> int:
@@ -294,6 +316,9 @@ def update_season(sid: int):
     if "name_en" in j: s.name_en = _str(j["name_en"])
     if j.get("start_date"): s.start_date = _pd(j["start_date"]) or s.start_date
     if j.get("end_date"): s.end_date = _pd(j["end_date"]) or s.end_date
+    if s.end_date < s.start_date:
+        db.session.rollback()
+        return jsonify({"error": "تاريخ النهاية قبل البداية"}), 400
     if "is_active" in j:
         if bool(j["is_active"]):
             Season.query.update({Season.is_active: False})
@@ -498,6 +523,17 @@ def _default_comp_code(season_id: int, name_ar: str, name_en: str) -> str:
     return f"c{mx + 1:03d}"
 
 
+def _save_competition(c: Competition):
+    """Commit, or the error response when another competition already has the same
+    season, code, age and sector."""
+    try:
+        db.session.commit()
+    except sa.exc.IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": "توجد بطولة بنفس الكود والمرحلة السنية والقطاع في هذا الموسم"}), 409
+    return None
+
+
 @manage_bp.post("/api/admin/competitions-manage")
 @auth.role_required("editor")
 def create_competition():
@@ -518,8 +554,7 @@ def create_competition():
         sector_key=_norm(j.get("sector_ar") or j.get("sector_en") or ""),
     )
     db.session.add(c)
-    db.session.commit()
-    return jsonify({"competition": _comp_dto(c)}), 201
+    return _save_competition(c) or (jsonify({"competition": _comp_dto(c)}), 201)
 
 
 @manage_bp.patch("/api/admin/competitions-manage/<int:cid>")
@@ -545,8 +580,7 @@ def update_competition(cid: int):
                 {"error": "لا يمكن تغيير المرحلة السنية بعد تسجيل فرق في البطولة"}
             ), 409
         c.age_group_id = new_age
-    db.session.commit()
-    return jsonify({"competition": _comp_dto(c)})
+    return _save_competition(c) or jsonify({"competition": _comp_dto(c)})
 
 
 @manage_bp.delete("/api/admin/competitions-manage/<int:cid>")
@@ -674,11 +708,18 @@ def delete_stage(sid: int):
     s = db.session.get(Stage, sid)
     if s is None:
         return jsonify({"error": "المرحلة غير موجودة"}), 404
-    n = Match.query.filter_by(stage_id=sid).count()
+    n = Match.query.filter_by(stage_id=sid).filter(Match.deleted_at.is_(None)).count()
     if n:
         return jsonify({"error": f"لا يمكن الحذف: بالمرحلة {n} مباراة"}), 409
     if Group.query.filter_by(stage_id=sid).count():
         return jsonify({"error": "لا يمكن الحذف: احذف المجموعات أولًا"}), 409
+    # Soft-deleted matches are never purged on their own, and would hold the stage
+    # forever. One that can still be restored is not thrown away, though.
+    gone = Match.query.filter_by(stage_id=sid).all()
+    if any(datetime.utcnow() - m.deleted_at <= timedelta(hours=24) for m in gone):
+        return jsonify({"error": "لا يمكن الحذف الآن: بالمرحلة مباراة محذوفة يمكن استردادها خلال 24 ساعة"}), 409
+    for m in gone:
+        db.session.delete(m)
     db.session.delete(s)
     db.session.commit()
     return jsonify({"deleted": sid})
@@ -772,9 +813,17 @@ def list_group_teams(gid: int):
     ]})
 
 
+def _group_in_stage(stage_id: int, team_id: int) -> Group | None:
+    """The group of this stage the team is in, if any."""
+    return (Group.query.join(GroupTeam, GroupTeam.group_id == Group.id)
+            .filter(Group.stage_id == stage_id, GroupTeam.team_id == team_id).first())
+
+
 @manage_bp.post("/api/admin/groups/<int:gid>/teams")
 @auth.role_required("editor")
 def add_group_team(gid: int):
+    """A team sits in one group per stage: in two, its results would count in both
+    tables. (A later stage's group is another matter.)"""
     g = db.session.get(Group, gid)
     if g is None:
         return jsonify({"error": "المجموعة غير موجودة"}), 404
@@ -791,7 +840,7 @@ def add_group_team(gid: int):
                 continue
             if not CompetitionTeam.query.filter_by(competition_id=cid, team_id=team.id).first():
                 continue
-            if GroupTeam.query.filter_by(group_id=gid, team_id=team.id).first():
+            if _group_in_stage(g.stage_id, team.id):
                 continue
             gt = GroupTeam(group_id=gid, team_id=team.id)
             db.session.add(gt)
@@ -806,8 +855,10 @@ def add_group_team(gid: int):
         return jsonify({"error": "اختر فريقًا"}), 400
     if not CompetitionTeam.query.filter_by(competition_id=cid, team_id=team.id).first():
         return jsonify({"error": "الفريق غير مسجّل في هذه البطولة"}), 400
-    if GroupTeam.query.filter_by(group_id=gid, team_id=team.id).first():
-        return jsonify({"error": "الفريق في المجموعة بالفعل"}), 409
+    other = _group_in_stage(g.stage_id, team.id)
+    if other is not None:
+        return jsonify({"error": "الفريق في المجموعة بالفعل" if other.id == gid else
+                        f"الفريق في «{other.name_ar or other.name_en}» في نفس المرحلة"}), 409
     gt = GroupTeam(group_id=gid, team_id=team.id)
     db.session.add(gt)
     db.session.commit()
@@ -1103,7 +1154,7 @@ def attach_club_staff(cid: int):
         return jsonify({"error": "اختر الشخص"}), 400
     if ClubStaff.query.filter_by(club_id=cid, coach_id=coach.id, end_date=None).first():
         return jsonify({"error": "هذا الشخص مسجّل بالفعل ضمن مسؤولي النادي"}), 409
-    start = _pd(j.get("start_date")) or default_spell_start()
+    start = _move_date(j.get("start_date"), ClubStaff, cid, coach_id=coach.id)
     # A move to another club auto-ends the person's open staff post(s) at other
     # clubs the day before this one starts.
     prior = [r for r in ClubStaff.query.filter_by(coach_id=coach.id, end_date=None).all()
@@ -1287,7 +1338,7 @@ def attach_team_coach(tid: int):
         return jsonify({"error": "اختر المدرّب"}), 400
     if TeamCoach.query.filter_by(team_id=tid, coach_id=coach.id, end_date=None).first():
         return jsonify({"error": "المدرّب مسجّل في هذا الفريق بالفعل"}), 409
-    start = _pd(j.get("start_date")) or default_spell_start()
+    start = _move_date(j.get("start_date"), TeamCoach, t.club_id, coach_id=coach.id)
     # Moving from another club auto-ends the coach's open stint(s) there the day
     # before this one starts; a same-club stint (coaching another age) stays.
     prior = [r for r in TeamCoach.query.filter_by(coach_id=coach.id, end_date=None).all()
@@ -1491,7 +1542,7 @@ def attach_team_player(tid: int):
     if PlayerTeam.query.filter_by(team_id=tid, player_id=p.id, end_date=None).first():
         return jsonify({"error": "اللاعب مسجّل في هذا الفريق بالفعل"}), 409
     status = j.get("status") if j.get("status") in codes.PLAYER_TEAM_STATUS else "active"
-    start = _pd(j.get("start_date")) or default_spell_start()
+    start = _move_date(j.get("start_date"), PlayerTeam, t.club_id, player_id=p.id)
     # A transfer-in from another club auto-ends the player's open stint(s) there
     # the day before he starts here; a same-club stint (guesting up an age) stays.
     prior = [r for r in PlayerTeam.query.filter_by(player_id=p.id, end_date=None).all()
@@ -1575,7 +1626,7 @@ def transfer_team_player(ptid: int):
     if dest.id == pt.team_id:
         return jsonify({"error": "اللاعب مسجّل في هذا الفريق بالفعل"}), 409
 
-    start = _pd(j.get("start_date")) or default_spell_start()
+    start = _pd(j.get("start_date")) or today_local()
     # Close the current stint on the old team the day before the new one starts
     # (leave an already-ended one as is), never before its own start_date.
     if pt.end_date is None:
