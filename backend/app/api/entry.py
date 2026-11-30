@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import joinedload
 from flask import Blueprint, current_app, jsonify, request
 
 from app.extensions import db
@@ -145,15 +146,72 @@ def _default_stage(comp: Competition) -> Stage:
     return stage
 
 
+class PlayerNameError(Exception):
+    """A name that doesn't say which player is meant."""
+
+
+@entry_bp.errorhandler(PlayerNameError)
+def _player_name_error(e: PlayerNameError):
+    db.session.rollback()
+    return jsonify({"error": str(e)}), 409
+
+
+def _squad_rows(*team_ids: int) -> list[PlayerTeam]:
+    return (PlayerTeam.query.filter(PlayerTeam.team_id.in_(team_ids))
+            .options(joinedload(PlayerTeam.player))
+            # Current spell first, so it is the one whose shirt number is shown.
+            .order_by(PlayerTeam.end_date.isnot(None), PlayerTeam.id).all())
+
+
+def _labels(rows: list[PlayerTeam]) -> dict[int, str]:
+    """player id -> the name to show when entering a match. Players of one team who
+    share a name get their shirt number and birth year, and the id that
+    `_resolve_player` reads back; a name typed without it can't tell them apart."""
+    spells: dict[int, PlayerTeam] = {}
+    by_name: dict[tuple[int, str], set[int]] = {}
+    for pt in rows:
+        spells.setdefault(pt.player_id, pt)
+        by_name.setdefault((pt.team_id, _norm(_pname(pt.player))), set()).add(pt.player_id)
+    out = {pid: _pname(pt.player).strip() for pid, pt in spells.items()}
+    for (_, name), ids in by_name.items():
+        if not name or len(ids) < 2:
+            continue
+        for pid in ids:
+            p = spells[pid].player
+            shirt = spells[pid].shirt_number
+            known = [f"#{shirt}"] if shirt is not None else []
+            if p.birth_year:
+                known.append(str(p.birth_year))
+            out[pid] = f"{_pname(p).strip()} ({' · '.join(known)}) [{pid}]" if known \
+                else f"{_pname(p).strip()} [{pid}]"
+    return out
+
+
+_LABEL_ID = re.compile(r"\[(\d+)\]$")
+
+
 def _resolve_player(name: str, team: Team) -> Player | None:
     name = (name or "").strip()
     if not name:
         return None
+    rows = _squad_rows(team.id)
+    picked = _LABEL_ID.search(name)
+    if picked:
+        p = next((r.player for r in rows if r.player_id == int(picked.group(1))), None)
+        # Never falls through to creating a player called "… [12]".
+        if p is None or not name.startswith(_pname(p).strip()):
+            raise PlayerNameError("هذا اللاعب لم يعد في الفريق بهذا الاسم، حدّث الصفحة واختره من جديد")
+        return p
     target = _norm(name)
-    for pt in PlayerTeam.query.filter_by(team_id=team.id).all():
-        p = pt.player
-        if _norm(p.full_name_ar or p.full_name_en or "") == target:
-            return p
+    found = {r.player_id: r.player for r in rows if _norm(_pname(r.player)) == target}
+    if len(found) > 1:
+        labels = _labels(rows)
+        options = "، ".join(sorted(labels[pid] for pid in found))
+        raise PlayerNameError(
+            f"أكثر من لاعب بهذا الاسم في الفريق، اختر أحدهم من القائمة: {options}. "
+            "وإن كانوا شخصًا واحدًا فادمجهم من صفحة اللاعبين المكررين")
+    if found:
+        return next(iter(found.values()))
     ag = db.session.get(AgeGroup, team.age_group_id)
     p = Player(
         full_name_ar=name,
@@ -249,16 +307,13 @@ def team_players(team_id: int):
     """The team's registered players for line-up entry, each with its position,
     ordered like a team sheet: by position (GK → defence → midfield → attack),
     then alphabetically. Players with no position come last, alphabetical."""
+    rows = _squad_rows(team_id)
+    labels = _labels(rows)
     pos_of: dict[str, str] = {}
-    for pt in PlayerTeam.query.filter_by(team_id=team_id).all():
+    for pt in rows:  # a player may have several spells, all with the same position
         p = pt.player
-        name = (p.full_name_ar or p.full_name_en or "").strip()
-        if not name:
-            continue
-        pos = (p.position_ar or p.position_en or "").strip()
-        # A player may have several spells; keep the first non-empty position.
-        if name not in pos_of or (not pos_of[name] and pos):
-            pos_of[name] = pos
+        if labels[p.id]:
+            pos_of[labels[p.id]] = (p.position_ar or p.position_en or "").strip()
     players = [{"name": n, "position": pos} for n, pos in pos_of.items()]
     players.sort(key=lambda x: _pos_sort_key(x["position"], x["name"]))
     return jsonify({"players": players})
@@ -647,20 +702,27 @@ def create_match(cid: int):
 
 
 def _match_detail(m: Match) -> dict:
+    # Same-named players are told apart here exactly as in the pickers, so what the
+    # editor shows is what it can send back.
+    labels = _labels(_squad_rows(m.home_team_id, m.away_team_id))
+
+    def label(p) -> str:
+        return (labels.get(p.id) or _pname(p)) if p else ""
+
     goals = [{
         "id": g.id, "team_id": g.team_id, "side": _side(m, g.team_id),
-        "scorer": (g.scorer.full_name_ar or g.scorer.full_name_en) if g.scorer else "",
-        "assist": (g.assist.full_name_ar or g.assist.full_name_en) if g.assist else None,
+        "scorer": label(g.scorer),
+        "assist": label(g.assist) or None,
         "minute": g.minute, "is_own_goal": g.is_own_goal, "is_penalty": g.is_penalty,
     } for g in sorted(m.goals, key=lambda x: (x.minute or 999))]
     cards = [{
         "id": c.id, "team_id": c.team_id, "side": _side(m, c.team_id),
-        "player": (c.player.full_name_ar or c.player.full_name_en) if c.player else "",
+        "player": label(c.player),
         "card_type": c.card_type, "minute": c.minute,
     } for c in sorted(m.cards, key=lambda x: (x.minute or 999))]
     subs = [{
         "id": s.id, "team_id": s.team_id, "side": _side(m, s.team_id),
-        "player_out": _pname(s.player_out), "player_in": _pname(s.player_in),
+        "player_out": label(s.player_out), "player_in": label(s.player_in),
         "minute": s.minute,
     } for s in sorted(m.substitutions, key=lambda x: (x.minute or 999))]
     # Grouped by side and split into the three squad roles, which is how it is
@@ -671,13 +733,13 @@ def _match_detail(m: Match) -> dict:
         rows = MatchPlayer.query.filter_by(match_id=m.id, team_id=tid).all()
         lineup[key] = {
             "team_id": tid,
-            "starters": [_pname(r.player) for r in rows if r.role == "start"],
-            "subs": [_pname(r.player) for r in rows if r.role == "sub"],
-            "called": [_pname(r.player) for r in rows if r.role == "called"],
+            "starters": [label(r.player) for r in rows if r.role == "start"],
+            "subs": [label(r.player) for r in rows if r.role == "sub"],
+            "called": [label(r.player) for r in rows if r.role == "called"],
         }
     shootout = [{
         "id": k.id, "team_id": k.team_id, "side": _side(m, k.team_id),
-        "player": (k.player.full_name_ar or k.player.full_name_en) if k.player else "",
+        "player": label(k.player),
         "kick_order": k.kick_order, "result": k.result,
         "is_winning_kick": k.is_winning_kick,
     } for k in m.shootout]
