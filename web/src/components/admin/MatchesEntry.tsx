@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import CompetitionSelect from './CompetitionSelect';
@@ -948,16 +948,43 @@ function MatchEditor({ token, match, teams, stages, venues, onVenueSaved, canEdi
       apiTeamPlayers(token, id).then(ps => setPlayers(p => ({ ...p, [id]: ps }))).catch(() => {}));
   }, [token, match.home.id, match.away.id]);
 
+  // Every save returns the whole match, possibly with another admin's changes.
+  // Take the new value wherever this form wasn't touched; keep what was typed.
+  // Without this, the untouched old value would look like an edit next time.
+  const lastMatch = useRef(match);
+  useEffect(() => {
+    const was = lastMatch.current;
+    if (was === match) return;
+    lastMatch.current = match;
+    const text = (pick: (m: EntryMatch) => string | number | null | undefined) =>
+      <T extends string | number>(cur: T): T =>
+        (String(cur) === String(pick(was) ?? '') ? (pick(match) ?? '') as T : cur);
+    setHs(text(m => m.home_score)); setAs(text(m => m.away_score));
+    setHp(text(m => m.home_penalty_score)); setAp(text(m => m.away_penalty_score));
+    setStatus(text(m => m.status));
+    setMDate(text(m => m.date)); setMTime(text(m => m.time));
+    setWeek(text(m => m.week)); setVenue(text(m => m.venue)); setNote(text(m => m.note));
+    const idText = (pick: (m: EntryMatch) => number | null) => (cur: string) =>
+      cur === String(pick(was) ?? '') ? String(pick(match) ?? '') : cur;
+    setStageId(idText(m => m.stage_id)); setGroupId(idText(m => m.group_id));
+  }, [match]);
+
+  // Only what changed is sent, so saving the status from an editor opened earlier
+  // can't put back an old score. The two scores go together: half of one
+  // admin's result mixed with half of another's would be wrong for both.
   const saveScore = async () => {
     setErr(null);
+    const num = (v: string | number) => (v === '' ? null : Number(v));
+    const body: Record<string, unknown> = {};
+    if (num(hs) !== match.home_score || num(as) !== match.away_score) {
+      body.home_score = num(hs); body.away_score = num(as);
+    }
+    if (num(hp) !== match.home_penalty_score || num(ap) !== match.away_penalty_score) {
+      body.home_penalty_score = num(hp); body.away_penalty_score = num(ap);
+    }
+    if (status !== match.status) body.status = status;
     try {
-      const m = await apiUpdateMatch(token, match.id, {
-        home_score: hs === '' ? null : Number(hs),
-        away_score: as === '' ? null : Number(as),
-        home_penalty_score: hp === '' ? null : Number(hp),
-        away_penalty_score: ap === '' ? null : Number(ap),
-        status,
-      });
+      const m = await apiUpdateMatch(token, match.id, body);
       onChange(m); setSaved(true); setTimeout(() => setSaved(false), 1500);
     } catch (e) { setErr(e instanceof Error ? e.message : 'خطأ'); }
   };
@@ -1193,7 +1220,7 @@ function MatchEditor({ token, match, teams, stages, venues, onVenueSaved, canEdi
           onAdd={m => { onChange(m); setEditCardId(null); }} />} />
 
       {/* Line-up — above substitutions, since the squad has to exist first. */}
-      <LineupSection token={token} match={match} players={players} canEdit={canEdit} onChange={onChange} />
+      <LineupSection key={`${match.home.id}-${match.away.id}`} token={token} match={match} players={players} canEdit={canEdit} onChange={onChange} />
 
       {/* Substitutions */}
       <EventSection title="🔁 التبديلات" items={match.subs.map(s => ({
@@ -1401,15 +1428,18 @@ function TeamsEditor({ token, match, teams, onChange }: {
 // One side at a time, saved whole: an XI is picked as a set, and sending it in
 // one call means a save can never leave half a list behind. Only starter/bench
 // is recorded — no minutes or positions.
+type SquadDraft = Pick<EntrySide, 'starters' | 'subs' | 'called'>;
+
 function LineupSection({ token, match, players, canEdit, onChange }: {
   token: string; match: EntryMatch; players: Record<number, EntryPlayer[]>;
   canEdit: boolean; onChange: (m: EntryMatch) => void;
 }) {
   const [teamId, setTeamId] = useState(String(match.home.id));
   const side = Number(teamId) === match.home.id ? match.lineup.home : match.lineup.away;
-  const [starters, setStarters] = useState<string[]>(side.starters);
-  const [subs, setSubs] = useState<string[]>(side.subs);
-  const [called, setCalled] = useState<string[]>(side.called);
+  // Unsaved picks per team, so switching sides or saving something else on the
+  // match (a goal, the score) doesn't throw them away. No entry = as saved.
+  const [drafts, setDrafts] = useState<Record<string, SquadDraft>>({});
+  const { starters, subs, called } = drafts[teamId] ?? side;
   const [extra, setExtra] = useState('');
   const [search, setSearch] = useState('');
   const [err, setErr] = useState<string | null>(null);
@@ -1417,11 +1447,7 @@ function LineupSection({ token, match, players, canEdit, onChange }: {
   const [newsBusy, setNewsBusy] = useState(false);
   const [newsMsg, setNewsMsg] = useState<string | null>(null);
 
-  // Reload the draft whenever the side changes or the server sends a new match.
-  useEffect(() => {
-    const s = Number(teamId) === match.home.id ? match.lineup.home : match.lineup.away;
-    setStarters(s.starters); setSubs(s.subs); setCalled(s.called); setErr(null); setSearch('');
-  }, [teamId, match]);
+  useEffect(() => { setErr(null); setSearch(''); }, [teamId]);
 
   // Registered players come back already ordered like a team sheet (by position,
   // then name); keep that order and map each name to its position for the label.
@@ -1441,9 +1467,18 @@ function LineupSection({ token, match, players, canEdit, onChange }: {
 
   // Move a player to exactly one role, or remove from the squad entirely (null).
   const place = (name: string, role: 'start' | 'sub' | 'called' | null) => {
-    setStarters(s => { const w = s.filter(x => x !== name); return role === 'start' ? [...w, name] : w; });
-    setSubs(s => { const w = s.filter(x => x !== name); return role === 'sub' ? [...w, name] : w; });
-    setCalled(s => { const w = s.filter(x => x !== name); return role === 'called' ? [...w, name] : w; });
+    setDrafts(d => {
+      const cur: SquadDraft = d[teamId] ?? side;
+      const put = (list: string[], on: boolean) => {
+        const w = list.filter(x => x !== name);
+        return on ? [...w, name] : w;
+      };
+      return { ...d, [teamId]: {
+        starters: put(cur.starters, role === 'start'),
+        subs: put(cur.subs, role === 'sub'),
+        called: put(cur.called, role === 'called'),
+      } };
+    });
   };
   // استدعاء: in/out of the squad. أساسي/بديل: set that role (auto-calls the player);
   // tapping the active role again drops back to just "called".
@@ -1453,7 +1488,7 @@ function LineupSection({ token, match, players, canEdit, onChange }: {
 
   const addExtra = () => {
     const n = extra.trim();
-    if (n && !inSquad(n)) setCalled(c => [...c, n]);
+    if (n && !inSquad(n)) place(n, 'called');
     setExtra('');
   };
 
@@ -1475,7 +1510,17 @@ function LineupSection({ token, match, players, canEdit, onChange }: {
 
   const save = async () => {
     setErr(null); setBusy(true);
-    try { onChange(await apiSetLineup(token, match.id, Number(teamId), starters, subs, called)); }
+    const sent = drafts[teamId];
+    try {
+      onChange(await apiSetLineup(token, match.id, Number(teamId), starters, subs, called));
+      // Back to showing the saved squad, unless it was changed again meanwhile.
+      setDrafts(d => {
+        if (d[teamId] !== sent) return d;
+        const rest = { ...d };
+        delete rest[teamId];
+        return rest;
+      });
+    }
     catch (e) { setErr(e instanceof Error ? e.message : 'خطأ'); }
     finally { setBusy(false); }
   };
