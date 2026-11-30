@@ -221,12 +221,48 @@ class _AdminMatchEditorScreenState extends State<AdminMatchEditorScreen> {
     final token = context.read<AdminAuth>().token;
     if (token == null) return;
     final body = changedMatchFields(matchFields(_m), _shown);
+    if (scoresScheduledMatch(_shown, body)) {
+      final finished = await _askFinished();
+      if (finished == null || !mounted) return;
+      if (finished) {
+        body['status'] = 'completed';
+        setState(() => _status = 'completed');
+      }
+    }
     final ok = await _run(() => _api.updateMatch(token, _m.id, body));
     if (ok && mounted) {
       final isAr = context.read<AppProvider>().locale == 'ar';
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(isAr ? 'تم الحفظ' : 'Saved')));
     }
+  }
+
+  /// True: the match is over. False: keep it scheduled. Null: don't save.
+  Future<bool?> _askFinished() {
+    final isAr = context.read<AppProvider>().locale == 'ar';
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.cardBg,
+        content: Text(
+            isAr
+                ? '⚠️ أدخلت نتيجة والمباراة ما زالت «مجدولة»، فلن تُحتسب في الترتيب ولن تظهر كنتيجة. هل انتهت المباراة؟'
+                : "⚠️ The match is still scheduled, so this score won't count in the table or show as a result. Is it over?",
+            style: TextStyle(color: AppColors.white, fontSize: 14)),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(isAr ? 'إلغاء' : 'Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(isAr ? 'احفظها مجدولة' : 'Keep scheduled')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: FilledButton.styleFrom(backgroundColor: AppColors.aqua),
+              child: Text(isAr ? 'نعم، انتهت' : 'Yes, it is over')),
+        ],
+      ),
+    );
   }
 
   MStage? get _selectedStage {

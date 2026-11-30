@@ -1,3 +1,5 @@
+import 'standing.dart';
+
 // ── Localized-map helpers (shared by the models below) ───────────────────────
 Map<String, String> localizedMap(dynamic raw) {
   if (raw is Map) {
@@ -39,12 +41,16 @@ class CompetitionData {
   // (the admin-set order, reorderable with the up/down arrows). Group filters and
   // headers follow it instead of a raw alphabetical sort.
   final List<String> groupOrder;
+  // The tables as the server worked them out, by group name ('' = no group).
+  // Only it knows which stages each one counts. Empty from an older feed.
+  final Map<String, List<Standing>> standings;
 
   const CompetitionData({
     required this.matches,
     required this.teams,
     required this.venues,
     this.groupOrder = const [],
+    this.standings = const {},
   });
 
   factory CompetitionData.fromJson(Map<String, dynamic> json) => CompetitionData(
@@ -61,13 +67,24 @@ class CompetitionData {
         .toList(),
     groupOrder: (json['standings'] as List? ?? [])
         .whereType<Map<String, dynamic>>()
-        .map((b) {
-          final g = localizedMapOrNull(b['group']);
-          return g?['ar'] ?? g?['en'] ?? '';
-        })
+        .map(_tableName)
         .where((g) => g.isNotEmpty)
         .toList(),
+    standings: {
+      for (final b in (json['standings'] as List? ?? [])
+          .whereType<Map<String, dynamic>>())
+        _tableName(b): [
+          for (final r in (b['rows'] as List? ?? [])
+              .whereType<Map<String, dynamic>>())
+            Standing.fromJson(r),
+        ],
+    },
   );
+
+  static String _tableName(Map<String, dynamic> block) {
+    final g = localizedMapOrNull(block['group']);
+    return g?['ar'] ?? g?['en'] ?? '';
+  }
 }
 
 class Match {

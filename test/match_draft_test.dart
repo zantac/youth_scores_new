@@ -32,6 +32,17 @@ void main() {
     expect(changedMatchFields(dated, _empty), {'date': '', 'time': ''});
   });
 
+  test('asks only when a save leaves a score on a scheduled match', () {
+    bool asks(MatchFields was, MatchFields now) =>
+        scoresScheduledMatch(now, changedMatchFields(was, now));
+    final scored = {..._empty, 'home_score': '0', 'away_score': '0'};
+    expect(asks(_empty, scored), isTrue);
+    expect(asks(_empty, {...scored, 'status': 'completed'}), isFalse);
+    expect(asks(_empty, {..._empty, 'home_score': '1'}), isFalse);
+    expect(asks(scored, {...scored, 'venue': 'Cairo'}), isFalse);
+    expect(asks({...scored, 'status': 'completed'}, scored), isTrue);
+  });
+
   test("another admin's result survives the next save", () {
     final server = {..._empty, 'home_score': '2', 'away_score': '1', 'venue': 'Cairo'};
     final shown = rebaseMatchFields(

@@ -174,8 +174,8 @@ def standings_by_group(
 ) -> list[dict]:
     """One table per group, or a single unnamed table when there are no groups.
 
-    Mirrors youthscores' ``services.tables.standings_by_group``: teams are
-    partitioned by group while their matches against everyone else still count,
+    Like youthscores' ``services.tables.standings_by_group``, but with a simpler
+    rule for which stages count: teams are partitioned by group while their matches against everyone else still count,
     unless the group's stage starts from zero (``carries_points = False``).
 
     Pass ``cage_id`` (competition_age_id) to scope the table to a single

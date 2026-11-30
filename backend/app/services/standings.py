@@ -58,8 +58,7 @@ def is_eligible(
 ) -> bool:
     """Only completed, non-knockout matches with a scoreline count.
 
-    `stage_filter` limits the table to certain stages — one id, or the set of
-    stages a table accumulates over (see `tables.counted_stage_ids`).
+    `stage_filter` limits the table to certain stages — one id, or a set of them.
 
     `completed_status` / `knockout_type` are the vocabulary of the match's
     subsystem: the default is youthscores' single "completed", and the tla3bny

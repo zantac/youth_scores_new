@@ -973,7 +973,8 @@ function MatchEditor({ token, match, teams, stages, venues, onVenueSaved, canEdi
   // Only what changed is sent, so saving the status from an editor opened earlier
   // can't put back an old score. The two scores go together: half of one
   // admin's result mixed with half of another's would be wrong for both.
-  const saveScore = async () => {
+  const [askStatus, setAskStatus] = useState(false);
+  const saveScore = async (as_?: string) => {
     setErr(null);
     const num = (v: string | number) => (v === '' ? null : Number(v));
     const body: Record<string, unknown> = {};
@@ -983,7 +984,16 @@ function MatchEditor({ token, match, teams, stages, venues, onVenueSaved, canEdi
     if (num(hp) !== match.home_penalty_score || num(ap) !== match.away_penalty_score) {
       body.home_penalty_score = num(hp); body.away_penalty_score = num(ap);
     }
-    if (status !== match.status) body.status = status;
+    const newStatus = as_ ?? status;
+    if (newStatus !== match.status) body.status = newStatus;
+    // A scheduled match's score counts nowhere, and that is usually an oversight.
+    if (!as_ && newStatus === 'scheduled' && num(hs) !== null && num(as) !== null
+        && ('home_score' in body || 'status' in body)) {
+      setAskStatus(true);
+      return;
+    }
+    setAskStatus(false);
+    if (as_) setStatus(as_);
     try {
       const m = await apiUpdateMatch(token, match.id, body);
       onChange(m); setSaved(true); setTimeout(() => setSaved(false), 1500);
@@ -1084,10 +1094,20 @@ function MatchEditor({ token, match, teams, stages, venues, onVenueSaved, canEdi
           <select value={status} onChange={e => setStatus(e.target.value)} className={inputCls + ' flex-1'}>
             {STATUS.map(s => <option key={s.v} value={s.v}>{s.l}</option>)}
           </select>
-          <button onClick={saveScore} className="bg-aqua text-on-accent font-extrabold px-5 py-2 rounded-lg text-sm">
+          <button onClick={() => saveScore()} className="bg-aqua text-on-accent font-extrabold px-5 py-2 rounded-lg text-sm">
             {saved ? '✓ حُفظ' : 'حفظ'}
           </button>
         </div>
+        {askStatus && (
+          <div className="mt-2 bg-gold/10 border border-gold/30 rounded-lg px-3 py-2 space-y-2">
+            <p className="text-gold text-xs">⚠️ أدخلت نتيجة والمباراة ما زالت «مجدولة»، فلن تُحتسب في الترتيب ولن تظهر كنتيجة. هل انتهت المباراة؟</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button onClick={() => saveScore('completed')} className="bg-aqua text-on-accent font-bold px-3 py-1.5 rounded-lg text-xs">نعم، انتهت</button>
+              <button onClick={() => saveScore('scheduled')} className="text-gold border border-gold/40 font-bold px-3 py-1.5 rounded-lg text-xs">احفظها مجدولة</button>
+              <button onClick={() => setAskStatus(false)} className="text-hint text-xs font-bold px-2 py-1.5">إلغاء</button>
+            </div>
+          </div>
+        )}
         {err && <p className="text-loss text-xs mt-2">{err}</p>}
         {/* Moment of the match — set it, change it, or clear it back to TBD. */}
         <div className="mt-3 pt-3 border-t border-bdr/50 flex items-end gap-2">
