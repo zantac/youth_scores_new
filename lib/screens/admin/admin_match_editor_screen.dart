@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/models/admin/match_draft.dart';
 import '../../core/models/admin/match_entry.dart';
 import '../../core/models/admin/structure_models.dart';
 import '../../core/providers/admin_auth.dart';
@@ -51,6 +52,10 @@ class _AdminMatchEditorScreenState extends State<AdminMatchEditorScreen> {
   List<String> _lnStarters = const [];
   List<String> _lnSubs = const [];
   List<String> _lnCalled = const []; // called up, role not yet decided
+  // Unsaved picks of the side not on screen, so switching sides keeps them.
+  final Map<String, EntrySide> _lnDrafts = {};
+  // The squad on screen is exactly what was just saved.
+  bool _lineupSaved = false;
   // Registered players per team id (position-ordered), for line-up entry.
   final Map<int, List<RosterPlayer>> _players = {};
 
@@ -60,16 +65,7 @@ class _AdminMatchEditorScreenState extends State<AdminMatchEditorScreen> {
   void initState() {
     super.initState();
     _m = widget.initial;
-    _home.text = _m.row.homeScore?.toString() ?? '';
-    _away.text = _m.row.awayScore?.toString() ?? '';
-    _homePen.text = _m.homePenaltyScore?.toString() ?? '';
-    _awayPen.text = _m.awayPenaltyScore?.toString() ?? '';
-    _week.text = _m.row.week;
-    _venue.text = _m.venue;
-    _note.text = _m.note;
-    _status = _m.row.status;
-    _date = _parseDate(_m.row.date);
-    _time = _parseTime(_m.row.time);
+    _show(matchFields(_m));
     _stageId = _m.row.stageId;
     _groupId = _m.row.groupId;
     _resetLineup();
@@ -85,6 +81,75 @@ class _AdminMatchEditorScreenState extends State<AdminMatchEditorScreen> {
         if (!mounted) return;
         setState(() => _players[id] = ps);
       } catch (_) {}
+    }
+  }
+
+  MatchFields get _shown => {
+        'home_score': _home.text.trim(),
+        'away_score': _away.text.trim(),
+        'home_penalty_score': _homePen.text.trim(),
+        'away_penalty_score': _awayPen.text.trim(),
+        'status': _status,
+        'week': _week.text.trim(),
+        'venue': _venue.text.trim(),
+        'note': _note.text.trim(),
+        'date': _date == null ? '' : _ymd(_date!),
+        'time': _date == null || _time == null ? '' : _hm(_time!),
+      };
+
+  void _show(MatchFields f) {
+    final texts = {
+      _home: 'home_score',
+      _away: 'away_score',
+      _homePen: 'home_penalty_score',
+      _awayPen: 'away_penalty_score',
+      _week: 'week',
+      _venue: 'venue',
+      _note: 'note',
+    };
+    texts.forEach((c, key) {
+      // Only when it differs: assigning moves the cursor.
+      if (c.text.trim() != f[key]) c.text = f[key]!;
+    });
+    _status = f['status']!;
+    _date = _parseDate(f['date']!);
+    _time = _parseTime(f['time']!);
+  }
+
+  // Every save returns the whole match, possibly with another admin's changes.
+  // Anything not being edited here follows the server; the rest stays as typed.
+  void _adopt(EntryMatch next) {
+    final fields = rebaseMatchFields(_shown, matchFields(_m), matchFields(next));
+    final placementClean =
+        _stageId == _m.row.stageId && _groupId == _m.row.groupId;
+    final lineupClean = !_lnDirty || _lineupSaved;
+    _lineupSaved = false;
+    _m = next;
+    _show(fields);
+    if (placementClean) {
+      _stageId = next.row.stageId;
+      _groupId = next.row.groupId;
+    }
+    if (lineupClean) _resetLineup();
+  }
+
+  void _switchLineupSide(String side) {
+    if (side == _lnSide) return;
+    if (_lnDirty) {
+      _lnDrafts[_lnSide] = EntrySide(
+          teamId: _lnTeamId,
+          starters: _lnStarters,
+          subs: _lnSubs,
+          called: _lnCalled);
+    }
+    _lnSide = side;
+    final draft = _lnDrafts.remove(side);
+    if (draft == null) {
+      _resetLineup();
+    } else {
+      _lnStarters = draft.starters;
+      _lnSubs = draft.subs;
+      _lnCalled = draft.called;
     }
   }
 
@@ -131,22 +196,22 @@ class _AdminMatchEditorScreenState extends State<AdminMatchEditorScreen> {
     return '$h:$m ${t.period == DayPeriod.am ? 'AM' : 'PM'}';
   }
 
-  int? _num(TextEditingController c) =>
-      c.text.trim().isEmpty ? null : int.tryParse(c.text.trim());
-
   int _teamIdForSide(String side) =>
       side == 'home' ? _m.row.home.id : _m.row.away.id;
 
-  Future<void> _run(Future<EntryMatch> Function() action) async {
+  /// True when the action succeeded; a failure has already been shown.
+  Future<bool> _run(Future<EntryMatch> Function() action) async {
     setState(() => _busy = true);
     try {
       final m = await action();
-      if (!mounted) return;
-      setState(() => _m = m);
+      if (!mounted) return false;
+      setState(() => _adopt(m));
+      return true;
     } catch (e) {
-      if (!mounted) return;
-      if (handleAdminError(context, e)) return;
+      if (!mounted) return false;
+      if (handleAdminError(context, e)) return false;
       showAdminError(context, e);
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -155,20 +220,9 @@ class _AdminMatchEditorScreenState extends State<AdminMatchEditorScreen> {
   Future<void> _saveCore() async {
     final token = context.read<AdminAuth>().token;
     if (token == null) return;
-    final body = <String, dynamic>{
-      'home_score': _num(_home),
-      'away_score': _num(_away),
-      'home_penalty_score': _num(_homePen),
-      'away_penalty_score': _num(_awayPen),
-      'status': _status,
-      'week': _week.text.trim(),
-      'venue': _venue.text.trim(),
-      'note': _note.text.trim(),
-      'date': _date == null ? '' : _ymd(_date!),
-      'time': _date == null || _time == null ? '' : _hm(_time!),
-    };
-    await _run(() => _api.updateMatch(token, _m.id, body));
-    if (mounted) {
+    final body = changedMatchFields(matchFields(_m), _shown);
+    final ok = await _run(() => _api.updateMatch(token, _m.id, body));
+    if (ok && mounted) {
       final isAr = context.read<AppProvider>().locale == 'ar';
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(isAr ? 'تم الحفظ' : 'Saved')));
@@ -247,20 +301,19 @@ class _AdminMatchEditorScreenState extends State<AdminMatchEditorScreen> {
   Future<void> _saveLineup() async {
     final token = context.read<AdminAuth>().token;
     if (token == null) return;
-    setState(() => _busy = true);
-    try {
-      final m = await _api.setLineup(token, _m.id, _lnTeamId, _lnStarters, _lnSubs, _lnCalled);
-      if (!mounted) return;
-      setState(() => _m = m);
-      _resetLineup();
-    } catch (e) {
-      if (!mounted) return;
-      if (handleAdminError(context, e)) return;
-      showAdminError(context, e);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    // A pick can still be tapped while this is saving; if so, keep it as a draft.
+    final sent = _squadKey;
+    await _run(() async {
+      final m = await _api.setLineup(
+          token, _m.id, _lnTeamId, _lnStarters, _lnSubs, _lnCalled);
+      _lineupSaved = sent == _squadKey;
+      return m;
+    });
   }
+
+  String get _squadKey => [_lnStarters, _lnSubs, _lnCalled]
+      .map((names) => names.join('|'))
+      .join('||');
 
   // The saved-lineup draft still matches the server (nothing to save first).
   bool get _lnDirty {
@@ -624,10 +677,9 @@ class _AdminMatchEditorScreenState extends State<AdminMatchEditorScreen> {
             side: _lnSide,
             homeName: _m.row.home.getName(locale),
             awayName: _m.row.away.getName(locale),
-            onChanged: (s) => setState(() {
-              _lnSide = s;
-              _resetLineup();
-            }),
+            onChanged: (s) {
+              if (!_busy) setState(() => _switchLineupSide(s));
+            },
           ),
           for (final n in _lnRoster) _lineupRow(n, isAr),
           if (_lnRoster.isEmpty)

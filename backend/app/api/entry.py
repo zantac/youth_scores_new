@@ -515,17 +515,30 @@ def notify_round(cid: int):
 
 
 def _parse_dt(date_s: str, time_s: str) -> datetime | None:
+    """None when either part doesn't parse. A bad time is not quietly turned into
+    midnight, which would publish a wrong kick-off."""
     date_s = (date_s or "").strip()
     if not date_s:
         return None
     time_s = (time_s or "").strip() or "00:00"
-    try:
-        return datetime.strptime(f"{date_s} {time_s}", "%Y-%m-%d %H:%M")
-    except ValueError:
+    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S"):
         try:
-            return datetime.strptime(date_s, "%Y-%m-%d")
+            return datetime.strptime(f"{date_s} {time_s}", fmt)
         except ValueError:
-            return None
+            continue
+    return None
+
+
+def _live_duplicate(stage_id: int, home_id: int, away_id: int, exclude_id: int) -> bool:
+    """Another live match with the same pairing in the same stage (soft-deleted
+    ones don't count, so a deleted fixture can be re-created)."""
+    return Match.query.filter(
+        Match.stage_id == stage_id,
+        Match.home_team_id == home_id,
+        Match.away_team_id == away_id,
+        Match.id != exclude_id,
+        Match.deleted_at.is_(None),
+    ).first() is not None
 
 
 @entry_bp.post("/api/admin/competitions/<int:cid>/matches")
@@ -555,7 +568,7 @@ def create_match(cid: int):
     date_s = (j.get("date") or "").strip()
     dt = _parse_dt(date_s, j.get("time")) if date_s else None
     if date_s and not dt:
-        return jsonify({"error": "التاريخ غير صحيح"}), 400
+        return jsonify({"error": "التاريخ أو الوقت غير صحيح"}), 400
 
     req_stage_id = j.get("stage_id")
     if req_stage_id:
@@ -706,8 +719,12 @@ def update_match(mid: int):
     if "date" in j:
         date_s = (j.get("date") or "").strip()
         if not date_s:
-            # Block clearing the date on a match that already has a result.
-            if m.home_score is not None or m.away_score is not None:
+            # Block clearing the date on a match that already has a result. A match
+            # with no date to begin with has nothing to clear, so its result (sent
+            # along with the still-empty date) must be accepted.
+            if m.match_date is not None and (
+                m.home_score is not None or m.away_score is not None
+            ):
                 return jsonify({"error": "لا يمكن مسح تاريخ مباراة لها نتيجة مسجّلة"}), 400
             m.match_date = None  # cleared → back to TBD
         else:
@@ -715,8 +732,9 @@ def update_match(mid: int):
             # being scheduled for the first time defaults to midnight.
             fallback = m.match_date.strftime("%H:%M") if m.match_date else "00:00"
             dt = _parse_dt(date_s, j.get("time") or fallback)
-            if dt:
-                m.match_date = dt
+            if dt is None:
+                return jsonify({"error": "التاريخ أو الوقت غير صحيح"}), 400
+            m.match_date = dt
 
     # Reassign the stage / group (e.g. a fixture imported under the default
     # stage that really belongs to the knockout, or a group correction). Stage
@@ -732,14 +750,7 @@ def update_match(mid: int):
             and new_stage.competition_id == m.stage.competition_id
             and new_stage.id != m.stage_id
         ):
-            dup = Match.query.filter(
-                Match.stage_id == new_stage.id,
-                Match.home_team_id == m.home_team_id,
-                Match.away_team_id == m.away_team_id,
-                Match.id != m.id,
-                Match.deleted_at.is_(None),
-            ).first()
-            if dup is not None:
+            if _live_duplicate(new_stage.id, m.home_team_id, m.away_team_id, m.id):
                 return jsonify({"error": "هذه المباراة موجودة بالفعل في هذا الدور"}), 409
             m.stage_id = new_stage.id
             m.group_id = None  # the old group belonged to the old stage
@@ -779,14 +790,7 @@ def update_match(mid: int):
             return jsonify({"error": "أحد الفريقين غير مسجَّل في هذه البطولة"}), 400
         # Same guard as creation: no duplicate fixture (same stage, same pair),
         # ignoring this match itself and soft-deleted rows.
-        dup = Match.query.filter(
-            Match.stage_id == m.stage_id,
-            Match.home_team_id == new_home,
-            Match.away_team_id == new_away,
-            Match.id != m.id,
-            Match.deleted_at.is_(None),
-        ).first()
-        if dup:
+        if _live_duplicate(m.stage_id, new_home, new_away, m.id):
             return jsonify({"error": "هذه المباراة موجودة بالفعل في هذا الدور"}), 409
         m.home_team_id = new_home
         m.away_team_id = new_away
@@ -827,6 +831,9 @@ def bulk_update_matches():
 
     date_s = (j.get("date") or "").strip()
     time_s = (j.get("time") or "").strip()
+    # Checked once up front, so a bad value changes nothing at all.
+    if (date_s or time_s) and _parse_dt(date_s or "2000-01-01", time_s) is None:
+        return jsonify({"error": "التاريخ أو الوقت غير صحيح"}), 400
     has_venue = "venue" in j
     venue = (j.get("venue") or "").strip() or None
     venue_id = venue_names.resolve_venue_id(venue) if has_venue else None
@@ -873,14 +880,7 @@ def bulk_update_matches():
         # Moving to a stage that already holds this exact pairing would duplicate
         # the fixture; skip it (and every other change to it) and report it.
         if target_stage is not None and m.stage_id != target_stage.id:
-            dup = Match.query.filter(
-                Match.stage_id == target_stage.id,
-                Match.home_team_id == m.home_team_id,
-                Match.away_team_id == m.away_team_id,
-                Match.id != m.id,
-                Match.deleted_at.is_(None),
-            ).first()
-            if dup is not None:
+            if _live_duplicate(target_stage.id, m.home_team_id, m.away_team_id, m.id):
                 skipped += 1
                 continue
 
@@ -989,6 +989,9 @@ def restore_match(mid: int):
         return jsonify({"error": "المباراة غير محذوفة"}), 400
     if datetime.utcnow() - m.deleted_at > timedelta(hours=24):
         return jsonify({"error": "انتهت مهلة الاسترداد (24 ساعة)"}), 400
+    # The fixture may have been re-created since; two live copies would both count.
+    if _live_duplicate(m.stage_id, m.home_team_id, m.away_team_id, m.id):
+        return jsonify({"error": "لا يمكن الاسترداد: أُنشئت هذه المباراة من جديد في نفس الدور. احذف النسخة الجديدة أولًا"}), 409
     m.deleted_at = None
     db.session.commit()
     return jsonify(_match_detail(m))
