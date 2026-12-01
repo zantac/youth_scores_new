@@ -45,7 +45,7 @@ def test_pages_sitemap_has_static_paths():
     body = _app().test_client().get("/sitemap-pages.xml").get_data(as_text=True)
     assert "<urlset" in body
     assert "<loc>http://localhost/</loc>" in body
-    assert "/clubs</loc>" in body
+    assert "/clubs/</loc>" in body  # the trailing-slash form the site links to
 
 
 def test_entity_sitemap_lists_club_urls():

@@ -17,7 +17,7 @@ import {
 } from '@/lib/utils';
 import { competitionDataUrl } from '@/lib/api';
 import { useDocumentMeta } from '@/lib/useDocumentMeta';
-import { hrefFor } from '@/lib/links';
+import EntityLink from '@/components/ui/EntityLink';
 
 // View-state (tab/team/stat/week) lives in query params; write it onto the CURRENT
 // path so it works on both the legacy /competition?id= form and the /competition/5/
@@ -47,7 +47,7 @@ function GroupFilter({ groups, selected, onChange, locale, stickyTop }: { groups
 
 // ── Matches Tab ───────────────────────────────────────────────────────────────
 
-function MatchesTab({ matches, teams, locale, onMatchClick, stickyTop, initialWeek, groupOrder }: { matches: Match[]; teams: Team[]; locale: string; onMatchClick: (id: string) => void; stickyTop?: number; initialWeek?: string; groupOrder: string[] }) {
+function MatchesTab({ matches, teams, locale, stickyTop, initialWeek, groupOrder }: { matches: Match[]; teams: Team[]; locale: string; stickyTop?: number; initialWeek?: string; groupOrder: string[] }) {
   const [selectedGroup, setGroup] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [anchorKey, setAnchorKey] = useState<string | null>(null);
@@ -153,7 +153,7 @@ function MatchesTab({ matches, teams, locale, onMatchClick, stickyTop, initialWe
                           {gms.map(m => (
                             <MatchCard key={m.id} match={m}
                               homeTeam={teamMap.get(m.homeTeamId)} awayTeam={teamMap.get(m.awayTeamId)}
-                              locale={locale} showGroup={false} onClick={() => onMatchClick(m.id)} />
+                              locale={locale} showGroup={false} />
                           ))}
                         </div>
                         );
@@ -161,7 +161,7 @@ function MatchesTab({ matches, teams, locale, onMatchClick, stickyTop, initialWe
                     : ms.map(m => (
                         <MatchCard key={m.id} match={m}
                           homeTeam={teamMap.get(m.homeTeamId)} awayTeam={teamMap.get(m.awayTeamId)}
-                          locale={locale} showGroup={false} onClick={() => onMatchClick(m.id)} />
+                          locale={locale} showGroup={false} />
                       ))}
                 </div>
               )}
@@ -256,7 +256,7 @@ function TeamsTab({ teams, locale, onTeamClick, groupOrder }: { teams: Team[]; l
         {[...grouped.entries()].map(([g, ts]) => {
           if (!multipleGroups || !g) {
             return ts.map(t => (
-              <button key={t.id} onClick={() => onTeamClick(t.id)} className="w-full flex items-center gap-3 bg-cardBg border border-bdr rounded-xl px-4 py-3 text-start">
+              <EntityLink key={t.id} entity="team" id={t.id} onOpen={() => onTeamClick(t.id)} className="w-full flex items-center gap-3 bg-cardBg border border-bdr rounded-xl px-4 py-3 text-start">
                 {t.logo && <img src={cloudinaryUrl(t.logo, 128)} alt={localize(t.name, locale)} className="w-8 h-8 object-contain rounded" />}
                 {(() => { const { primary, alias } = teamNameLines(t, locale); return (
                   <span className="flex-1 min-w-0 flex flex-col leading-tight">
@@ -265,7 +265,7 @@ function TeamsTab({ teams, locale, onTeamClick, groupOrder }: { teams: Team[]; l
                   </span>
                 ); })()}
                 <span className="text-aqua">›</span>
-              </button>
+              </EntityLink>
             ));
           }
           const isOpen = expanded[g] ?? true;
@@ -280,7 +280,7 @@ function TeamsTab({ teams, locale, onTeamClick, groupOrder }: { teams: Team[]; l
               {isOpen && (
                 <div className="bg-darkBg divide-y divide-bdr">
                   {ts.map(t => (
-                    <button key={t.id} onClick={() => onTeamClick(t.id)} className="w-full flex items-center gap-3 px-4 py-3 text-start active:bg-aqua/5">
+                    <EntityLink key={t.id} entity="team" id={t.id} onOpen={() => onTeamClick(t.id)} className="w-full flex items-center gap-3 px-4 py-3 text-start active:bg-aqua/5">
                       {t.logo && <img src={cloudinaryUrl(t.logo, 128)} alt={localize(t.name, locale)} className="w-7 h-7 object-contain rounded" />}
                       {(() => { const { primary, alias } = teamNameLines(t, locale); return (
                         <span className="flex-1 min-w-0 flex flex-col leading-tight">
@@ -289,7 +289,7 @@ function TeamsTab({ teams, locale, onTeamClick, groupOrder }: { teams: Team[]; l
                         </span>
                       ); })()}
                       <span className="text-aqua">›</span>
-                    </button>
+                    </EntityLink>
                   ))}
                 </div>
               )}
@@ -1022,17 +1022,20 @@ function TeamDetail({ teamId, matches, teams, locale, onClose, onTeamClick, comp
 
       <div className="relative bg-gradient-to-b from-cardBg to-cardBg2 border-b border-bdr p-4 overflow-hidden">
         <div className="absolute -right-8 -top-8 w-40 h-40 bg-[radial-gradient(circle,rgb(var(--accent-rgb)/0.12),transparent_65%)] pointer-events-none" />
-        <button disabled={!team.clubId} onClick={() => team.clubId && router.push(hrefFor('club', team.clubId))}
-          className="relative w-full flex items-center gap-4 text-start disabled:cursor-default">
+        <div className="relative w-full flex items-center gap-4 text-start">
           {team.logo && <img src={cloudinaryUrl(team.logo, 128)} alt={primary} className="w-16 h-16 object-contain rounded-xl drop-shadow-lg" />}
           <div>
             <p className="text-aqua font-extrabold text-lg">{primary}</p>
             {alias && <p className="text-text text-sm">{alias}</p>}
             {team.group && <p className="text-teal text-sm">{localize(team.group, locale)}</p>}
             {team.city && <p className="text-hint text-xs flex items-center gap-1">📍 {localize(team.city, locale)}</p>}
-            {team.clubId && <p className="text-aqua text-[11px] mt-1">{isAr ? 'صفحة النادي ›' : 'Club page ›'}</p>}
+            {team.clubId && (
+              <EntityLink entity="club" id={team.clubId} className="block text-aqua text-[11px] mt-1 after:absolute after:inset-0">
+                {isAr ? 'صفحة النادي ›' : 'Club page ›'}
+              </EntityLink>
+            )}
           </div>
-        </button>
+        </div>
       </div>
 
       <TabStrip tabs={tabs} current={tab} onChange={setTab} />
@@ -1044,12 +1047,12 @@ function TeamDetail({ teamId, matches, teams, locale, onClose, onTeamClick, comp
               <div className="bg-cardBg border border-bdr rounded-xl p-4 space-y-2">
                 <p className="text-aqua font-bold text-xs">👔 {isAr ? 'الجهاز الفني' : 'Coaching Staff'}</p>
                 {team.staff.map(s => (
-                  <button key={s.id} onClick={() => router.push(hrefFor('coach', s.id))}
+                  <EntityLink key={s.id} entity="coach" id={s.id}
                     className="w-full flex items-center gap-2 text-start active:opacity-70">
                     <span className="text-aqua text-xs">›</span>
                     <span className="flex-1 text-text text-sm truncate">{localize(s.name, locale)}</span>
                     {localize(s.role, locale) && <span className="text-hint text-[11px] flex-shrink-0">{localize(s.role, locale)}</span>}
-                  </button>
+                  </EntityLink>
                 ))}
               </div>
             )}
@@ -1094,7 +1097,7 @@ function TeamDetail({ teamId, matches, teams, locale, onClose, onTeamClick, comp
                   </p>
                   <div className="space-y-2">
                     {sec.players.map(r => (
-                      <button key={r.id} onClick={() => router.push(hrefFor('player', r.id))}
+                      <EntityLink key={r.id} entity="player" id={r.id}
                         className="w-full flex items-center gap-3 bg-cardBg border border-bdr rounded-xl px-3 py-2.5 text-start hover:border-aqua/40 transition-colors">
                         {r.photo
                           ? <img src={r.photo} alt="" className="w-10 h-10 rounded-full object-cover bg-darkBg flex-shrink-0" />
@@ -1104,7 +1107,7 @@ function TeamDetail({ teamId, matches, teams, locale, onClose, onTeamClick, comp
                           <p className="text-hint text-[11px] truncate">{[localize(r.position, locale), r.birthYear || ''].filter(Boolean).join(' · ')}</p>
                         </div>
                         <JerseyNumber shirt={r.shirt} />
-                      </button>
+                      </EntityLink>
                     ))}
                   </div>
                 </div>
@@ -1131,7 +1134,7 @@ function TeamDetail({ teamId, matches, teams, locale, onClose, onTeamClick, comp
                   <MatchCard key={m.id} match={m}
                     homeTeam={teams.find(t => t.id === m.homeTeamId)}
                     awayTeam={teams.find(t => t.id === m.awayTeamId)}
-                    locale={locale} onClick={() => router.push(hrefFor('match', m.id))} />
+                    locale={locale} />
                 ))}
           </div>
         )}
@@ -1491,7 +1494,7 @@ export default function CompetitionView({ id: idProp }: { id?: string }) {
         }} />
       </div>
 
-      {mainTab === 0 && <MatchesTab matches={matches} teams={teams} locale={locale} onMatchClick={id => router.push(hrefFor('match', id))} stickyTop={headH} initialWeek={params.get('week') ?? undefined} groupOrder={groupOrder} />}
+      {mainTab === 0 && <MatchesTab matches={matches} teams={teams} locale={locale} stickyTop={headH} initialWeek={params.get('week') ?? undefined} groupOrder={groupOrder} />}
       {mainTab === 1 && <StandingsTab matches={matches} teams={teams} locale={locale} onTeamClick={t => setView({ team: t })} serverStandings={competition.standings} />}
       {mainTab === 2 && <TeamsTab teams={teams} locale={locale} onTeamClick={t => setView({ team: t })} groupOrder={groupOrder} />}
       {mainTab === 3 && <StatsTab matches={matches} teams={teams} locale={locale} stickyTop={headH} groupOrder={groupOrder} />}

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { fetchPlayer } from '@/lib/api';
-import { hrefFor } from '@/lib/links';
+import EntityLink from '@/components/ui/EntityLink';
 import { useDocumentMeta } from '@/lib/useDocumentMeta';
 import { localize, cloudinaryUrl } from '@/lib/utils';
 import TabStrip from '@/components/ui/TabStrip';
@@ -93,7 +93,11 @@ export default function PlayerView({ id }: { id: string }) {
   // Real per-player title/description for search engines (see useDocumentMeta).
   const metaPos = p ? (localize(p.sub_position, locale) || localize(p.position, locale)) : '';
   const metaBorn = p?.birth_year ? `${isAr ? 'مواليد' : 'Born'} ${p.birth_year}` : '';
-  useDocumentMeta(p ? localize(p.name, locale) : '', [metaPos, metaBorn].filter(Boolean).join(' · '));
+  // Mirrors the server's search description (_player_share_meta).
+  useDocumentMeta(p ? localize(p.name, locale) : '', [
+    p && localize(p.name, locale), metaPos, metaBorn, p?.current_club,
+    isAr ? 'المباريات والأهداف والإحصائيات' : 'Matches, goals and stats',
+  ].filter(Boolean).join(' · '));
 
   if (loading) return <Spinner />;
   if (!p) return <div className="p-8 text-center text-hint">{isAr ? 'اللاعب غير موجود' : 'Player not found'}</div>;
@@ -218,8 +222,8 @@ export default function PlayerView({ id }: { id: string }) {
               {matches.map(m => {
                 const homeSide = m.side === 'home';
                 return (
-                  <button key={m.id} onClick={() => router.push(hrefFor('match', m.id))}
-                    className="w-full text-start bg-gradient-to-b from-cardBg to-cardBg2 border border-bdr rounded-xl p-3 transition-colors hover:border-aqua/30">
+                  <EntityLink key={m.id} entity="match" id={m.id}
+                    className="block w-full text-start bg-gradient-to-b from-cardBg to-cardBg2 border border-bdr rounded-xl p-3 transition-colors hover:border-aqua/30">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-hint text-[10px] tnum truncate">{localize(m.competition, locale)}</span>
                       <span className="text-hint text-[10px] tnum flex-shrink-0">{m.date}</span>
@@ -246,7 +250,7 @@ export default function PlayerView({ id }: { id: string }) {
                         <Contrib goals={m.goals} assists={m.assists} yellow={m.yellow_cards} red={m.red_cards} clean={gk && m.clean_sheet ? 1 : 0} />
                       </div>
                     )}
-                  </button>
+                  </EntityLink>
                 );
               })}
             </div>

@@ -1,7 +1,6 @@
 'use client';
 import Image from 'next/image';
-import Link from 'next/link';
-import { hrefFor } from '@/lib/links';
+import EntityLink from '@/components/ui/EntityLink';
 import { useState, useEffect } from 'react';
 import type { Match, Team } from '@/lib/types';
 import { formatMatchDate, countdownLabel, localize, teamNameLines, cloudinaryUrl, isKickoffTbd, kickoffTimeLabel } from '@/lib/utils';
@@ -11,7 +10,6 @@ interface Props {
   homeTeam?: Team;
   awayTeam?: Team;
   locale: string;
-  onClick?: () => void;
   // The grouped views (competition matches tab, home feed) print one group header
   // above the cards, so they hide the per-card group label by passing false.
   showGroup?: boolean;
@@ -22,7 +20,7 @@ function Logo({ url, name }: { url?: string; name: string }) {
   return <Image src={cloudinaryUrl(url, 128)} alt={name} width={40} height={40} className="rounded object-contain" unoptimized />;
 }
 
-export default function MatchCard({ match, homeTeam, awayTeam, locale, onClick, showGroup = true }: Props) {
+export default function MatchCard({ match, homeTeam, awayTeam, locale, showGroup = true }: Props) {
   const home = teamNameLines(homeTeam, locale, match.homeTeamId);
   const away = teamNameLines(awayTeam, locale, match.awayTeamId);
   const homeName = home.primary;
@@ -49,7 +47,7 @@ export default function MatchCard({ match, homeTeam, awayTeam, locale, onClick, 
   }, [isCompleted, isLive, tbd, match.date, match.time, locale]);
 
   return (
-    <div onClick={onClick} className="bg-gradient-to-b from-cardBg to-cardBg2 border border-bdr rounded-xl p-3 mb-2 cursor-pointer transition-all hover:border-aqua/30 hover:shadow-[0_10px_30px_-18px_rgba(0,0,0,0.6)] active:opacity-80">
+    <div className="relative isolate bg-gradient-to-b from-cardBg to-cardBg2 border border-bdr rounded-xl p-3 mb-2 cursor-pointer transition-all hover:border-aqua/30 hover:shadow-[0_10px_30px_-18px_rgba(0,0,0,0.6)] active:opacity-80">
       {showGroup && match.group && (
         <p className="text-[11px] font-bold text-teal mb-2 truncate">{match.group}</p>
       )}
@@ -150,15 +148,20 @@ export default function MatchCard({ match, homeTeam, awayTeam, locale, onClick, 
       </div>
       {match.venue && (
         <p className="text-center text-[10px] text-hint mt-1 truncate">
-          {/* A linked venue opens its page; stopPropagation keeps the card's own
-              click (open the match) from firing too. */}
+          {/* A linked venue opens its page; z-10 lifts it above the card-wide
+              match link below. */}
           {match.venueId
-            ? <Link href={hrefFor('venue', match.venueId)} onClick={e => e.stopPropagation()}
-                className="hover:text-aqua hover:underline">🏟️ {match.venue}</Link>
+            ? <EntityLink entity="venue" id={match.venueId}
+                className="relative z-10 hover:text-aqua hover:underline">🏟️ {match.venue}</EntityLink>
             : match.venue}
         </p>
       )}
       {match.note && <p className="text-center text-[10px] text-gold mt-1 leading-snug px-1">{match.note}</p>}
+      {/* Covers the card, so a tap anywhere opens the match. It can't wrap the card
+          (the venue is a link of its own), and it comes last so it sits on top. */}
+      <EntityLink entity="match" id={match.id} className="absolute inset-0 rounded-xl">
+        <span className="sr-only">{homeName} - {awayName}</span>
+      </EntityLink>
     </div>
   );
 }

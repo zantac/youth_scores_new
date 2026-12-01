@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { fetchVenue } from '@/lib/api';
-import { hrefFor } from '@/lib/links';
+import EntityLink from '@/components/ui/EntityLink';
 import { useDocumentMeta } from '@/lib/useDocumentMeta';
 import { localize, formatMatchDate, safeUrl, todayStr } from '@/lib/utils';
 import MatchCard from '@/components/competition/MatchCard';
@@ -242,12 +242,12 @@ export default function VenueView({ id }: { id: string }) {
                   <div className="pt-2">
                     {d.items.map(m => (
                       <div key={m.id}>
-                        <button onClick={() => router.push(hrefFor('competition', m.competition.id))}
-                          className="text-hint text-[10px] hover:text-aqua truncate max-w-full block mb-0.5">
+                        <EntityLink entity="competition" id={m.competition.id}
+                          className="text-hint text-[10px] hover:text-aqua truncate max-w-full w-fit block mb-0.5">
                           🏆 {localize(m.competition.title, locale)}
-                        </button>
+                        </EntityLink>
                         <MatchCard match={toMatch(m)} homeTeam={toTeam(m.homeTeam)} awayTeam={toTeam(m.awayTeam)}
-                          locale={locale} onClick={() => router.push(hrefFor('match', m.id))} />
+                          locale={locale} />
                       </div>
                     ))}
                   </div>

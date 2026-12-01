@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { fetchMatchFull } from '@/lib/api';
 import { useDocumentMeta } from '@/lib/useDocumentMeta';
-import { hrefFor } from '@/lib/links';
+import EntityLink from '@/components/ui/EntityLink';
 import { localize, formatMatchDate, cloudinaryUrl, groupLabel, teamNameLines } from '@/lib/utils';
 import type { MatchFull } from '@/lib/types';
 
@@ -139,12 +139,12 @@ export default function MatchView({ id }: { id: string }) {
         <div className="absolute inset-x-0 top-0 h-32 bg-[radial-gradient(60%_100%_at_50%_0,rgb(var(--accent-rgb)/0.18),transparent_70%)] pointer-events-none" />
         {context && <p className="relative text-hint text-xs mb-5">{context}</p>}
         <div className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-          <button onClick={() => openTeam(m.home.id)} aria-label={homeName}
+          <EntityLink entity="team" id={m.home.id} onOpen={m.competition ? () => openTeam(m.home.id) : undefined} aria-label={homeName}
             className="flex flex-col items-center gap-2 group focus:outline-none">
             <TeamAvatar url={m.home.logo} name={homeName} size={64} />
             <p className="text-sm font-bold leading-tight text-center group-hover:text-aqua group-active:opacity-80 transition-colors">{homeName}</p>
             {homeLines.alias && <p className="text-hint text-[11px] leading-tight text-center">{homeLines.alias}</p>}
-          </button>
+          </EntityLink>
           <div className="flex flex-col items-center gap-1 min-w-[100px]">
             {hasScore && (isCompleted || isLive) ? (
               <div className="flex items-baseline gap-2 font-extrabold tnum">
@@ -174,18 +174,18 @@ export default function MatchView({ id }: { id: string }) {
                formatMatchDate(m.date, locale)}
             </span>
           </div>
-          <button onClick={() => openTeam(m.away.id)} aria-label={awayName}
+          <EntityLink entity="team" id={m.away.id} onOpen={m.competition ? () => openTeam(m.away.id) : undefined} aria-label={awayName}
             className="flex flex-col items-center gap-2 group focus:outline-none">
             <TeamAvatar url={m.away.logo} name={awayName} size={64} />
             <p className="text-sm font-bold leading-tight text-center group-hover:text-aqua group-active:opacity-80 transition-colors">{awayName}</p>
             {awayLines.alias && <p className="text-hint text-[11px] leading-tight text-center">{awayLines.alias}</p>}
-          </button>
+          </EntityLink>
         </div>
         {m.venue && (
           <p className="relative text-hint text-[11px] mt-4">
             {m.venue_id
-              ? <button onClick={() => router.push(hrefFor('venue', m.venue_id!))}
-                  className="hover:text-aqua hover:underline">🏟️ {m.venue}</button>
+              ? <EntityLink entity="venue" id={m.venue_id}
+                  className="hover:text-aqua hover:underline">🏟️ {m.venue}</EntityLink>
               : <>🏟️ {m.venue}</>}
           </p>
         )}
@@ -259,7 +259,7 @@ export default function MatchView({ id }: { id: string }) {
                     <span className={`w-6 h-6 rounded-lg grid place-items-center text-xs flex-shrink-0 ${e.cls}`}>{e.icon}</span>
                     <div className="min-w-0">
                       {e.playerId != null
-                        ? <button onClick={() => router.push(hrefFor('player', e.playerId!))} className="text-text text-xs font-bold truncate hover:text-aqua transition-colors block">{e.main}</button>
+                        ? <EntityLink entity="player" id={e.playerId} className="text-text text-xs font-bold truncate hover:text-aqua transition-colors block">{e.main}</EntityLink>
                         : <p className="text-text text-xs font-bold truncate">{e.main}</p>}
                       {e.sub && <p className="text-hint text-[10px] truncate">{e.sub}</p>}
                     </div>

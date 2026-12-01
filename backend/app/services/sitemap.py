@@ -83,7 +83,7 @@ def index_xml(base: str) -> str:
 
 def pages_xml(base: str) -> str:
     """The static top-level pages."""
-    body = "".join(_url(base, f"/{p}" if p else "/") for p in STATIC_PATHS)
+    body = "".join(_url(base, f"/{p}/" if p else "/") for p in STATIC_PATHS)
     return _wrap_urlset(body)
 
 

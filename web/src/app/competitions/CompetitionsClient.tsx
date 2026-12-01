@@ -1,14 +1,14 @@
 'use client';
 import { useState, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useApp } from '@/context/AppContext';
 import AppBar from '@/components/ui/AppBar';
 import Spinner from '@/components/ui/Spinner';
+import { hrefFor } from '@/lib/links';
 import { getCompName, localize, groupKey, buildCompTitle } from '@/lib/utils';
 
 export default function CompetitionsPage() {
   const { config, configLoading, configError, refreshConfig, locale } = useApp();
-  const router = useRouter();
   const [q, setQ]               = useState('');
   const [openSeasons, setOS]     = useState<Set<string>>(new Set());
   const [openComps,   setOC]     = useState<Set<string>>(new Set());
@@ -24,14 +24,13 @@ export default function CompetitionsPage() {
   const toggleArea = (key: string) =>
     setOA(prev => { const s = new Set(prev); s.has(key) ? s.delete(key) : s.add(key); return s; });
 
-  const go = (url: string, title: { ar: string; en: string }) => {
+  const compHref = (url: string, title: { ar: string; en: string }) => {
     // The data URL embeds the competition id (…/competitions/<id>/data) — open
     // by that compact id; fall back to the legacy url+title form if it's absent.
     const m = url.match(/\/competitions\/(\d+)\/data/);
-    const p = m
-      ? new URLSearchParams({ id: m[1] })
-      : new URLSearchParams({ url, title: title.ar || title.en, titleAr: title.ar, titleEn: title.en });
-    router.push(`/competition?${p.toString()}`);
+    if (m) return hrefFor('competition', m[1]);
+    const p = new URLSearchParams({ url, title: title.ar || title.en, titleAr: title.ar, titleEn: title.en });
+    return `/competition?${p.toString()}`;
   };
 
   const filteredSeasons = useMemo(() => {
@@ -129,8 +128,9 @@ export default function CompetitionsPage() {
                 </button>
 
                 {/* Competitions within this season */}
-                {seasonOpen && (
-                  <div className="bg-darkBg divide-y divide-bdr/60">
+                {/* Closed sections stay in the DOM (hidden) so search engines can
+                    follow the competition links inside them. */}
+                  <div className={seasonOpen ? 'bg-darkBg divide-y divide-bdr/60' : 'hidden'}>
                     {season.competitions.map(comp => {
                       const name   = getCompName(comp, locale);
                       const compKey = `${seasonKey}:${comp.id}`;
@@ -186,8 +186,7 @@ export default function CompetitionsPage() {
                           {/* Areas → ages: pick the area (city/section) first,
                               then the age within it. Age-only competitions with
                               no sections fall back to a flat age list below. */}
-                          {compOpen && (
-                            <div className="bg-cardBg/60 border-t border-bdr/40">
+                            <div className={compOpen ? 'bg-cardBg/60 border-t border-bdr/40' : 'hidden'}>
                               {areaGroups.map(area => {
                                 const areaName = localize(area.name, locale);
                                 // Single-age competition: the area is the leaf —
@@ -195,9 +194,9 @@ export default function CompetitionsPage() {
                                 if (singleAge) {
                                   const a = area.ages[0];
                                   return (
-                                    <button
+                                    <Link
                                       key={areaName}
-                                      onClick={() => go(a.url, a.title)}
+                                      href={compHref(a.url, a.title)} prefetch={false}
                                       className="w-full flex items-center gap-3 px-5 py-3.5 border-b border-bdr/30 last:border-0 active:bg-aqua/5 text-start">
                                       <div className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: 'rgba(78,168,196,0.15)' }}>
                                         <span className="text-sm">📍</span>
@@ -207,7 +206,7 @@ export default function CompetitionsPage() {
                                         <span className="text-aqua text-xs font-bold">{isAr ? 'عرض' : 'View'}</span>
                                         <span className="text-aqua text-xs">›</span>
                                       </div>
-                                    </button>
+                                    </Link>
                                   );
                                 }
                                 // Multi-age area: show the area name as a row;
@@ -227,15 +226,15 @@ export default function CompetitionsPage() {
                                       </span>
                                       <span className="text-hint text-xs">{areaOpen ? '▲' : '▼'}</span>
                                     </button>
-                                    {areaOpen && area.ages.map(a => (
-                                      <button
+                                    {area.ages.map(a => (
+                                      <Link
                                         key={a.key}
-                                        onClick={() => go(a.url, a.title)}
-                                        className="w-full flex items-center gap-3 px-6 py-3 border-t border-bdr/20 active:bg-aqua/5 text-start">
+                                        href={compHref(a.url, a.title)} prefetch={false}
+                                        className={`${areaOpen ? 'flex' : 'hidden'} w-full items-center gap-3 px-6 py-3 border-t border-bdr/20 active:bg-aqua/5 text-start`}>
                                         <span className="text-aqua text-xs">›</span>
                                         <span className="flex-1 text-teal text-sm">{a.label}</span>
                                         <span className="text-bdr text-xs">↗</span>
-                                      </button>
+                                      </Link>
                                     ))}
                                   </div>
                                 );
@@ -244,9 +243,9 @@ export default function CompetitionsPage() {
                                 const ageLabel = localize(age.ageName ?? age.age, locale);
                                 const title = buildCompTitle(comp.name, age.ageName ?? age.age, null, ' · ');
                                 return (
-                                  <button
+                                  <Link
                                     key={age.age}
-                                    onClick={() => go(age.directMatchesUrl!, title)}
+                                    href={compHref(age.directMatchesUrl!, title)} prefetch={false}
                                     className="w-full flex items-center gap-3 px-5 py-3.5 border-b border-bdr/30 last:border-0 active:bg-aqua/5 text-start">
                                     <div className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: 'rgba(78,168,196,0.15)' }}>
                                       <span className="text-sm">👥</span>
@@ -258,16 +257,14 @@ export default function CompetitionsPage() {
                                       </span>
                                       <span className="text-aqua text-xs">›</span>
                                     </div>
-                                  </button>
+                                  </Link>
                                 );
                               })}
                             </div>
-                          )}
                         </div>
                       );
                     })}
                   </div>
-                )}
               </div>
             );
           })}

@@ -1,8 +1,7 @@
 'use client';
 import { useState, useEffect, useMemo, useRef, useLayoutEffect, Fragment } from 'react';
-import { useRouter } from 'next/navigation';
 import { fetchAllMatches } from '@/lib/api';
-import { hrefFor } from '@/lib/links';
+import EntityLink from '@/components/ui/EntityLink';
 import { formatMatchDate, todayStr, localize, adNotExpired, groupLabel, isKickoffTbd } from '@/lib/utils';
 import MatchCard from '@/components/competition/MatchCard';
 import FeedAdCard from '@/components/ui/FeedAdCard';
@@ -78,7 +77,6 @@ function feedSlotIds(dateGroups: DateGroup[], anchorDate: string | null, n: numb
 }
 
 export default function MatchesFeed({ locale, favouritesOnly = false }: { locale: string; favouritesOnly?: boolean }) {
-  const router = useRouter();
   const isAr = locale === 'ar';
   const { config } = useApp();
 
@@ -268,10 +266,6 @@ export default function MatchesFeed({ locale, favouritesOnly = false }: { locale
     pendingOlder.current = null;
   }, [past]);
 
-  const openCompetition = (comp: HomeMatch['competition']) => {
-    router.push(hrefFor('competition', comp.id));
-  };
-
   const loadOlder = () => { pendingOlder.current = document.body.scrollHeight; setPastLimit(l => l + STEP); };
   const loadNewer = () => setFutureLimit(l => l + STEP);
 
@@ -381,12 +375,12 @@ export default function MatchesFeed({ locale, favouritesOnly = false }: { locale
                   {m.id === anchorMatchId && <div ref={anchorRef} aria-hidden
                     className="scroll-mt-[calc(var(--header-h,9rem)_+_3.5rem)]" />}
                   {compChanged && (
-                    <button onClick={() => openCompetition(m.competition)}
+                    <EntityLink entity="competition" id={m.competition.id}
                       className="w-full flex items-center gap-2 bg-cardBg border border-aqua/30 rounded-xl px-3 py-2.5 text-start active:bg-aqua/10 transition-colors">
                       <span className="text-base">🏆</span>
                       <span className="flex-1 text-aqua font-bold text-xs leading-tight">{localize(m.competition.title, locale)}</span>
                       <span className="text-aqua text-sm">{isAr ? '‹' : '›'}</span>
-                    </button>
+                    </EntityLink>
                   )}
                   {groupChanged && m.group && (
                     <div className="flex items-center gap-2 px-0.5">
@@ -394,7 +388,7 @@ export default function MatchesFeed({ locale, favouritesOnly = false }: { locale
                       <span className="flex-1 h-px bg-bdr/60" />
                     </div>
                   )}
-                  <MatchCard match={toMatch(m)} homeTeam={toTeam(m.homeTeam)} awayTeam={toTeam(m.awayTeam)} locale={locale} showGroup={false} onClick={() => router.push(hrefFor('match', m.id))} />
+                  <MatchCard match={toMatch(m)} homeTeam={toTeam(m.homeTeam)} awayTeam={toTeam(m.awayTeam)} locale={locale} showGroup={false} />
                   {feedAd && adAfterMatchIds.has(m.id) && <FeedAdCard ad={feedAd} />}
                   {railAfterMatchIds.has(m.id) && <FeedAdRail ads={feedSquareAds} />}
                 </Fragment>
