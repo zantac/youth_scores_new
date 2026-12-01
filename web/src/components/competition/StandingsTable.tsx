@@ -1,4 +1,5 @@
 'use client';
+import EntityLink from '@/components/ui/EntityLink';
 import type { Standing, Team, Match } from '@/lib/types';
 import { teamForm, localize, teamNameLines, cloudinaryUrl } from '@/lib/utils';
 
@@ -59,7 +60,8 @@ export default function StandingsTable({ standings, teams, matches, locale, onTe
                     <div className="flex items-center gap-1.5">
                       {team?.logo && <img src={cloudinaryUrl(team.logo, 128)} alt={localize(team.name, locale)} className="w-5 h-5 object-contain rounded" />}
                       <span className="min-w-0 flex flex-col leading-tight">
-                        <span className={`truncate ${isTop ? 'text-gold font-bold' : 'text-text'}`}>{primary}</span>
+                        <EntityLink entity="team" id={s.teamId} onOpen={onTeamClick && (() => onTeamClick(s.teamId))}
+                          className={`truncate ${isTop ? 'text-gold font-bold' : 'text-text'}`}>{primary}</EntityLink>
                         {alias && <span className="truncate text-hint text-[10px]">{alias}</span>}
                       </span>
                       {s.pointDeduction > 0 &&

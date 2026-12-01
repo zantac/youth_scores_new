@@ -1,11 +1,10 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import AppBar from '@/components/ui/AppBar';
 import { fetchClub } from '@/lib/api';
 import { useDocumentMeta } from '@/lib/useDocumentMeta';
-import { hrefFor } from '@/lib/links';
+import EntityLink from '@/components/ui/EntityLink';
 import { localize, safeUrl, cloudinaryUrl } from '@/lib/utils';
 import type { ClubPublic } from '@/lib/types';
 
@@ -13,7 +12,6 @@ import type { ClubPublic } from '@/lib/types';
 // (id from the URL path) and reused via the legacy redirect shim.
 export default function ClubView({ id }: { id: string }) {
   const { locale } = useApp();
-  const router = useRouter();
   const [c, setC] = useState<ClubPublic | null>(null);
   const [loading, setLoading] = useState(true);
   const isAr = locale === 'ar';
@@ -25,7 +23,11 @@ export default function ClubView({ id }: { id: string }) {
   }, [id]);
 
   const name = c ? localize(c.name, locale) : '';
-  useDocumentMeta(name);
+  // Mirrors the server's search description (_club_share_meta).
+  useDocumentMeta(name, c ? [
+    name, localize(c.city, locale),
+    (c.teams ?? []).length > 0 && (isAr ? `فرق الناشئين (${c.teams.length})` : `Youth teams (${c.teams.length})`),
+  ].filter(Boolean).join(' · ') : '');
 
   const socials = c ? ([
     ['website', c.website, '🌐'], ['facebook', c.facebook, 'f'],
@@ -69,7 +71,7 @@ export default function ClubView({ id }: { id: string }) {
             ) : (
               <div className="space-y-2">
                 {(c.managers ?? []).map(m => (
-                  <button key={`${m.id}-${m.role?.ar ?? ''}`} onClick={() => router.push(hrefFor('coach', m.id))}
+                  <EntityLink key={`${m.id}-${m.role?.ar ?? ''}`} entity="coach" id={m.id}
                     className="w-full flex items-center gap-3 bg-gradient-to-b from-cardBg to-cardBg2 border border-bdr rounded-2xl p-3 text-start hover:border-aqua/40 transition-colors">
                     {m.photo ? <img src={cloudinaryUrl(m.photo, 80)} alt="" className="w-10 h-10 rounded-full object-cover bg-darkBg flex-shrink-0" /> : <div className="w-10 h-10 rounded-full bg-darkBg grid place-items-center flex-shrink-0">👤</div>}
                     <div className="flex-1 min-w-0">
@@ -77,7 +79,7 @@ export default function ClubView({ id }: { id: string }) {
                       <p className="text-teal text-[11px] truncate">{localize(m.role, locale) || '—'}</p>
                     </div>
                     <span className="text-aqua text-xs flex-shrink-0">›</span>
-                  </button>
+                  </EntityLink>
                 ))}
               </div>
             )}
@@ -91,10 +93,10 @@ export default function ClubView({ id }: { id: string }) {
             ) : (
               <div className="grid grid-cols-2 gap-2">
                 {(c.teams ?? []).map(t => (
-                  <button key={t.id} onClick={() => router.push(hrefFor('team', t.id))}
+                  <EntityLink key={t.id} entity="team" id={t.id}
                     className="bg-cardBg border border-bdr rounded-xl px-3 py-2.5 text-start hover:border-aqua/40 transition-colors">
                     <p className="text-text text-sm font-bold truncate">{localize(t.age, locale) || localize(t.name, locale)}</p>
-                  </button>
+                  </EntityLink>
                 ))}
               </div>
             )}

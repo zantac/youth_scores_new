@@ -378,8 +378,9 @@ def _jsonld_script(schema_type: str, meta: dict, url: str, image: str) -> str:
     }
     if image:
         obj["image"] = image
-    if meta.get("description"):
-        obj["description"] = meta["description"]
+    description = meta.get("search_description") or meta.get("description")
+    if description:
+        obj["description"] = description
     obj.update(event)
     # Extra type-specific properties (e.g. a player's memberOf club).
     obj.update(meta.get("jsonld_extra") or {})
@@ -407,6 +408,9 @@ def _inject_share_meta(
 
     t = _h.escape(meta["title"])
     d = _h.escape(meta.get("description") or "")
+    # Search engines get a fuller sentence when there is one; the social card keeps
+    # its short (or deliberately absent) description.
+    search_d = _h.escape(meta.get("search_description") or "")
     u, img = _h.escape(url), _h.escape(image)
     # These previews target an Arabic (RTL) audience, but WhatsApp/Telegram/Facebook
     # infer a card's text direction from its first strong character. A title that
@@ -456,7 +460,7 @@ def _inject_share_meta(
     html_text = re.sub(r"<title>.*?</title>", f"<title>{t}</title>", html_text, count=1, flags=re.S)
     html_text = re.sub(
         r'<meta\s+name="description"[^>]*/?>',
-        f'<meta name="description" content="{d}"/>',
+        lambda _m: f'<meta name="description" content="{search_d or d}"/>',
         html_text, count=1,
     )
     return html_text.replace("</head>", "".join(tags) + "</head>", 1)
@@ -493,7 +497,7 @@ def _upload_image_dims(image_url: str) -> tuple[int, int] | None:
 
 
 _CANONICAL_ENTITY_RE = re.compile(
-    r"/(match|club|competition|team|player|coach)/(\d+)/?"
+    r"/(match|club|competition|team|player|coach|venue)/(\d+)/?"
 )
 
 
@@ -507,9 +511,47 @@ def _canonical_entity_url(base: str, path: str) -> str | None:
     return f"{base}/{m.group(1)}/{m.group(2)}/"
 
 
+def _canonical_static_url(base: str, path: str) -> str | None:
+    """The canonical URL for an indexable top-level page (the ones the sitemap
+    lists), query-free and in the sitemap's spelling. None for any other path."""
+    from app.services.sitemap import STATIC_PATHS
+
+    page = (path or "").strip("/")
+    if page not in STATIC_PATHS:
+        return None
+    return f"{base}/{page}/" if page else f"{base}/"
+
+
+def _inject_canonical(index_abs: str, canonical: str) -> str | None:
+    """A plain exported page with just a canonical link added, or None when the
+    file can't be read (the caller then serves it untouched)."""
+    import html as _h
+
+    try:
+        with open(index_abs, encoding="utf-8") as f:
+            html_text = f.read()
+    except (OSError, UnicodeDecodeError):
+        return None
+    tag = f'<link rel="canonical" href="{_h.escape(canonical)}"/>'
+    return html_text.replace("</head>", tag + "</head>", 1)
+
+
+def _entity_exists(slug: str, item_id: int) -> bool:
+    """Whether a public entity page has a row behind it — the same rows the
+    sitemap lists, so a soft-deleted match counts as gone."""
+    from app.extensions import db
+    from app.services.sitemap import _entity_models
+
+    model, flt = _entity_models()[slug]
+    q = db.session.query(model.id).filter(model.id == item_id)
+    if flt is not None:
+        q = q.filter(flt)
+    return q.first() is not None
+
+
 def _render_share_page(
     index_abs: str, meta: dict | None, og_type: str = "website",
-    schema_type: str | None = None,
+    schema_type: str | None = None, canonical: str | None = None,
 ):
     """Serve a static-export page with per-item preview tags injected from `meta`
     (title / description / optional image), or None to fall back to the plain file.
@@ -548,7 +590,7 @@ def _render_share_page(
         return _inject_share_meta(
             html_text, meta, url, image, og_type=og_type, schema_type=schema_type,
             image_dims=image_dims, large_image=large_image,
-            canonical=_canonical_entity_url(base, request.path),
+            canonical=canonical or _canonical_entity_url(base, request.path),
             jsonld_image=jsonld_image,
         )
     except Exception:  # noqa: BLE001
@@ -821,7 +863,11 @@ def _club_share_meta(club_id: int) -> dict | None:
     if club is None:
         return None
     name = (club.name_ar or club.name_en or "نادي").strip()
-    return {"title": name, "image": _card_logo(club.logo_url), "image_is_logo": True}
+    bits = [name, (club.city_ar or club.city_en or "").strip()]
+    if club.teams:
+        bits.append(f"فرق الناشئين ({len(club.teams)})")
+    return {"title": name, "image": _card_logo(club.logo_url), "image_is_logo": True,
+            "search_description": " · ".join(b for b in bits if b)}
 
 
 def _club_share_page(index_abs: str, item_id: int | None = None):
@@ -899,8 +945,10 @@ def _team_share_meta(team_id: int) -> dict | None:
     # without an alias.
     na, ne = _squad_second_name(t)
     alt = (na or ne or "").strip()
-    return {"title": title, "description": ("" if alt == name else alt),
-            "image": logo, "image_is_logo": True}
+    alt = "" if alt == name else alt
+    return {"title": title, "description": alt, "image": logo, "image_is_logo": True,
+            "search_description": " · ".join(
+                b for b in (title, alt, "اللاعبون والجهاز الفني والبطولات") if b)}
 
 
 def _team_share_page(index_abs: str, item_id: int | None = None):
@@ -940,12 +988,15 @@ def _player_share_meta(player_id: int) -> dict | None:
     if club:
         # Ties the person to their club for search engines (name + club queries).
         meta["jsonld_extra"] = {"memberOf": {"@type": "SportsTeam", "name": club}}
+    # Name + club set apart the thousands of "مواليد 2005" profiles in search.
+    meta["search_description"] = " · ".join(
+        b for b in (name, *bits, club, "المباريات والأهداف والإحصائيات") if b)
     return meta
 
 
 def _player_club_name(p) -> str:
     """The club of the player's current registration (else the most recent one),
-    or "" when unknown. Used only for the JSON-LD memberOf."""
+    or "" when unknown. Used for the JSON-LD memberOf and the search description."""
     from datetime import date
 
     regs = [r for r in (p.registrations or []) if r.team and r.team.club]
@@ -1476,7 +1527,7 @@ def create_app(config_name: str | None = None) -> Flask:
             head = path.split("/", 1)[0]
             builder = _path_route_builders.get(head)
             if builder is not None:
-                if path == head and request.args.get("id", "").isdigit():
+                if path.rstrip("/") == head and request.args.get("id", "").isdecimal():
                     # Preserve any other query params (e.g. competition's tab/team)
                     # on the redirect to the canonical path form.
                     from urllib.parse import urlencode
@@ -1488,7 +1539,8 @@ def create_app(config_name: str | None = None) -> Flask:
                     if rest:
                         target += f"?{rest}"
                     return redirect(target, code=301)
-                mm = re.fullmatch(rf"{head}/(\d+)", path.rstrip("/"))
+                # ASCII digits, and few enough to fit the id column.
+                mm = re.fullmatch(rf"{head}/([0-9]{{1,18}})", path.rstrip("/"))
                 if mm:
                     shell = os.path.join(root, head, "_", "index.html")
                     if os.path.isfile(shell):
@@ -1498,6 +1550,11 @@ def create_app(config_name: str | None = None) -> Flask:
                                 shared = fh.read()
                         resp = app.response_class(shared, mimetype="text/html")
                         resp.headers["Cache-Control"] = "public, max-age=0, must-revalidate"
+                        # Same shell (it shows "not found" itself), but a real 404
+                        # so search engines don't index it as a duplicate page.
+                        # Asked of the DB, not inferred from a failed preview.
+                        if not _entity_exists(head, int(mm.group(1))):
+                            resp.status_code = 404
                         return resp
         index = os.path.join(path, "index.html") if path else "index.html"
         if os.path.isfile(os.path.join(root, index)):
@@ -1519,6 +1576,8 @@ def create_app(config_name: str | None = None) -> Flask:
             page = path.strip("/")
             shared = None
             if not _is_tla3bny_host():
+                canonical = _canonical_static_url(
+                    f"{request.scheme}://{request.host}", request.path)
                 builder = _share_builders.get(page)
                 if builder is not None and request.args.get("id"):
                     # A per-item page (…?id=…): name the item in the card.
@@ -1529,7 +1588,11 @@ def create_app(config_name: str | None = None) -> Flask:
                     shared = _render_share_page(
                         os.path.join(root, index),
                         {"title": title, "description": desc},
+                        canonical=canonical,
                     )
+                elif canonical:
+                    # The home page: its own title/description, plus a canonical.
+                    shared = _inject_canonical(os.path.join(root, index), canonical)
             else:
                 # The tla3bny app: a shared …?news=<id> link previews that news
                 # item; a shared entity page (…/?id=<id>) previews that entity

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import AppBar from '@/components/ui/AppBar';
-import { hrefFor } from '@/lib/links';
+import EntityLink from '@/components/ui/EntityLink';
 import FollowButton from '@/components/ui/FollowButton';
 import Spinner from '@/components/ui/Spinner';
 import JerseyNumber from '@/components/ui/JerseyNumber';
@@ -27,7 +27,8 @@ export default function TeamView({ id }: { id: string }) {
     fetchTeam(id).then(setT).finally(() => setLoading(false));
   }, [id]);
 
-  // The three sections collapse; all start closed.
+  // The three sections collapse; all start closed. Closed ones stay in the DOM
+  // (hidden) so search engines can still follow their links.
   const [open, setOpen] = useState({ seasons: false, staff: false, players: false });
   const toggle = (k: 'seasons' | 'staff' | 'players') => setOpen(o => ({ ...o, [k]: !o[k] }));
 
@@ -42,7 +43,12 @@ export default function TeamView({ id }: { id: string }) {
   // exactly as the standings and match cards show it.
   const lines = t ? teamNameLines({ name: t.name, clubName: t.club?.name }, locale) : null;
   const title = lines ? lines.primary : (isAr ? 'الفريق' : 'Team');
-  useDocumentMeta(lines ? lines.primary : '', lines?.alias);
+  // Mirrors the server's title and search description (_team_share_meta). The age
+  // matters: without it every squad of a club shares one title.
+  const metaTitle = t && lines ? [lines.primary, localize(t.age, locale)].filter(Boolean).join(' - ') : '';
+  useDocumentMeta(metaTitle, [
+    metaTitle, lines?.alias, isAr ? 'اللاعبون والجهاز الفني والبطولات' : 'Players, staff and competitions',
+  ].filter(Boolean).join(' · '));
 
   // Default the list fields so a partial payload renders as empty sections rather
   // than throwing on .length/.map (the error boundary is the backstop for the rest).
@@ -64,9 +70,12 @@ export default function TeamView({ id }: { id: string }) {
               ? <img src={cloudinaryUrl(t.logo, 128)} alt="" className="relative w-16 h-16 rounded-2xl object-contain" />
               : <div className="relative w-16 h-16 rounded-2xl grid place-items-center text-2xl">🛡️</div>}
             <div className="relative min-w-0">
-              <h1 onClick={() => router.push(hrefFor('club', t.club?.id))}
-                className="text-lg font-extrabold truncate cursor-pointer hover:text-aqua transition-colors">
-                {lines!.primary} <span className="text-aqua text-xs align-middle">›</span>
+              <h1 className="text-lg font-extrabold truncate">
+                {t.club?.id != null ? (
+                  <EntityLink entity="club" id={t.club.id} className="hover:text-aqua transition-colors">
+                    {lines!.primary} <span className="text-aqua text-xs align-middle">›</span>
+                  </EntityLink>
+                ) : lines!.primary}
               </h1>
               {lines!.alias && (
                 <p className="text-hint text-sm truncate">{lines!.alias}</p>
@@ -85,10 +94,9 @@ export default function TeamView({ id }: { id: string }) {
                 </h2>
                 <span className={`text-hint transition-transform ${open.seasons ? 'rotate-90' : ''}`}>›</span>
               </button>
-              {open.seasons && (
-                <div className="space-y-2">
+                <div className={open.seasons ? 'space-y-2' : 'hidden'}>
                   {competitions.map(c => (
-                    <button key={c.competition_id} onClick={() => openCompetition(c)}
+                    <EntityLink key={c.competition_id} entity="competition" id={c.competition_id} onOpen={() => openCompetition(c)}
                       className="w-full flex items-center gap-3 bg-cardBg border border-bdr rounded-xl px-3 py-2.5 text-start hover:border-aqua/40 transition-colors">
                       <span className="text-lg flex-shrink-0">🏆</span>
                       <div className="flex-1 min-w-0">
@@ -96,10 +104,9 @@ export default function TeamView({ id }: { id: string }) {
                         <p className="text-hint text-[11px] truncate">{localize(c.title, locale)}</p>
                       </div>
                       <span className="text-aqua text-xs flex-shrink-0">›</span>
-                    </button>
+                    </EntityLink>
                   ))}
                 </div>
-              )}
             </div>
           )}
 
@@ -112,25 +119,25 @@ export default function TeamView({ id }: { id: string }) {
               </h2>
               <span className={`text-hint transition-transform ${open.staff ? 'rotate-90' : ''}`}>›</span>
             </button>
-            {open.staff && (staff.length === 0 ? (
-              <p className="text-hint text-sm text-center py-4">{isAr ? 'لا توجد بيانات' : 'No data'}</p>
+            {staff.length === 0 ? (
+              open.staff && <p className="text-hint text-sm text-center py-4">{isAr ? 'لا توجد بيانات' : 'No data'}</p>
             ) : (
-              <div className="space-y-2">
+              <div className={open.staff ? 'space-y-2' : 'hidden'}>
                 {staff.map(s => (
-                  <button key={`${s.id}-${s.role?.ar ?? ''}`} onClick={() => router.push(hrefFor('coach', s.id))}
+                  <EntityLink key={`${s.id}-${s.role?.ar ?? ''}`} entity="coach" id={s.id}
                     className="w-full flex items-center gap-3 bg-gradient-to-b from-cardBg to-cardBg2 border border-bdr rounded-2xl p-3 text-start hover:border-aqua/40 transition-colors">
                     {s.photo
-                      ? <img src={cloudinaryUrl(s.photo, 80)} alt="" className="w-10 h-10 rounded-full object-cover bg-darkBg flex-shrink-0" />
+                      ? <img src={cloudinaryUrl(s.photo, 80)} alt="" loading="lazy" className="w-10 h-10 rounded-full object-cover bg-darkBg flex-shrink-0" />
                       : <div className="w-10 h-10 rounded-full bg-darkBg grid place-items-center flex-shrink-0">👤</div>}
                     <div className="flex-1 min-w-0">
                       <p className="text-text font-bold text-sm truncate">{localize(s.name, locale)}</p>
                       <p className="text-teal text-[11px] truncate">{localize(s.role, locale) || '—'}</p>
                     </div>
                     <span className="text-aqua text-xs flex-shrink-0">›</span>
-                  </button>
+                  </EntityLink>
                 ))}
               </div>
-            ))}
+            )}
           </div>
 
           {/* Roster */}
@@ -142,10 +149,10 @@ export default function TeamView({ id }: { id: string }) {
               </h2>
               <span className={`text-hint transition-transform ${open.players ? 'rotate-90' : ''}`}>›</span>
             </button>
-            {open.players && (roster.length === 0 ? (
-              <p className="text-hint text-sm text-center py-4">{isAr ? 'لا توجد قائمة' : 'No squad'}</p>
+            {roster.length === 0 ? (
+              open.players && <p className="text-hint text-sm text-center py-4">{isAr ? 'لا توجد قائمة' : 'No squad'}</p>
             ) : (
-              <div className="space-y-5">
+              <div className={open.players ? 'space-y-5' : 'hidden'}>
                 {groupRosterByPosition(roster, locale).map(sec => (
                     <div key={sec.label}>
                       <p className="text-teal text-[11px] font-bold mb-2">
@@ -153,10 +160,10 @@ export default function TeamView({ id }: { id: string }) {
                       </p>
                       <div className="space-y-2">
                         {sec.players.map(p => (
-                          <button key={p.id} onClick={() => router.push(hrefFor('player', p.id))}
+                          <EntityLink key={p.id} entity="player" id={p.id}
                             className="w-full flex items-center gap-3 bg-cardBg border border-bdr rounded-xl px-3 py-2.5 text-start hover:border-aqua/40 transition-colors">
                             {p.photo
-                              ? <img src={cloudinaryUrl(p.photo, 80)} alt="" className="w-10 h-10 rounded-full object-cover bg-darkBg flex-shrink-0" />
+                              ? <img src={cloudinaryUrl(p.photo, 80)} alt="" loading="lazy" className="w-10 h-10 rounded-full object-cover bg-darkBg flex-shrink-0" />
                               : <div className="w-10 h-10 rounded-full bg-darkBg grid place-items-center flex-shrink-0">👤</div>}
                             <div className="flex-1 min-w-0">
                               <p className="text-text text-sm font-bold truncate">{localize(p.name, locale)}</p>
@@ -166,13 +173,13 @@ export default function TeamView({ id }: { id: string }) {
                             </div>
                             {p.guest && <span className="text-teal text-[10px] border border-teal/40 rounded px-2 py-0.5 flex-shrink-0">{isAr ? 'صاعد' : 'up'}</span>}
                             <JerseyNumber shirt={p.shirt} />
-                          </button>
+                          </EntityLink>
                         ))}
                       </div>
                     </div>
                 ))}
               </div>
-            ))}
+            )}
           </div>
         </div>
       )}
