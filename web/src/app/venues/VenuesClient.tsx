@@ -48,9 +48,11 @@ export default function VenuesPage() {
                 <span className="w-10 h-10 rounded-xl grid place-items-center text-lg bg-aqua/10 border border-aqua/20 flex-shrink-0">🏟️</span>
                 <span className="min-w-0">
                   <span className="block text-text text-sm font-medium truncate">{localize(v.name, locale)}</span>
-                  {!!v.matches && (
-                    <span className="block text-hint text-[11px] tnum">
-                      {isAr ? `${v.matches} مباراة` : `${v.matches} matches`}
+                  {/* The booking button lives on the venue page; this tells
+                      visitors that page has someone to contact. */}
+                  {v.whatsapp_url && (
+                    <span className="block text-[#25D366] text-[11px] font-bold truncate">
+                      📞 {isAr ? 'اضغط للتواصل مع مسؤول الحجز' : 'Tap to contact the booking manager'}
                     </span>
                   )}
                 </span>
@@ -59,12 +61,6 @@ export default function VenuesPage() {
                 <a href={safeUrl(v.url)} target="_blank" rel="noopener noreferrer"
                   className="flex items-center gap-1.5 text-aqua text-xs font-bold bg-aqua/10 border border-aqua/30 rounded-lg px-3 py-1.5 hover:bg-aqua/20 transition-colors">
                   📍 {isAr ? 'الخريطة' : 'Map'}
-                </a>
-              )}
-              {safeUrl(v.whatsapp_url) && (
-                <a href={safeUrl(v.whatsapp_url)} target="_blank" rel="noopener noreferrer"
-                  className="flex items-center gap-1.5 text-[#25D366] text-xs font-bold bg-[#25D366]/10 border border-[#25D366]/30 rounded-lg px-3 py-1.5 hover:bg-[#25D366]/20 transition-colors">
-                  💬 {isAr ? 'حجز' : 'Book'}
                 </a>
               )}
             </div>

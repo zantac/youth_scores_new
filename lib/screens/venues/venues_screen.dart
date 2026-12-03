@@ -77,35 +77,33 @@ class _VenuesScreenState extends State<VenuesScreen> {
                       itemCount: venues.length,
                       itemBuilder: (_, i) {
                         final v = venues[i];
-                        final n = v.matches ?? 0;
                         final vid = int.tryParse(v.id);
                         return Card(
                           child: ListTile(
                             leading: Icon(Icons.stadium, color: AppColors.aqua),
                             title: Text(v.getName(locale),
                                 style: TextStyle(color: AppColors.white)),
-                            subtitle: n > 0
-                                ? Text(locale == 'ar' ? '$n مباراة' : '$n matches',
-                                    style: TextStyle(color: AppColors.hint, fontSize: 11))
+                            // The booking button lives on the venue page; this
+                            // tells visitors that page has someone to contact.
+                            subtitle: v.whatsappUrl != null
+                                ? Text(
+                                    locale == 'ar'
+                                        ? '📞 اضغط للتواصل مع مسؤول الحجز'
+                                        : '📞 Tap to contact the booking manager',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        color: Color(0xFF25D366),
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold))
                                 : null,
-                            trailing: v.url != null || v.whatsappUrl != null
-                                ? Row(mainAxisSize: MainAxisSize.min, children: [
-                                    if (v.whatsappUrl != null)
-                                      IconButton(
-                                        icon: const Icon(Icons.chat,
-                                            color: Color(0xFF25D366)),
-                                        tooltip: locale == 'ar' ? 'حجز' : 'Book',
-                                        onPressed: () =>
-                                            launchExternal(safeUri(v.whatsappUrl)),
-                                      ),
-                                    if (v.url != null)
-                                      IconButton(
-                                        icon: Icon(Icons.map_outlined,
-                                            color: AppColors.teal),
-                                        tooltip: l10n.openMap,
-                                        onPressed: () => launchExternal(safeUri(v.url)),
-                                      ),
-                                  ])
+                            trailing: v.url != null
+                                ? IconButton(
+                                    icon: Icon(Icons.map_outlined,
+                                        color: AppColors.teal),
+                                    tooltip: l10n.openMap,
+                                    onPressed: () => launchExternal(safeUri(v.url)),
+                                  )
                                 : null,
                             // The card opens the venue's page; the map icon
                             // still jumps straight to the map.
