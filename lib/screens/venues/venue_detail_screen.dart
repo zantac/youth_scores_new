@@ -194,6 +194,7 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
   Widget _header(VenuePublic v, bool isAr) {
     final s = v.stats;
     final mapUri = safeUri(v.url);
+    final bookUri = safeUri(v.whatsappUrl);
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
       decoration: BoxDecoration(
@@ -234,23 +235,49 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
               ),
             ],
           ),
-          if (mapUri != null) ...[
+          if (mapUri != null || bookUri != null) ...[
             const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.aqua,
-                  foregroundColor: AppColors.darkBg,
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            Row(children: [
+              if (mapUri != null)
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.aqua,
+                      foregroundColor: AppColors.darkBg,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: () => launchExternal(mapUri),
+                    icon: const Icon(Icons.location_on, size: 18),
+                    label: Text(isAr ? 'فتح في الخرائط' : 'Open in Maps',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                  ),
                 ),
-                onPressed: () => launchExternal(mapUri),
-                icon: const Icon(Icons.location_on, size: 18),
-                label: Text(isAr ? 'فتح في الخرائط' : 'Open in Maps',
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
-              ),
-            ),
+              if (mapUri != null && bookUri != null) const SizedBox(width: 8),
+              // The message is prefilled by the server and tells the manager the
+              // booking came through youthscores.
+              if (bookUri != null)
+                Expanded(
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF25D366),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: () => launchExternal(bookUri),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(isAr ? '💬 احجز الملعب' : '💬 Book this venue',
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
+                      if (v.managerName != null)
+                        Text(v.managerName!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 10.5)),
+                    ]),
+                  ),
+                ),
+            ]),
           ],
           const SizedBox(height: 10),
           Row(children: [

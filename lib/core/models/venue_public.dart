@@ -62,6 +62,10 @@ class VenuePublic {
   final int id;
   final Map<String, String> name;
   final String? url;
+  /// Booking contact: the manager's name and a wa.me link whose message says
+  /// the visitor came from youthscores (built by the backend).
+  final String? managerName;
+  final String? whatsappUrl;
   final VenueStats stats;
   final List<VenueCompetition> competitions;
   final List<HomeMatch> matches;
@@ -69,6 +73,8 @@ class VenuePublic {
     required this.id,
     required this.name,
     this.url,
+    this.managerName,
+    this.whatsappUrl,
     this.stats = const VenueStats(),
     this.competitions = const [],
     this.matches = const [],
@@ -80,6 +86,12 @@ class VenuePublic {
         id: (j['id'] as num?)?.toInt() ?? 0,
         name: localizedMap(j['name']),
         url: (j['url']?.toString().isNotEmpty ?? false) ? j['url'].toString() : null,
+        managerName: (j['manager_name']?.toString().isNotEmpty ?? false)
+            ? j['manager_name'].toString()
+            : null,
+        whatsappUrl: (j['whatsapp_url']?.toString().isNotEmpty ?? false)
+            ? j['whatsapp_url'].toString()
+            : null,
         stats: VenueStats.fromJson((j['stats'] as Map?)?.cast<String, dynamic>() ?? const {}),
         competitions: (j['competitions'] as List? ?? [])
             .whereType<Map<String, dynamic>>()

@@ -204,14 +204,30 @@ class Sector {
       name[locale] ?? name['ar'] ?? name['en'] ?? '';}
 
 
+String? _nonEmpty(Object? v) {
+  final s = v?.toString().trim() ?? '';
+  return s.isEmpty ? null : s;
+}
+
 class Venue {
   final String id;
   final Map<String, String> name;
   final String? url;
   /// Matches linked to this venue (absent on older backends).
   final int? matches;
+  /// Who rents the ground out, and a wa.me link with the youthscores referral
+  /// message already in it (built by the backend). Null when not set.
+  final String? managerName;
+  final String? whatsappUrl;
 
-  const Venue({required this.id, required this.name, this.url, this.matches});
+  const Venue({
+    required this.id,
+    required this.name,
+    this.url,
+    this.matches,
+    this.managerName,
+    this.whatsappUrl,
+  });
 
   String getName(String locale) =>
       name[locale] ?? name['ar'] ?? name['en'] ?? '';
@@ -231,6 +247,8 @@ class Venue {
       name: nameMap,
       url: json['url']?.toString(),
       matches: (json['matches'] as num?)?.toInt(),
+      managerName: _nonEmpty(json['manager_name']),
+      whatsappUrl: _nonEmpty(json['whatsapp_url']),
     );
   }
 }

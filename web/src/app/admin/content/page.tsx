@@ -304,9 +304,38 @@ function VenuesTab() {
   );
 }
 
+const EMPTY_VENUE = { name_ar: '', name_en: '', url: '', manager_name: '', manager_whatsapp: '' };
+
+// The edit form starts from what's saved. The number is stored as international
+// digits; showing it with a "+" makes clear it already has the country code.
+function venueForm(v: AdminVenue) {
+  return {
+    name_ar: v.name_ar ?? '', name_en: v.name_en ?? '', url: v.url ?? '',
+    manager_name: v.manager_name ?? '', manager_whatsapp: v.manager_whatsapp ? `+${v.manager_whatsapp}` : '',
+  };
+}
+
+// Who to call to rent the ground. Visitors get a WhatsApp button whose message
+// says they came from youthscores; the server builds that message.
+function VenueContactFields({ f, set }: {
+  f: { manager_name: string; manager_whatsapp: string }; set: (k: string, v: string) => void;
+}) {
+  return (
+    <div className="border-t border-bdr pt-3 space-y-3">
+      <p className="text-teal text-[11px] font-bold">📞 الحجز (اختياري) — يظهر للزوار زر واتساب برسالة من YouthScores</p>
+      <Field label="اسم مسؤول الحجز"><input value={f.manager_name} onChange={e => set('manager_name', e.target.value)} maxLength={120} className={inputCls} /></Field>
+      <Field label="رقم واتساب مسؤول الحجز">
+        <input value={f.manager_whatsapp} onChange={e => set('manager_whatsapp', e.target.value)}
+          dir="ltr" inputMode="tel" placeholder="01012345678" className={inputCls} />
+      </Field>
+      <p className="text-hint text-[10px]">الرقم المصري يُكتب كما هو (010…)، وأي رقم آخر يُكتب بكود الدولة (+966…).</p>
+    </div>
+  );
+}
+
 function VenueForm({ onCreated }: { onCreated: () => void }) {
   const { token } = useAdminAuth();
-  const [f, setF] = useState({ name_ar: '', name_en: '', url: '' });
+  const [f, setF] = useState(EMPTY_VENUE);
   const [result, setResult] = useState<NotifyResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -316,7 +345,7 @@ function VenueForm({ onCreated }: { onCreated: () => void }) {
     setError(null); setBusy(true);
     try {
       const r = await apiCreateVenue(token!, { ...f });
-      setResult(r.notification); setF({ name_ar: '', name_en: '', url: '' }); onCreated();
+      setResult(r.notification); setF(EMPTY_VENUE); onCreated();
     }
     catch (e) { setError(e instanceof Error ? e.message : 'خطأ'); }
     finally { setBusy(false); }
@@ -328,6 +357,7 @@ function VenueForm({ onCreated }: { onCreated: () => void }) {
       <Field label="اسم الملعب (عربي) *"><input value={f.name_ar} onChange={e => set('name_ar', e.target.value)} className={inputCls} /></Field>
       <Field label="اسم الملعب (إنجليزي)"><input value={f.name_en} onChange={e => set('name_en', e.target.value)} dir="ltr" className={inputCls} /></Field>
       <Field label="رابط الخريطة (اختياري)"><input value={f.url} onChange={e => set('url', e.target.value)} dir="ltr" placeholder="https://maps.google.com/…" className={inputCls} /></Field>
+      <VenueContactFields f={f} set={set} />
       {error && <p className="text-loss text-xs">{error}</p>}
       {result && <NotifyBadge n={result} />}
       <button onClick={submit} disabled={busy || !f.name_ar.trim()}
@@ -342,12 +372,12 @@ function VenueForm({ onCreated }: { onCreated: () => void }) {
 // edit form. Old venues (imported before this screen existed) are editable here.
 function VenueRow({ token, venue, onSaved }: { token: string; venue: AdminVenue; onSaved: () => void }) {
   const [editing, setEditing] = useState(false);
-  const [f, setF] = useState({ name_ar: venue.name_ar ?? '', name_en: venue.name_en ?? '', url: venue.url ?? '' });
+  const [f, setF] = useState(() => venueForm(venue));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const set = (k: string, v: string) => setF(p => ({ ...p, [k]: v }));
 
-  const open = () => { setF({ name_ar: venue.name_ar ?? '', name_en: venue.name_en ?? '', url: venue.url ?? '' }); setErr(null); setEditing(true); };
+  const open = () => { setF(venueForm(venue)); setErr(null); setEditing(true); };
   const save = async () => {
     setErr(null); setBusy(true);
     try { await apiUpdateVenue(token, venue.id, { ...f }); setEditing(false); onSaved(); }
@@ -364,6 +394,12 @@ function VenueRow({ token, venue, onSaved }: { token: string; venue: AdminVenue;
           {safeUrl(venue.url)
             ? <a href={safeUrl(venue.url)} target="_blank" rel="noopener noreferrer" className="text-aqua text-[11px] hover:underline">📍 رابط الخريطة</a>
             : <p className="text-hint text-[11px]">لا يوجد رابط خريطة</p>}
+          {(venue.manager_name || venue.manager_whatsapp) && (
+            <p className="text-teal text-[11px] truncate">
+              📞 {venue.manager_name || 'مسؤول الحجز'}
+              {venue.manager_whatsapp && <span dir="ltr"> · +{venue.manager_whatsapp}</span>}
+            </p>
+          )}
         </div>
         <button onClick={open}
           className="flex-shrink-0 text-xs font-bold text-aqua border border-aqua/40 bg-aqua/10 rounded-lg px-3 py-1.5 hover:bg-aqua/20">
@@ -383,6 +419,7 @@ function VenueRow({ token, venue, onSaved }: { token: string; venue: AdminVenue;
       <Field label="اسم الملعب (عربي) *"><input value={f.name_ar} onChange={e => set('name_ar', e.target.value)} className={inputCls} /></Field>
       <Field label="اسم الملعب (إنجليزي)"><input value={f.name_en} onChange={e => set('name_en', e.target.value)} dir="ltr" className={inputCls} /></Field>
       <Field label="رابط الخريطة (اختياري)"><input value={f.url} onChange={e => set('url', e.target.value)} dir="ltr" placeholder="https://maps.google.com/…" className={inputCls} /></Field>
+      <VenueContactFields f={f} set={set} />
       {err && <p className="text-loss text-xs">{err}</p>}
       <div className="flex gap-2">
         <button onClick={save} disabled={busy || !f.name_ar.trim()}

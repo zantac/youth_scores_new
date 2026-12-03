@@ -13,6 +13,10 @@ export interface Venue {
   url?: string;
   /** Matches linked to this venue (absent on older backends). */
   matches?: number;
+  /** Who rents the ground out, and a wa.me link with the youthscores referral
+   *  message already in it (built by the backend). Null when not set. */
+  manager_name?: string | null;
+  whatsapp_url?: string | null;
 }
 
 export interface NewsItem {
@@ -300,6 +304,7 @@ export interface SearchResults { venues: SearchVenue[]; clubs: SearchClub[]; pla
 export interface VenueCompetition { id: number; title: Localized; matches: number; season: { id: number; name: Localized | null } | null; }
 export interface VenuePublic {
   id: number; name: Localized; url: string | null;
+  manager_name?: string | null; whatsapp_url?: string | null;
   stats: { matches: number; played: number; goals: number; avg_goals: number | null; competitions: number; teams: number };
   competitions: VenueCompetition[];
   matches: HomeMatch[];

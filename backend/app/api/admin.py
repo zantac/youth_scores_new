@@ -19,7 +19,7 @@ from app.extensions import db, limiter
 from app.models import (Ad, AdEvent, AdminUser, AppVersion, DeviceFollow,
                         Match, News, Venue)
 from app.models import codes
-from app.services import auth, images, notifications, venue_names
+from app.services import auth, images, notifications, venue_contact, venue_names
 from app.services.db_errors import admin_db_error
 from app.services.local_time import today_local
 
@@ -258,6 +258,9 @@ def delete_news(nid: int):
     return jsonify({"deleted": nid})
 
 
+_BAD_WHATSAPP = "رقم الواتساب غير صحيح"
+
+
 @admin_bp.post("/api/admin/venues")
 @auth.role_required("editor")
 def create_venue():
@@ -265,10 +268,16 @@ def create_venue():
     if not (j.get("name_ar") or j.get("name_en")):
         return jsonify({"error": "اسم الملعب مطلوب"}), 400
 
+    try:
+        manager_whatsapp = venue_contact.normalize_whatsapp(j.get("manager_whatsapp"))
+    except venue_contact.InvalidNumber:
+        return jsonify({"error": _BAD_WHATSAPP}), 400
     venue = Venue(
         name_ar=(j.get("name_ar") or None),
         name_en=(j.get("name_en") or None),
         url=(j.get("url") or None),
+        manager_name=((j.get("manager_name") or "").strip()[:120] or None),
+        manager_whatsapp=manager_whatsapp,
     )
     db.session.add(venue)
     db.session.commit()
@@ -277,7 +286,8 @@ def create_venue():
 
 
 def _venue_dto(v: Venue) -> dict:
-    return {"id": v.id, "name_ar": v.name_ar, "name_en": v.name_en, "url": v.url}
+    return {"id": v.id, "name_ar": v.name_ar, "name_en": v.name_en, "url": v.url,
+            "manager_name": v.manager_name, "manager_whatsapp": v.manager_whatsapp}
 
 
 @admin_bp.get("/api/admin/venues")
@@ -300,6 +310,13 @@ def update_venue(vid: int):
         v.name_en = (j.get("name_en") or None)
     if "url" in j:
         v.url = (j.get("url") or None)
+    if "manager_name" in j:
+        v.manager_name = ((j.get("manager_name") or "").strip()[:120] or None)
+    if "manager_whatsapp" in j:
+        try:
+            v.manager_whatsapp = venue_contact.normalize_whatsapp(j.get("manager_whatsapp"))
+        except venue_contact.InvalidNumber:
+            return jsonify({"error": _BAD_WHATSAPP}), 400
     if not (v.name_ar or v.name_en):
         return jsonify({"error": "اسم الملعب مطلوب"}), 400
     db.session.commit()
@@ -448,7 +465,8 @@ def venue_cleanup_unlink():
 @auth.role_required("editor")
 def merge_venue(vid: int):
     """Fold a duplicate directory venue into another: its matches move to
-    ``into``, which inherits the map link if it has none, then it is deleted."""
+    ``into``, which inherits the map link and booking contact if it has none,
+    then it is deleted."""
     into_id = (request.get_json(silent=True) or {}).get("into")
     src = db.session.get(Venue, vid)
     try:
@@ -464,6 +482,10 @@ def merge_venue(vid: int):
         dst.url = src.url
     if not dst.name_en and src.name_en:
         dst.name_en = src.name_en
+    # The booking contact moves as a pair: a name from one venue and a number
+    # from the other could point a renter at the wrong person.
+    if not (dst.manager_name or dst.manager_whatsapp):
+        dst.manager_name, dst.manager_whatsapp = src.manager_name, src.manager_whatsapp
     db.session.delete(src)
     db.session.commit()
     return jsonify({"moved": n, "venue": _venue_dto(dst)})

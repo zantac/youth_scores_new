@@ -145,6 +145,7 @@ export default function VenueView({ id }: { id: string }) {
   if (!v) return <div className="p-8 text-center text-hint">{isAr ? 'الملعب غير موجود' : 'Venue not found'}</div>;
 
   const mapUrl = safeUrl(v.url);
+  const bookUrl = safeUrl(v.whatsapp_url);
   const share = async () => {
     const url = window.location.href.split('?')[0];
     try {
@@ -180,11 +181,24 @@ export default function VenueView({ id }: { id: string }) {
               {copied ? (isAr ? '✓ تم النسخ' : '✓ Copied') : (isAr ? '↗ مشاركة' : '↗ Share')}
             </button>
           </div>
-          {mapUrl && (
-            <a href={mapUrl} target="_blank" rel="noopener noreferrer"
-              className="relative mt-3 flex items-center justify-center gap-2 w-full text-on-accent font-extrabold text-sm bg-aqua rounded-xl py-2 hover:opacity-90 transition-opacity">
-              📍 {isAr ? 'فتح في الخرائط' : 'Open in Maps'}
-            </a>
+          {(mapUrl || bookUrl) && (
+            <div className="relative mt-3 flex gap-2">
+              {mapUrl && (
+                <a href={mapUrl} target="_blank" rel="noopener noreferrer"
+                  className="flex-1 min-w-0 flex items-center justify-center gap-2 text-on-accent font-extrabold text-sm bg-aqua rounded-xl py-2 hover:opacity-90 transition-opacity">
+                  📍 {isAr ? 'فتح في الخرائط' : 'Open in Maps'}
+                </a>
+              )}
+              {/* The message is prefilled by the server and tells the manager the
+                  booking came through youthscores. */}
+              {bookUrl && (
+                <a href={bookUrl} target="_blank" rel="noopener noreferrer"
+                  className="flex-1 min-w-0 flex flex-col items-center justify-center text-white font-extrabold text-sm bg-[#25D366] rounded-xl py-1.5 hover:opacity-90 transition-opacity">
+                  <span>💬 {isAr ? 'احجز الملعب' : 'Book this venue'}</span>
+                  {v.manager_name && <span className="text-[10px] font-bold opacity-90 truncate max-w-full px-2">{v.manager_name}</span>}
+                </a>
+              )}
+            </div>
           )}
         </div>
 
