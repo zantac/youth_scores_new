@@ -20,6 +20,10 @@ class Venue(TimestampMixin, db.Model):
     name_en: Mapped[str | None] = mapped_column(sa.String(160))
     name_ar: Mapped[str | None] = mapped_column(sa.String(160))
     url: Mapped[str | None] = mapped_column(sa.String(1024))  # map link (can be long)
+    # Who rents the ground out. The number is stored as wa.me wants it
+    # (international digits, e.g. 2010…); see services/venue_contact.
+    manager_name: Mapped[str | None] = mapped_column(sa.String(120))
+    manager_whatsapp: Mapped[str | None] = mapped_column(sa.String(20))
 
     def __repr__(self) -> str:
         return f"<Venue {self.id} {self.name_ar or self.name_en}>"

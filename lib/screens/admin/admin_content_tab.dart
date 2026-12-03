@@ -559,6 +559,10 @@ class _VenuesSectionState extends State<_VenuesSection> {
     final nameAr = TextEditingController(text: venue?.nameAr ?? '');
     final nameEn = TextEditingController(text: venue?.nameEn ?? '');
     final url = TextEditingController(text: venue?.url ?? '');
+    final managerName = TextEditingController(text: venue?.managerName ?? '');
+    // Stored as international digits; the "+" shows the country code is in.
+    final managerWa = TextEditingController(
+        text: venue?.managerWhatsapp != null ? '+${venue!.managerWhatsapp}' : '');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -568,7 +572,8 @@ class _VenuesSectionState extends State<_VenuesSection> {
                 ? (isAr ? 'ملعب جديد' : 'New venue')
                 : (isAr ? 'تعديل الملعب' : 'Edit venue'),
             style: TextStyle(color: AppColors.white, fontSize: 16)),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(
               controller: nameAr,
               style: TextStyle(color: AppColors.white),
@@ -583,7 +588,30 @@ class _VenuesSectionState extends State<_VenuesSection> {
               controller: url,
               style: TextStyle(color: AppColors.white),
               decoration: _dec(isAr ? 'رابط خرائط جوجل' : 'Google Maps URL')),
-        ]),
+          const SizedBox(height: 16),
+          // Who to call to rent the ground. Visitors get a WhatsApp button whose
+          // message (built by the server) says they came from youthscores.
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(isAr ? 'الحجز (اختياري)' : 'Booking (optional)',
+                style: TextStyle(
+                    color: AppColors.teal, fontSize: 12, fontWeight: FontWeight.bold)),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+              controller: managerName,
+              maxLength: 120,
+              style: TextStyle(color: AppColors.white),
+              decoration: _dec(isAr ? 'اسم مسؤول الحجز' : 'Booking manager name')),
+          const SizedBox(height: 4),
+          TextField(
+              controller: managerWa,
+              keyboardType: TextInputType.phone,
+              textDirection: TextDirection.ltr,
+              style: TextStyle(color: AppColors.white),
+              decoration: _dec(isAr ? 'رقم واتساب (010… أو +966…)' : 'WhatsApp (010… or +966…)')),
+          ]),
+        ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -599,6 +627,8 @@ class _VenuesSectionState extends State<_VenuesSection> {
         'name_ar': nameAr.text.trim(),
         'name_en': nameEn.text.trim(),
         'url': url.text.trim(),
+        'manager_name': managerName.text.trim(),
+        'manager_whatsapp': managerWa.text.trim(),
       };
       try {
         if (venue == null) {
@@ -617,6 +647,8 @@ class _VenuesSectionState extends State<_VenuesSection> {
     nameAr.dispose();
     nameEn.dispose();
     url.dispose();
+    managerName.dispose();
+    managerWa.dispose();
   }
 
   Future<void> _delete(AdminVenue v) async {
@@ -710,6 +742,13 @@ class _VenuesSectionState extends State<_VenuesSection> {
                             if (v.url != null)
                               Text(isAr ? 'به رابط خريطة' : 'Has map link',
                                   style: TextStyle(color: AppColors.hint, fontSize: 11)),
+                            if (v.managerName != null || v.managerWhatsapp != null)
+                              Text(
+                                  '📞 ${v.managerName ?? (isAr ? 'مسؤول الحجز' : 'Booking')}'
+                                  '${v.managerWhatsapp != null ? ' · +${v.managerWhatsapp}' : ''}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: AppColors.teal, fontSize: 11)),
                           ],
                         ),
                       ),

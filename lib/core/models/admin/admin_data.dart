@@ -363,11 +363,16 @@ class AdminVenue {
   final String? nameAr;
   final String? nameEn;
   final String? url;
+  /// Booking contact. The number comes back as international digits (2010…).
+  final String? managerName;
+  final String? managerWhatsapp;
   const AdminVenue({
     required this.id,
     this.nameAr,
     this.nameEn,
     this.url,
+    this.managerName,
+    this.managerWhatsapp,
   });
 
   String name(bool isAr) => (isAr ? nameAr : nameEn) ?? nameAr ?? nameEn ?? '';
@@ -377,6 +382,8 @@ class AdminVenue {
         nameAr: _s(j['name_ar']),
         nameEn: _s(j['name_en']),
         url: _s(j['url']),
+        managerName: _s(j['manager_name']),
+        managerWhatsapp: _s(j['manager_whatsapp']),
       );
 }
 

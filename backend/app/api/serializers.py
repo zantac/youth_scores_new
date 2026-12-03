@@ -41,6 +41,7 @@ from app.models import (
 )
 from app.models import codes
 from app.extensions import db
+from app.services import venue_contact
 from app.services.local_time import today_local
 
 ASSIST_DELIMITER = "صناعة الاهداف"
@@ -169,7 +170,8 @@ def _age(ag: AgeGroup | None, comps: list[Competition], base_url: str) -> dict:
 
 
 def _venue(v: Venue, counts: dict[int, int] | None = None) -> dict:
-    out = {"venue_id": str(v.id), "name": _loc(v.name_ar, v.name_en) or "", "url": v.url}
+    out = {"venue_id": str(v.id), "name": _loc(v.name_ar, v.name_en) or "", "url": v.url,
+           **venue_contact.public_fields(v)}
     if counts is not None:
         # Additive: how many (live, non-deleted) matches are linked to it, so the
         # venues list can show it and order by it.
@@ -1451,6 +1453,7 @@ def venue_public(v: Venue, base_url: str) -> dict:
         "id": v.id,
         "name": _loc(v.name_ar, v.name_en) or {"ar": "", "en": ""},
         "url": v.url,
+        **venue_contact.public_fields(v),
         "stats": {
             "matches": len(matches),
             "played": len(played),

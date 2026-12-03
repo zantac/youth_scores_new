@@ -61,6 +61,12 @@ export default function VenuesPage() {
                   📍 {isAr ? 'الخريطة' : 'Map'}
                 </a>
               )}
+              {safeUrl(v.whatsapp_url) && (
+                <a href={safeUrl(v.whatsapp_url)} target="_blank" rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 text-[#25D366] text-xs font-bold bg-[#25D366]/10 border border-[#25D366]/30 rounded-lg px-3 py-1.5 hover:bg-[#25D366]/20 transition-colors">
+                  💬 {isAr ? 'حجز' : 'Book'}
+                </a>
+              )}
             </div>
           ))}
           {!configLoading && venues.length === 0 && (

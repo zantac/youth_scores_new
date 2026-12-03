@@ -232,7 +232,11 @@ export const apiCreateNews = (t: string, body: Record<string, unknown>) =>
 export const apiCreateVenue = (t: string, body: Record<string, unknown>) =>
   send<{ id: number; notification: NotifyResult }>(t, 'POST', '/api/admin/venues', body);
 
-export interface AdminVenue { id: number; name_ar: string | null; name_en: string | null; url: string | null; }
+export interface AdminVenue {
+  id: number; name_ar: string | null; name_en: string | null; url: string | null;
+  /** Booking contact. The number comes back as international digits (2010…). */
+  manager_name: string | null; manager_whatsapp: string | null;
+}
 export const apiListVenues = (t: string) =>
   get<{ venues: AdminVenue[] }>(t, '/api/admin/venues').then(d => d.venues);
 export const apiUpdateVenue = (t: string, id: number, body: Record<string, unknown>) =>
