@@ -259,6 +259,10 @@ export async function fetchConfig(opts?: { fresh?: boolean }): Promise<ConfigDat
         name: parseLocalized(v.name) ?? '',
         url: v.url ? String(v.url) : undefined,
         matches: typeof v.matches === 'number' ? v.matches : undefined,
+        // Booking contact: the venues list shows a "contact the booking
+        // manager" hint when a venue has one.
+        manager_name: v.manager_name ? String(v.manager_name) : null,
+        whatsapp_url: v.whatsapp_url ? String(v.whatsapp_url) : null,
       })),
     news: (Array.isArray(data.news) ? data.news : [])
       .filter((n: unknown): n is Record<string, unknown> => typeof n === 'object' && n !== null)
