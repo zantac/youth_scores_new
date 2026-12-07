@@ -286,7 +286,12 @@ export function reconstructFixtures(words: OcrWord[], imageWidth: number): Recon
     // venue-side cluster is the venue, and of the two team clusters the right one
     // (read first in RTL) is away and the left one is home. Robust when the venue
     // or a team is missing.
-    const { home: homeW, away: awayW, venue: venueW } = splitRow(nameToks, venueBoundary, teamGap);
+    // A real fixture row always carries a time cell (even a garbled one); a bye
+    // row or a note line like «راحة امتحانات نصف العام» spans the names columns
+    // only. This is what tells them apart when the sheet joins the two teams
+    // with an inline «*» instead of a wide gap.
+    const hasTime = time.value !== '' || row.some(w => nearestCol(w.cx) === 'time');
+    const { home: homeW, away: awayW, venue: venueW } = splitRow(nameToks, venueBoundary, teamGap, hasTime);
 
     const joinRtl = (ws: OcrWord[]) =>
       ws.slice().sort((a, b) => b.cx - a.cx).map((w) => orient(w.text)).join(' ').trim();
@@ -323,7 +328,7 @@ export function reconstructFixtures(words: OcrWord[], imageWidth: number): Recon
 // between the words of one name. The right group (read first in RTL) is the home
 // side, the left group the away side.
 function splitRow(
-  toks: OcrWord[], venueBoundary: number, teamGap: number,
+  toks: OcrWord[], venueBoundary: number, teamGap: number, hasTime: boolean,
 ): { home: OcrWord[]; away: OcrWord[]; venue: OcrWord[] } {
   const venue = toks.filter(w => w.cx < venueBoundary);
   const teamToks = toks.filter(w => w.cx >= venueBoundary).sort((a, b) => b.cx - a.cx); // right → left
@@ -336,7 +341,11 @@ function splitRow(
   // If even the biggest gap is small, every token is a word of ONE name — a lone
   // resting team on a bye row whose name spans several tokens, not two teams. The
   // ×/result space between two real sides is much wider than a between-words gap.
-  if (maxGap < teamGap) return { home: teamToks, away: [], venue };
+  // Except on sheets that write «نادي أ * نادي ب» in one cell: the «*» is too
+  // small to be detected and leaves only a normal word gap, so every row would
+  // fall here as a "bye". There the row's time cell proves it is a match, and
+  // the largest gap is still the one where the «*» sat.
+  if (maxGap < teamGap && !hasTime) return { home: teamToks, away: [], venue };
   const home = teamToks.slice(0, splitAt);
   const away = teamToks.slice(splitAt);
   return { home, away, venue };
