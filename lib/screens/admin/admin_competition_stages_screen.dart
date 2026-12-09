@@ -537,6 +537,27 @@ class _GroupTeamsState extends State<_GroupTeams> {
   bool _adding = false;
   List<MGroupTeam> _items = const [];
   final Set<int> _selected = {};
+  // A competition can hold 100+ teams; the search narrows the list. Ticks are
+  // kept across searches, so several can be found one by one and added at once.
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  // Fold for a forgiving search: Arabic letter variants admins type either way
+  // (أ/إ/آ → ا, ى → ي, ة → ه), diacritics and tatweel dropped, Latin lowercased.
+  static String _fold(String s) => s
+      .toLowerCase()
+      .replaceAll(RegExp('[\u064B-\u0652\u0640]'), '')
+      .replaceAll(RegExp('[أإآ]'), 'ا')
+      .replaceAll('ى', 'ي')
+      .replaceAll('ة', 'ه')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
 
   @override
   void initState() {
@@ -568,6 +589,8 @@ class _GroupTeamsState extends State<_GroupTeams> {
       await widget.api.addGroupTeams(widget.token, widget.group.id, _selected.toList());
       if (!mounted) return;
       _selected.clear();
+      _search.clear();
+      _query = '';
       await _load();
       widget.onChanged();
     } catch (e) {
@@ -597,8 +620,16 @@ class _GroupTeamsState extends State<_GroupTeams> {
     final isAr = context.watch<AppProvider>().locale == 'ar';
     final taken = _items.map((e) => e.id).toSet();
     final available = widget.compTeams.where((t) => !taken.contains(t.id)).toList();
+    final needle = _fold(_query);
+    final shown = needle.isEmpty
+        ? available
+        : available
+            .where((t) => [t.clubName, t.nameAr, t.nameEn]
+                .any((n) => n != null && _fold(n).contains(needle)))
+            .toList();
+    // «Select all» acts on the teams the search shows, leaving other ticks alone.
     final allSelected =
-        available.isNotEmpty && available.every((t) => _selected.contains(t.id));
+        shown.isNotEmpty && shown.every((t) => _selected.contains(t.id));
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Column(children: [
@@ -609,13 +640,25 @@ class _GroupTeamsState extends State<_GroupTeams> {
               border: Border.all(color: AppColors.border),
             ),
             child: Column(children: [
-              // Select-all row.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 6, 6, 2),
+                child: TextField(
+                  controller: _search,
+                  onChanged: (v) => setState(() => _query = v),
+                  style: TextStyle(color: AppColors.white, fontSize: 12.5),
+                  decoration: sDec(isAr ? 'ابحث عن فريق...' : 'Search teams...').copyWith(
+                    prefixIcon: Icon(Icons.search, size: 18, color: AppColors.hint),
+                    prefixIconConstraints: const BoxConstraints(minWidth: 34),
+                  ),
+                ),
+              ),
+              // Select-all row (the shown teams).
               InkWell(
-                onTap: () => setState(() {
+                onTap: shown.isEmpty ? null : () => setState(() {
                   if (allSelected) {
-                    _selected.clear();
+                    _selected.removeAll(shown.map((t) => t.id));
                   } else {
-                    _selected.addAll(available.map((t) => t.id));
+                    _selected.addAll(shown.map((t) => t.id));
                   }
                 }),
                 child: Padding(
@@ -624,7 +667,10 @@ class _GroupTeamsState extends State<_GroupTeams> {
                     Icon(allSelected ? Icons.check_box : Icons.check_box_outline_blank,
                         size: 18, color: AppColors.aqua),
                     const SizedBox(width: 8),
-                    Text(isAr ? 'تحديد الكل (${available.length})' : 'Select all (${available.length})',
+                    Text(
+                        needle.isNotEmpty
+                            ? (isAr ? 'تحديد النتائج (${shown.length})' : 'Select results (${shown.length})')
+                            : (isAr ? 'تحديد الكل (${available.length})' : 'Select all (${available.length})'),
                         style: TextStyle(color: AppColors.hint, fontSize: 11, fontWeight: FontWeight.bold)),
                   ]),
                 ),
@@ -636,7 +682,14 @@ class _GroupTeamsState extends State<_GroupTeams> {
                   shrinkWrap: true,
                   padding: EdgeInsets.zero,
                   children: [
-                    for (final t in available)
+                    if (shown.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Text(isAr ? 'لا توجد نتائج' : 'No results',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: AppColors.hint, fontSize: 11)),
+                      ),
+                    for (final t in shown)
                       InkWell(
                         onTap: () => setState(() => _selected.contains(t.id)
                             ? _selected.remove(t.id)

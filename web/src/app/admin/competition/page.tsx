@@ -11,6 +11,7 @@ import {
   STAGE_TYPE_LABEL,
   type MComp, type MStage, type MGroup, type MGroupTeam, type MTeam, type StageType,
 } from '@/lib/adminApi';
+import { foldSearch } from '@/lib/utils';
 
 const inputCls = "w-full bg-darkBg border border-bdr rounded-lg px-3 py-2 text-text text-sm outline-none focus:border-aqua";
 const btn = "bg-aqua text-on-accent font-extrabold py-2.5 rounded-xl disabled:opacity-50";
@@ -100,6 +101,9 @@ function GroupTeams({ token, group, compTeams, onChanged }: {
   const [err, setErr] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
+  // A competition can hold 100+ teams; the search narrows the list. Ticks are
+  // kept across searches, so several can be found one by one and added at once.
+  const [q, setQ] = useState('');
   const reload = useCallback(() => {
     apiGroupTeams(token, group.id).then(setItems).catch(() => {});
   }, [token, group.id]);
@@ -111,7 +115,7 @@ function GroupTeams({ token, group, compTeams, onChanged }: {
   const addSelected = async () => {
     if (!selected.size) return;
     setErr(null); setBusy(true);
-    try { await apiAddGroupTeams(token, group.id, [...selected]); setSelected(new Set()); reload(); onChanged(); }
+    try { await apiAddGroupTeams(token, group.id, [...selected]); setSelected(new Set()); setQ(''); reload(); onChanged(); }
     catch (e) { setErr(e instanceof Error ? e.message : 'خطأ'); }
     finally { setBusy(false); }
   };
@@ -119,19 +123,33 @@ function GroupTeams({ token, group, compTeams, onChanged }: {
 
   const taken = new Set(items.map(i => i.id));
   const available = compTeams.filter(t => !taken.has(t.id));
-  const allSelected = available.length > 0 && available.every(t => selected.has(t.id));
+  const needle = foldSearch(q);
+  const shown = needle
+    ? available.filter(t => [t.club_name, t.name_ar, t.name_en].some(n => n && foldSearch(n).includes(needle)))
+    : available;
+  // «Select all» acts on the teams the search shows, leaving other ticks alone.
+  const allSelected = shown.length > 0 && shown.every(t => selected.has(t.id));
+  const toggleShown = () => setSelected(s => {
+    const n = new Set(s);
+    for (const t of shown) allSelected ? n.delete(t.id) : n.add(t.id);
+    return n;
+  });
 
   return (
     <div className="mt-2 space-y-2">
       {available.length > 0 && (
         <div className="border border-bdr rounded-lg p-1.5 space-y-1">
+          <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="ابحث عن فريق..."
+            className="w-full bg-darkBg border border-bdr rounded-lg px-3 py-1.5 text-xs text-text placeholder-hint outline-none focus:border-aqua" />
           <label className="flex items-center gap-2 px-2 py-1 cursor-pointer border-b border-bdr/50">
-            <input type="checkbox" checked={allSelected}
-              onChange={() => setSelected(allSelected ? new Set() : new Set(available.map(t => t.id)))} />
-            <span className="text-hint text-[11px] font-bold">تحديد الكل ({available.length})</span>
+            <input type="checkbox" checked={allSelected} disabled={!shown.length} onChange={toggleShown} />
+            <span className="text-hint text-[11px] font-bold">
+              {needle ? `تحديد النتائج (${shown.length})` : `تحديد الكل (${available.length})`}
+            </span>
           </label>
           <div className="max-h-44 overflow-auto space-y-0.5">
-            {available.map(t => (
+            {!shown.length && <p className="text-hint text-[11px] text-center py-2">لا توجد نتائج</p>}
+            {shown.map(t => (
               <label key={t.id} className="flex items-center gap-2 px-2 py-1 cursor-pointer hover:bg-aqua/5 rounded">
                 <input type="checkbox" checked={selected.has(t.id)} onChange={() => toggle(t.id)} />
                 <TeamLabel t={t} />

@@ -582,3 +582,13 @@ export function currentStageId(tabs: StageInfo[], matches: Match[]): string | nu
 export function stageLabel(s: StageInfo, locale: string): string {
   return localize(s.name, locale, '') || `${locale === 'ar' ? 'المرحلة' : 'Stage'} ${s.order}`;
 }
+
+
+// Fold text for a forgiving search: Arabic letter variants admins type either
+// way (أ/إ/آ → ا, ى → ي, ة → ه), diacritics and tatweel dropped, Latin lowercased.
+export function foldSearch(s: string): string {
+  return s.toLowerCase()
+    .replace(/[\u064B-\u0652\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ').trim();
+}
