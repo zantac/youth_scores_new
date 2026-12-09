@@ -30,6 +30,8 @@ class _StandingsTabState extends State<StandingsTab>
 
   final Map<String, bool> _expanded = {};
   final Map<String, bool> _sharing  = {};
+  // The stage tab the user picked; null until then (opens on the current stage).
+  String? _pickedStage;
 
   // The server's tables are used as they are; computing them here is only for an
   // older feed that sends none. That depends only on the competition data, so
@@ -148,35 +150,62 @@ class _StandingsTabState extends State<StandingsTab>
     for (final t in tables) {
       _expanded.putIfAbsent(t.key, () => true);
     }
-    // Head each stage's tables with its name only when the groups span more
-    // than one stage; a single stage, or a league without groups, reads as before.
-    final multiStage =
-        tables.map((t) => t.stageId).whereType<String>().toSet().length > 1;
+    // When the groups span more than one stage, each stage gets a tab: with ten
+    // first-stage groups, a second stage listed below them went unseen. A single
+    // stage, or a league without groups, reads as before.
+    final stages = <String, StandingsBlock>{};
+    for (final t in tables) {
+      if (t.stageId != null) stages.putIfAbsent(t.stageId!, () => t);
+    }
+    final multiStage = stages.length > 1;
+    // Open on the latest stage that has kicked off: that is the one being played.
+    final started = stages.keys.where((id) => tables.any(
+        (t) => t.stageId == id && t.rows.any((r) => r.played > 0)));
+    final current = started.isNotEmpty
+        ? started.last
+        : (stages.isNotEmpty ? stages.keys.first : null);
+    final stageId =
+        stages.containsKey(_pickedStage) ? _pickedStage : current;
+    // Tables without a stage (teams left out of every group) show under every tab.
+    final shown = multiStage
+        ? tables.where((t) => t.stageId == null || t.stageId == stageId).toList()
+        : tables;
 
-    return RefreshIndicator(
-      onRefresh: () => context.read<AppProvider>().refreshCompetition(),
-      color: AppColors.aqua,
-      child: ListView(
-        primary: false,
-        padding: const EdgeInsets.all(12),
-        children: [
-          for (var i = 0; i < tables.length; i++) ...[
-            if (multiStage &&
-                tables[i].stageId != null &&
-                tables[i].stageId != (i > 0 ? tables[i - 1].stageId : null))
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(4, 8, 4, 8),
-                child: Text(
-                  pickLocale(tables[i].stageName, l10n.locale,
-                      '${l10n.stage} ${tables[i].stageOrder}'),
-                  style: const TextStyle(
-                      fontWeight: FontWeight.bold, fontSize: 16),
-                ),
+    return Column(
+      children: [
+        if (multiStage)
+          Container(
+            color: AppColors.darkBg,
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final s in stages.values)
+                    _StageChip(
+                      label: pickLocale(s.stageName, l10n.locale,
+                          '${l10n.stage} ${s.stageOrder}'),
+                      active: s.stageId == stageId,
+                      onTap: () => setState(() => _pickedStage = s.stageId),
+                    ),
+                ],
               ),
-            _table(context, tables[i], comp, l10n),
-          ],
-        ],
-      ),
+            ),
+          ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => context.read<AppProvider>().refreshCompetition(),
+            color: AppColors.aqua,
+            child: ListView(
+              primary: false,
+              padding: const EdgeInsets.all(12),
+              children: [
+                for (final t in shown) _table(context, t, comp, l10n),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -324,6 +353,45 @@ class _StandingsTabState extends State<StandingsTab>
               ],
             ),
           );
+  }
+}
+
+// ── Stage tab chip (same look as the group filters of the other tabs) ────────
+
+class _StageChip extends StatelessWidget {
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  const _StageChip({required this.label, required this.active, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 8),
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(
+            color: active ? AppColors.aqua : Colors.transparent,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: active ? AppColors.aqua : AppColors.border,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: active ? AppColors.darkBg : AppColors.teal,
+              fontWeight: active ? FontWeight.bold : FontWeight.normal,
+              fontSize: 12,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

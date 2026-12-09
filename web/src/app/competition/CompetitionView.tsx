@@ -176,9 +176,9 @@ function MatchesTab({ matches, teams, locale, stickyTop, initialWeek, groupOrder
 
 // ── Standings Tab ─────────────────────────────────────────────────────────────
 
-function StandingsTab({ matches, teams, locale, onTeamClick, serverStandings }: {
+function StandingsTab({ matches, teams, locale, onTeamClick, serverStandings, stickyTop }: {
   matches: Match[]; teams: Team[]; locale: string; onTeamClick: (id: string) => void;
-  serverStandings?: StandingsBlock[];
+  serverStandings?: StandingsBlock[]; stickyTop?: number;
 }) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   // The server accounts for stages that restart from zero; only fall back to
@@ -195,9 +195,24 @@ function StandingsTab({ matches, teams, locale, onTeamClick, serverStandings }: 
     return [...standingsByGroup(matches, teams).entries()]
       .map(([name, rows]) => ({ key: `|${name}`, name, rows, stage: null }));
   }, [serverStandings, matches, teams]);
-  // Head each stage's tables with its name only when the groups span more than
-  // one stage; a single stage, or a league without groups, reads as before.
-  const multiStage = new Set(tables.map(t => t.stage?.id).filter(Boolean)).size > 1;
+  // When the groups span more than one stage, each stage gets a tab: with ten
+  // first-stage groups, a second stage listed below them went unseen. A single
+  // stage, or a league without groups, reads as before.
+  const stages = useMemo(() => {
+    const seen = new Map<string, NonNullable<StandingsBlock['stage']>>();
+    for (const t of tables) if (t.stage && !seen.has(t.stage.id)) seen.set(t.stage.id, t.stage);
+    return [...seen.values()];
+  }, [tables]);
+  const multiStage = stages.length > 1;
+  const [pickedStage, setPickedStage] = useState<string | null>(null);
+  // Open on the latest stage that has kicked off: that is the one being played.
+  const currentStage = useMemo(() => {
+    const started = stages.filter(s => tables.some(t => t.stage?.id === s.id && t.rows.some(r => r.played > 0)));
+    return (started[started.length - 1] ?? stages[0])?.id ?? null;
+  }, [stages, tables]);
+  const stageId = stages.some(s => s.id === pickedStage) ? pickedStage : currentStage;
+  // Tables without a stage (teams left out of every group) show under every tab.
+  const shown = multiStage ? tables.filter(t => !t.stage || t.stage.id === stageId) : tables;
 
   useEffect(() => {
     const init: Record<string, boolean> = {};
@@ -210,14 +225,23 @@ function StandingsTab({ matches, teams, locale, onTeamClick, serverStandings }: 
     localize(s.name, locale, '') || `${locale === 'ar' ? 'المرحلة' : 'Stage'} ${s.order}`;
 
   return (
+    <div>
+      {multiStage && (
+        <div className={`flex gap-2 px-3 py-2 overflow-x-auto bg-darkBg border-b border-bdr no-scrollbar ${stickyTop != null ? 'sticky z-30' : ''}`}
+          style={stickyTop != null ? { top: `calc(var(--header-h, 0px) + ${stickyTop}px)` } : undefined}>
+          {stages.map(s => (
+            <button key={s.id} onClick={() => setPickedStage(s.id)}
+              className={`flex-shrink-0 text-xs px-3.5 py-1.5 rounded-full border transition-all ${stageId === s.id ? 'bg-gradient-to-l from-aqua to-aqua/80 text-on-accent border-transparent font-bold shadow-[0_6px_16px_-8px_rgb(var(--accent-rgb))]' : 'border-bdr text-teal hover:border-aqua/40'}`}>
+              {stageName(s)}
+            </button>
+          ))}
+        </div>
+      )}
     <div className="p-3 space-y-3">
-      {tables.map(({ key, name: g, rows, stage }, i) => {
-        const heading = multiStage && stage && stage.id !== tables[i - 1]?.stage?.id && (
-          <h3 key={`stage-${stage.id}`} className="pt-2 px-1 text-text font-bold text-base">{stageName(stage)}</h3>
-        );
+      {shown.map(({ key, name: g, rows }) => {
         if (!g) return <StandingsTable key={key} standings={rows} teams={teams} matches={matches} locale={locale} onTeamClick={onTeamClick} />;
         const isOpen = expanded[key] ?? true;
-        return [heading,
+        return (
           <div key={key} className="rounded-xl overflow-hidden border border-bdr">
             <button onClick={() => setExpanded(p => ({ ...p, [key]: !p[key] }))}
               className="w-full flex items-center gap-2 bg-cardBg px-4 py-3">
@@ -229,9 +253,10 @@ function StandingsTab({ matches, teams, locale, onTeamClick, serverStandings }: 
                 <StandingsTable standings={rows} teams={teams} matches={matches} locale={locale} onTeamClick={onTeamClick} />
               </div>
             )}
-          </div>,
-        ];
+          </div>
+        );
       })}
+    </div>
     </div>
   );
 }
@@ -1510,7 +1535,7 @@ export default function CompetitionView({ id: idProp }: { id?: string }) {
       </div>
 
       {mainTab === 0 && <MatchesTab matches={matches} teams={teams} locale={locale} stickyTop={headH} initialWeek={params.get('week') ?? undefined} groupOrder={groupOrder} />}
-      {mainTab === 1 && <StandingsTab matches={matches} teams={teams} locale={locale} onTeamClick={t => setView({ team: t })} serverStandings={competition.standings} />}
+      {mainTab === 1 && <StandingsTab matches={matches} teams={teams} locale={locale} onTeamClick={t => setView({ team: t })} serverStandings={competition.standings} stickyTop={headH} />}
       {mainTab === 2 && <TeamsTab teams={teams} locale={locale} onTeamClick={t => setView({ team: t })} groupOrder={groupOrder} />}
       {mainTab === 3 && <StatsTab matches={matches} teams={teams} locale={locale} stickyTop={headH} groupOrder={groupOrder} />}
 
