@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useMemo, useRef } from 'react';
+import { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import AppBar from '@/components/ui/AppBar';
@@ -9,8 +9,9 @@ import Spinner from '@/components/ui/Spinner';
 import JerseyNumber from '@/components/ui/JerseyNumber';
 import MatchCard from '@/components/competition/MatchCard';
 import StandingsTable from '@/components/competition/StandingsTable';
-import type { Match, MatchSub, Team, StandingsBlock } from '@/lib/types';
+import type { Match, MatchSub, Team, StandingsBlock, StageInfo } from '@/lib/types';
 import {
+  stageTabs, currentStageId, stageLabel,
   standingsByGroup, topScorers, topAssisters, cleanSheets,
   yellowCards, redCards, teamGoalStats, splitScorers,
   formatMatchDate, todayStr, localize, groupKey, groupLabel, matchesByGroup, sortGroups, teamNameLines, teamNameInline, groupRosterByPosition, safeUrl, cloudinaryUrl,
@@ -45,10 +46,39 @@ function GroupFilter({ groups, selected, onChange, locale, stickyTop }: { groups
   );
 }
 
+// One chip per stage (see `stageTabs`); with `withAll`, a leading «الكل» (null).
+// Not sticky itself: each tab pins it together with its other filters.
+function StageFilter({ stages, selected, onChange, locale, withAll }: { stages: StageInfo[]; selected: string | null; onChange: (s: string | null) => void; locale: string; withAll?: boolean }) {
+  if (stages.length <= 1) return null;
+  const options: (StageInfo | null)[] = withAll ? [null, ...stages] : stages;
+  return (
+    <div className="flex gap-2 px-3 py-2 overflow-x-auto bg-darkBg border-b border-bdr no-scrollbar">
+      {options.map(s => (
+        <button key={s?.id ?? '__all'} onClick={() => onChange(s?.id ?? null)}
+          className={`flex-shrink-0 text-xs px-3.5 py-1.5 rounded-full border transition-all ${selected === (s?.id ?? null) ? 'bg-gradient-to-l from-aqua to-aqua/80 text-on-accent border-transparent font-bold shadow-[0_6px_16px_-8px_rgb(var(--accent-rgb))]' : 'border-bdr text-teal hover:border-aqua/40'}`}>
+          {s ? stageLabel(s, locale) : (locale === 'ar' ? 'الكل' : 'All')}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const stickyStyle = (stickyTop?: number) =>
+  stickyTop != null ? { top: `calc(var(--header-h, 0px) + ${stickyTop}px)` } : undefined;
+
 // ── Matches Tab ───────────────────────────────────────────────────────────────
 
-function MatchesTab({ matches, teams, locale, stickyTop, initialWeek, groupOrder }: { matches: Match[]; teams: Team[]; locale: string; stickyTop?: number; initialWeek?: string; groupOrder: string[] }) {
+function MatchesTab({ matches: allMatches, teams, locale, stickyTop, initialWeek, groupOrder, stages }: { matches: Match[]; teams: Team[]; locale: string; stickyTop?: number; initialWeek?: string; groupOrder: string[]; stages: StageInfo[] }) {
   const [selectedGroup, setGroup] = useState<string | null>(null);
+  // Stage tabs: open on the current stage, or on the one a round-results link
+  // (?week=) points into.
+  const [pickedStage, setPickedStage] = useState<string | null>(null);
+  const openingStage = useMemo(() => {
+    const inWeek = initialWeek ? allMatches.filter(m => m.week === initialWeek) : [];
+    return currentStageId(stages, inWeek.length ? inWeek : allMatches);
+  }, [stages, allMatches, initialWeek]);
+  const stageId = stages.some(s => s.id === pickedStage) ? pickedStage : openingStage;
+  const matches = useMemo(() => stageId ? allMatches.filter(m => m.stageId === stageId) : allMatches, [allMatches, stageId]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [anchorKey, setAnchorKey] = useState<string | null>(null);
   const anchorRef = useRef<HTMLDivElement | null>(null);
@@ -115,7 +145,14 @@ function MatchesTab({ matches, teams, locale, stickyTop, initialWeek, groupOrder
 
   return (
     <div>
-      <GroupFilter groups={allGroups} selected={selectedGroup} onChange={setGroup} locale={locale} stickyTop={stickyTop} />
+      {stages.length > 1 ? (
+        <div className={stickyTop != null ? 'sticky z-30' : ''} style={stickyStyle(stickyTop)}>
+          <StageFilter stages={stages} selected={stageId} onChange={s => { setPickedStage(s); setGroup(null); }} locale={locale} />
+          <GroupFilter groups={allGroups} selected={selectedGroup} onChange={setGroup} locale={locale} />
+        </div>
+      ) : (
+        <GroupFilter groups={allGroups} selected={selectedGroup} onChange={setGroup} locale={locale} stickyTop={stickyTop} />
+      )}
       <div className="p-3 space-y-2">
         {[...byRound.entries()].map(([key, ms]) => {
           const week = ms[0].week, date = ms[0].date;
@@ -221,20 +258,12 @@ function StandingsTab({ matches, teams, locale, onTeamClick, serverStandings, st
   }, [tables]);
 
   const displayName = (g: string) => g.length <= 2 ? `${locale === 'ar' ? 'المجموعة' : 'Group'} ${g}` : g;
-  const stageName = (s: NonNullable<StandingsBlock['stage']>) =>
-    localize(s.name, locale, '') || `${locale === 'ar' ? 'المرحلة' : 'Stage'} ${s.order}`;
 
   return (
     <div>
       {multiStage && (
-        <div className={`flex gap-2 px-3 py-2 overflow-x-auto bg-darkBg border-b border-bdr no-scrollbar ${stickyTop != null ? 'sticky z-30' : ''}`}
-          style={stickyTop != null ? { top: `calc(var(--header-h, 0px) + ${stickyTop}px)` } : undefined}>
-          {stages.map(s => (
-            <button key={s.id} onClick={() => setPickedStage(s.id)}
-              className={`flex-shrink-0 text-xs px-3.5 py-1.5 rounded-full border transition-all ${stageId === s.id ? 'bg-gradient-to-l from-aqua to-aqua/80 text-on-accent border-transparent font-bold shadow-[0_6px_16px_-8px_rgb(var(--accent-rgb))]' : 'border-bdr text-teal hover:border-aqua/40'}`}>
-              {stageName(s)}
-            </button>
-          ))}
+        <div className={stickyTop != null ? 'sticky z-30' : ''} style={stickyStyle(stickyTop)}>
+          <StageFilter stages={stages} selected={stageId} onChange={setPickedStage} locale={locale} />
         </div>
       )}
     <div className="p-3 space-y-3">
@@ -263,8 +292,11 @@ function StandingsTab({ matches, teams, locale, onTeamClick, serverStandings, st
 
 // ── Teams Tab ─────────────────────────────────────────────────────────────────
 
-function TeamsTab({ teams, locale, onTeamClick, groupOrder }: { teams: Team[]; locale: string; onTeamClick: (id: string) => void; groupOrder: string[] }) {
+function TeamsTab({ teams, matches, locale, onTeamClick, groupOrder, stages, stickyTop }: { teams: Team[]; matches: Match[]; locale: string; onTeamClick: (id: string) => void; groupOrder: string[]; stages: StageInfo[]; stickyTop?: number }) {
   const [q, setQ]   = useState('');
+  const [pickedStage, setPickedStage] = useState<string | null>(null);
+  const openingStage = useMemo(() => currentStageId(stages, matches), [stages, matches]);
+  const stageId = stages.some(s => s.id === pickedStage) ? pickedStage : openingStage;
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const filtered = useMemo(() => {
     if (!q) return teams;
@@ -276,17 +308,30 @@ function TeamsTab({ teams, locale, onTeamClick, groupOrder }: { teams: Team[]; l
 
   const grouped = useMemo(() => {
     const map = new Map<string, Team[]>();
-    for (const t of filtered) { const g = groupKey(t.group).trim(); (map.get(g) ?? map.set(g, []).get(g)!).push(t); }
+    for (const t of filtered) {
+      // Under a stage tab, a team sits in its group of that stage; one that didn't
+      // reach the stage is left out. A team in no group at all shows everywhere.
+      const g = !stageId ? groupKey(t.group).trim()
+        : t.stageGroups?.length ? t.stageGroups.find(x => x.stageId === stageId)?.group
+        : '';
+      if (g == null) continue;
+      (map.get(g) ?? map.set(g, []).get(g)!).push(t);
+    }
     // Follow the canonical (admin-set) group order the standings use, not A→Z.
     const keys = sortGroups([...map.keys()], groupOrder, locale);
     return new Map(keys.map(k => [k, map.get(k)!]));
-  }, [filtered, groupOrder, locale]);
+  }, [filtered, groupOrder, locale, stageId]);
 
   const multipleGroups = [...grouped.keys()].filter(Boolean).length > 1;
   const isAr = locale === 'ar';
 
   return (
     <div>
+      {stages.length > 1 && (
+        <div className={stickyTop != null ? 'sticky z-30' : ''} style={stickyStyle(stickyTop)}>
+          <StageFilter stages={stages} selected={stageId} onChange={setPickedStage} locale={locale} />
+        </div>
+      )}
       <div className="p-3">
         <input value={q} onChange={e => setQ(e.target.value)} placeholder={isAr ? 'بحث...' : 'Search...'}
           className="w-full bg-cardBg border border-bdr rounded-xl px-4 py-2.5 text-text text-sm placeholder-hint outline-none focus:border-aqua" />
@@ -512,7 +557,7 @@ function PlayerList({ stats, unit, locale, matches, teams, statType = 'scorers' 
   );
 }
 
-function StatsTab({ matches, teams, locale, stickyTop, groupOrder }: { matches: Match[]; teams: Team[]; locale: string; stickyTop?: number; groupOrder: string[] }) {
+function StatsTab({ matches: allMatches, teams, locale, stickyTop, groupOrder, stages }: { matches: Match[]; teams: Team[]; locale: string; stickyTop?: number; groupOrder: string[]; stages: StageInfo[] }) {
   // The active sub-tab lives in the URL (?stat=scorers) so it can be shared and
   // gets its own social card. Other params (id, tab, team) are preserved.
   const params = useSearchParams();
@@ -524,18 +569,26 @@ function StatsTab({ matches, teams, locale, stickyTop, groupOrder }: { matches: 
     router.replace(competitionHref(p.toString()), { scroll: false });
   };
   const [group, setGroup] = useState<string | null>(null);
+  // Stats cover the whole competition (the top scorer counts every stage);
+  // a stage tab narrows them, and the group filter then lists that stage's groups.
+  const [stage, setStage] = useState<string | null>(null);
+  const stageId = stages.some(s => s.id === stage) ? stage : null;
+  const matches = useMemo(() => stageId ? allMatches.filter(m => m.stageId === stageId) : allMatches, [allMatches, stageId]);
+  const teamGroup = useCallback((t: Team) =>
+    stageId ? (t.stageGroups?.find(x => x.stageId === stageId)?.group ?? '') : groupKey(t.group),
+  [stageId]);
   const isAr = locale === 'ar';
 
   const matchGroups = useMemo(() => sortGroups([...new Set(matches.map(m => m.group).filter(Boolean))], groupOrder, locale), [matches, groupOrder, locale]);
-  const teamGroups  = useMemo(() => sortGroups([...new Set(teams.map(t => groupKey(t.group)).filter(Boolean))], groupOrder, locale), [teams, groupOrder, locale]);
+  const teamGroups  = useMemo(() => sortGroups([...new Set(teams.map(teamGroup).filter(Boolean))], groupOrder, locale), [teams, teamGroup, groupOrder, locale]);
   const activeGroups = sub === 0 ? matchGroups : teamGroups;
 
   const filteredMatches = useMemo(() => group && sub === 0 ? matches.filter(m => m.group === group) : matches, [matches, group, sub]);
 
   const groupTeamIds = useMemo(() => {
     if (!group || sub === 0) return null;
-    return new Set(teams.filter(t => groupKey(t.group) === group).map(t => t.id));
-  }, [teams, group, sub]);
+    return new Set(teams.filter(t => teamGroup(t) === group).map(t => t.id));
+  }, [teams, group, sub, teamGroup]);
 
   const byGroup = <T extends { teamId: string }>(list: T[]) =>
     groupTeamIds ? list.filter(s => groupTeamIds.has(s.teamId)) : list;
@@ -573,6 +626,7 @@ function StatsTab({ matches, teams, locale, stickyTop, groupOrder }: { matches: 
           below the main header so they stay reachable through a long list. */}
       <div className={stickyTop != null ? 'sticky z-30' : ''} style={stickyTop != null ? { top: `calc(var(--header-h, 0px) + ${stickyTop}px)` } : undefined}>
         <TabStrip tabs={subTabs} current={sub} onChange={i => { setSub(i); setGroup(null); }} />
+        <StageFilter stages={stages} selected={stageId} onChange={s => { setStage(s); setGroup(null); }} locale={locale} withAll />
         <GroupFilter groups={activeGroups} selected={group} onChange={setGroup} locale={locale} />
       </div>
 
@@ -1519,6 +1573,10 @@ export default function CompetitionView({ id: idProp }: { id?: string }) {
   // and header follows it instead of a raw alphabetical sort.
   // Deduped, first wins: a later stage may reuse an earlier group's name.
   const groupOrder = [...new Set((competition.standings ?? []).map(b => groupKey(b.group ?? undefined)).filter(Boolean))];
+  // Stage tabs (none unless the groups span several stages): every stage with
+  // fixtures for Matches/Stats, the stages with groups for Teams.
+  const matchStages = stageTabs(competition, matches.map(m => m.stageId));
+  const groupStages = stageTabs(competition, teams.flatMap(t => (t.stageGroups ?? []).map(g => g.stageId)));
 
   return (
     <>
@@ -1534,10 +1592,10 @@ export default function CompetitionView({ id: idProp }: { id?: string }) {
         }} />
       </div>
 
-      {mainTab === 0 && <MatchesTab matches={matches} teams={teams} locale={locale} stickyTop={headH} initialWeek={params.get('week') ?? undefined} groupOrder={groupOrder} />}
+      {mainTab === 0 && <MatchesTab matches={matches} teams={teams} locale={locale} stickyTop={headH} initialWeek={params.get('week') ?? undefined} groupOrder={groupOrder} stages={matchStages} />}
       {mainTab === 1 && <StandingsTab matches={matches} teams={teams} locale={locale} onTeamClick={t => setView({ team: t })} serverStandings={competition.standings} stickyTop={headH} />}
-      {mainTab === 2 && <TeamsTab teams={teams} locale={locale} onTeamClick={t => setView({ team: t })} groupOrder={groupOrder} />}
-      {mainTab === 3 && <StatsTab matches={matches} teams={teams} locale={locale} stickyTop={headH} groupOrder={groupOrder} />}
+      {mainTab === 2 && <TeamsTab teams={teams} matches={matches} locale={locale} onTeamClick={t => setView({ team: t })} groupOrder={groupOrder} stages={groupStages} stickyTop={headH} />}
+      {mainTab === 3 && <StatsTab matches={matches} teams={teams} locale={locale} stickyTop={headH} groupOrder={groupOrder} stages={matchStages} />}
 
       {teamDetail && (
         <TeamDetail teamId={teamDetail} matches={matches} teams={teams} locale={locale} compTitle={title} onClose={() => setView({ team: null })} onTeamClick={t => setView({ team: t })} />

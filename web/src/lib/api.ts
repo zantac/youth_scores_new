@@ -1,4 +1,4 @@
-import type { ConfigData, CompetitionData, Match, MatchSub, Team, Players, AgeGroup, Sector, Competition, Season, Localized, HomeMatch, StandingsBlock } from './types';
+import type { ConfigData, CompetitionData, Match, MatchSub, Team, Players, AgeGroup, Sector, Competition, Season, Localized, HomeMatch, StandingsBlock, StageInfo } from './types';
 
 // Default to a same-origin (relative) API: the Flask backend serves this site,
 // so /api/... resolves to whatever host the browser is on (Railway temp domain,
@@ -104,6 +104,7 @@ function parseMatch(j: Record<string, unknown>): Match {
     homeSquad:   parseList(j.home_squade),
     awaySquad:   parseList(j.away_squade),
     stage:       String(j.stage ?? ''),
+    stageId:     String(j.stage_id ?? ''),
   };
 }
 
@@ -149,6 +150,12 @@ function parseTeam(j: Record<string, unknown>): Team {
     id:             String(j.team_id ?? ''),
     clubId:         j.club_id != null ? Number(j.club_id) : undefined,
     group:          parseLocalized(j.group),
+    stageGroups:    (Array.isArray(j.stage_groups) ? j.stage_groups : [])
+                      .filter((g: unknown): g is Record<string, unknown> => typeof g === 'object' && g !== null)
+                      .map((g: Record<string, unknown>) => {
+                        const n = parseLocalized(g.group);
+                        return { stageId: String(g.stage_id ?? ''), group: (typeof n === 'string' ? n : n?.ar || n?.en || '').trim() };
+                      }),
     name:           parseLocalized(j.name) ?? '',
     logo:           j.logo ? String(j.logo) : undefined,
     field:          j.field ? String(j.field) : undefined,
@@ -496,5 +503,6 @@ export async function fetchCompetition(url: string, opts?: { fresh?: boolean }):
       .map(parseTeam),
     venues: parseList(j.venues),
     standings: parseStandings(j.standings),
+    stages: (Array.isArray(j.stages) ? j.stages : []).map(parseStage).filter((s: StageInfo | null): s is StageInfo => s != null),
   };
 }

@@ -9,7 +9,7 @@ export function toMatch(m: HomeMatch): Match {
     homeScore: m.homeScore, awayScore: m.awayScore,
     homePenalty: m.homePenalty, awayPenalty: m.awayPenalty,
     homeScorers: [], awayScorers: [], homeYc: [], awayYc: [], homeRc: [], awayRc: [],
-    homeSub: [], awaySub: [], subs: [], homeSquad: [], awaySquad: [], stage: '',
+    homeSub: [], awaySub: [], subs: [], homeSquad: [], awaySquad: [], stage: '', stageId: '',
   };
 }
 export function toTeam(t?: HomeMatch['homeTeam']): Team | undefined {

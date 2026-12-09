@@ -321,6 +321,12 @@ def competition_data(competition_id: int) -> dict | None:
                         names.get(t.id, (None, None)), season_window)
                   for t in teams],
         "matches": [_match(m, vnames) for m in matches],
+        # Stage names and order for the clients' stage tabs, which a match or a
+        # group refers to by `stage_id`.
+        "stages": [{"id": str(s.id), "name": _loc(s.name_ar, s.name_en),
+                    "order": s.stage_order, "knockout": bool(s.is_knockout)}
+                   for s in Stage.query.filter_by(competition_id=competition_id)
+                   .order_by(Stage.stage_order, Stage.id).all()],
         "venues": [],
         # Served ready-made: only the server knows whether a stage carries its
         # points forward, so a client recomputing this would get it wrong. Reuse
@@ -502,6 +508,11 @@ def _team(t: Team, groups: list[Group], point_deduction: int = 0,
         # `group` stays single-valued for older clients; `groups` carries them all.
         "group": _loc(group.name_ar, group.name_en) if group else None,
         "groups": [_loc(g.name_ar, g.name_en) or {"ar": "", "en": ""} for g in groups],
+        # The same groups with their stage: a team that qualifies sits in one
+        # group per stage, and two stages may use the same group names.
+        "stage_groups": [{"stage_id": str(g.stage_id),
+                          "group": _loc(g.name_ar, g.name_en) or {"ar": "", "en": ""}}
+                         for g in groups],
         "name": _loc(second_name[0] or club.name_ar, second_name[1] or club.name_en) or "",
         # The club's own name, always. `name` above keeps carrying the team's
         # override so older clients are unaffected; a client that reads both
@@ -576,6 +587,7 @@ def _match(m: Match, vnames: dict[int, str] | None = None) -> dict:
         "away_squade": _feed_squad(m, m.away_team_id),
         # The clients only test whether this equals "knockout".
         "stage": "knockout" if (m.stage and m.stage.is_knockout) else "",
+        "stage_id": str(m.stage_id) if m.stage_id else "",
     }
 
 

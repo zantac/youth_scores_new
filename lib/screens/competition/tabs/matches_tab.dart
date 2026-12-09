@@ -7,6 +7,7 @@ import '../../../core/providers/app_provider.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/group_utils.dart';
 import '../../../core/utils/share_image.dart';
+import '../../../core/utils/stage_tabs.dart';
 import '../../../widgets/common/empty_widget.dart';
 import '../../../widgets/match/match_card.dart';
 import '../../match/match_detail_screen.dart';
@@ -30,6 +31,7 @@ class _MatchesTabState extends State<MatchesTab>
   final Map<String, bool> _expanded = {};
   final Map<String, bool> _sharing  = {};
   String? _selectedGroup; // null = show all groups
+  String? _pickedStage;   // null until a stage tab is tapped (opens on the current)
   final ScrollController _scrollController = ScrollController();
   bool _initialScrollDone = false;
 
@@ -122,15 +124,33 @@ class _MatchesTabState extends State<MatchesTab>
           return d != 0 ? d : a.time.compareTo(b.time);
         });
     }
-    final allGroups = _groupsCache;
+    // Stage tabs: open on the current stage, or on the one a round-results
+    // notification (initialWeek) points into.
+    final stages = stageTabs(comp, comp.matches.map((m) => m.stageId));
+    final wantWeek = widget.initialWeek ?? '';
+    final inWeek = wantWeek.isEmpty
+        ? const <Match>[]
+        : comp.matches.where((m) => m.week == wantWeek).toList();
+    final opening =
+        currentStageId(stages, inWeek.isNotEmpty ? inWeek : comp.matches);
+    final stageId =
+        stages.any((s) => s.id == _pickedStage) ? _pickedStage : opening;
+
+    final sorted = stageId == null
+        ? _sortedCache
+        : _sortedCache.where((m) => m.stageId == stageId).toList();
+    final allGroups = stageId == null
+        ? _groupsCache
+        : sortGroups(
+            sorted.map((m) => m.group).where((g) => g.isNotEmpty).toSet().toList(),
+            comp.groupOrder,
+          );
     final hasGroupFilter = allGroups.length > 1;
 
     // Guard selected group against stale state
     if (_selectedGroup != null && !allGroups.contains(_selectedGroup)) {
       _selectedGroup = null;
     }
-
-    final sorted = _sortedCache;
 
     // Apply group filter
     final filtered = _selectedGroup == null
@@ -207,6 +227,21 @@ class _MatchesTabState extends State<MatchesTab>
 
     return Column(
       children: [
+        // ── Stage tabs (only when the groups span several stages) ─────────
+        if (stages.length > 1)
+          StageChipRow(
+            stages: stages,
+            selected: stageId,
+            l10n: l10n,
+            // A new stage re-opens on its current round, like a fresh visit.
+            onChanged: (s) => setState(() {
+              _pickedStage = s;
+              _selectedGroup = null;
+              _expanded.clear();
+              _initialScrollDone = false;
+            }),
+          ),
+
         // ── Group filter ───────────────────────────────────────────────────
         if (hasGroupFilter)
           Container(
