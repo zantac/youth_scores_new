@@ -24,6 +24,15 @@ void main() {
     expect(c.groupOrder, ['2A']);
   });
 
+  test("the feed's competition id and title are kept, for following it", () {
+    final c = CompetitionData.fromJson({
+      'competition': {'id': 98, 'title': {'ar': 'دوري', 'en': 'League'}},
+    });
+    expect(c.competitionId, '98');
+    expect(c.title, {'ar': 'دوري', 'en': 'League'});
+    expect(CompetitionData.fromJson({}).competitionId, '');
+  });
+
   test('an older feed has none, so the app falls back', () {
     expect(CompetitionData.fromJson({}).standings, isEmpty);
   });

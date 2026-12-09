@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/constants/app_colors.dart';
 import '../../core/l10n/app_l10n.dart';
+import '../../core/models/follows.dart';
 import '../../core/providers/app_provider.dart';
 import '../../widgets/common/error_retry_widget.dart';
 import '../../widgets/common/loading_widget.dart';
@@ -116,6 +118,27 @@ class _CompetitionDataScreenState extends State<CompetitionDataScreen>
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title, style: const TextStyle(fontSize: 15)),
+        actions: [
+          // Follow for results pushes, as on the website's competition page and
+          // the home list's star. Needs the id the feed carries.
+          if ((provider.competition?.competitionId ?? '').isNotEmpty)
+            Builder(builder: (_) {
+              final comp = provider.competition!;
+              final following = provider.isFollowingComp(comp.competitionId);
+              return IconButton(
+                icon: Icon(following ? Icons.star : Icons.star_border,
+                    color: following ? AppColors.orange : null),
+                tooltip: following
+                    ? (provider.isAr ? 'إلغاء المتابعة' : 'Unfollow')
+                    : (provider.isAr ? 'متابعة البطولة' : 'Follow competition'),
+                onPressed: () => provider.toggleFollowComp(FollowedComp(
+                  id: comp.competitionId,
+                  title: comp.title ?? {'ar': widget.title, 'en': widget.title},
+                  dataUrl: widget.dataUrl,
+                )),
+              );
+            }),
+        ],
         bottom: TabBar(
           controller: _tabs,
           isScrollable: false,

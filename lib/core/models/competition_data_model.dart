@@ -34,6 +34,10 @@ String pickLocale(Map<String, String>? m, String locale, [String fallback = ''])
 }
 
 class CompetitionData {
+  // The competition's own id + title from the feed ('' / null from an older
+  // feed), e.g. to follow it from its page.
+  final String competitionId;
+  final Map<String, String>? title;
   final List<Match> matches;
   final List<Team> teams;
   final List<String> venues;
@@ -48,6 +52,8 @@ class CompetitionData {
   final List<StageInfo> stages;
 
   const CompetitionData({
+    this.competitionId = '',
+    this.title,
     required this.matches,
     required this.teams,
     required this.venues,
@@ -57,6 +63,13 @@ class CompetitionData {
   });
 
   factory CompetitionData.fromJson(Map<String, dynamic> json) => CompetitionData(
+    competitionId: (json['competition'] is Map
+            ? (json['competition'] as Map)['id']?.toString()
+            : null) ??
+        '',
+    title: json['competition'] is Map
+        ? localizedMapOrNull((json['competition'] as Map)['title'])
+        : null,
     matches: (json['matches'] as List? ?? [])
         .whereType<Map<String, dynamic>>()
         .map(Match.fromJson)
