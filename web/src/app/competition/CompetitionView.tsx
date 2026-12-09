@@ -182,30 +182,44 @@ function StandingsTab({ matches, teams, locale, onTeamClick, serverStandings }: 
 }) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   // The server accounts for stages that restart from zero; only fall back to
-  // computing locally when an older feed sends no tables.
-  const grouped = useMemo(() => {
+  // computing locally when an older feed sends no tables. Each table is keyed by
+  // its stage as well as its name: a later stage can reuse a group name
+  // («المجموعة الأولى»), and keyed by name alone it would replace the earlier one.
+  const tables = useMemo(() => {
     if (serverStandings?.length) {
-      return new Map(serverStandings.map(b => [groupKey(b.group ?? undefined), b.rows]));
+      return serverStandings.map(b => {
+        const name = groupKey(b.group ?? undefined);
+        return { key: `${b.stage?.id ?? ''}|${name}`, name, rows: b.rows, stage: b.stage ?? null };
+      });
     }
-    return standingsByGroup(matches, teams);
+    return [...standingsByGroup(matches, teams).entries()]
+      .map(([name, rows]) => ({ key: `|${name}`, name, rows, stage: null }));
   }, [serverStandings, matches, teams]);
+  // Head each stage's tables with its name only when the groups span more than
+  // one stage; a single stage, or a league without groups, reads as before.
+  const multiStage = new Set(tables.map(t => t.stage?.id).filter(Boolean)).size > 1;
 
   useEffect(() => {
     const init: Record<string, boolean> = {};
-    for (const k of grouped.keys()) if (!(k in expanded)) init[k] = true;
+    for (const { key } of tables) if (!(key in expanded)) init[key] = true;
     if (Object.keys(init).length) setExpanded(p => ({ ...p, ...init }));
-  }, [grouped]);
+  }, [tables]);
 
   const displayName = (g: string) => g.length <= 2 ? `${locale === 'ar' ? 'المجموعة' : 'Group'} ${g}` : g;
+  const stageName = (s: NonNullable<StandingsBlock['stage']>) =>
+    localize(s.name, locale, '') || `${locale === 'ar' ? 'المرحلة' : 'Stage'} ${s.order}`;
 
   return (
     <div className="p-3 space-y-3">
-      {[...grouped.entries()].map(([g, rows]) => {
-        if (!g) return <StandingsTable key="__" standings={rows} teams={teams} matches={matches} locale={locale} onTeamClick={onTeamClick} />;
-        const isOpen = expanded[g] ?? true;
-        return (
-          <div key={g} className="rounded-xl overflow-hidden border border-bdr">
-            <button onClick={() => setExpanded(p => ({ ...p, [g]: !p[g] }))}
+      {tables.map(({ key, name: g, rows, stage }, i) => {
+        const heading = multiStage && stage && stage.id !== tables[i - 1]?.stage?.id && (
+          <h3 key={`stage-${stage.id}`} className="pt-2 px-1 text-text font-bold text-base">{stageName(stage)}</h3>
+        );
+        if (!g) return <StandingsTable key={key} standings={rows} teams={teams} matches={matches} locale={locale} onTeamClick={onTeamClick} />;
+        const isOpen = expanded[key] ?? true;
+        return [heading,
+          <div key={key} className="rounded-xl overflow-hidden border border-bdr">
+            <button onClick={() => setExpanded(p => ({ ...p, [key]: !p[key] }))}
               className="w-full flex items-center gap-2 bg-cardBg px-4 py-3">
               <span className="text-aqua">{isOpen ? '▲' : '▼'}</span>
               <span className="flex-1 text-aqua font-bold text-sm text-start">{displayName(g)}</span>
@@ -215,8 +229,8 @@ function StandingsTab({ matches, teams, locale, onTeamClick, serverStandings }: 
                 <StandingsTable standings={rows} teams={teams} matches={matches} locale={locale} onTeamClick={onTeamClick} />
               </div>
             )}
-          </div>
-        );
+          </div>,
+        ];
       })}
     </div>
   );
@@ -1478,7 +1492,8 @@ export default function CompetitionView({ id: idProp }: { id?: string }) {
   // Canonical group order = the order the server returns the standings blocks in
   // (the admin-set order, reorderable with the up/down arrows). Every group filter
   // and header follows it instead of a raw alphabetical sort.
-  const groupOrder = (competition.standings ?? []).map(b => groupKey(b.group ?? undefined)).filter(Boolean);
+  // Deduped, first wins: a later stage may reuse an earlier group's name.
+  const groupOrder = [...new Set((competition.standings ?? []).map(b => groupKey(b.group ?? undefined)).filter(Boolean))];
 
   return (
     <>

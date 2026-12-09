@@ -35,19 +35,19 @@ class _StandingsTabState extends State<StandingsTab>
   // older feed that sends none. That depends only on the competition data, so
   // cache it and recompute only when a poll swaps in a new object.
   CompetitionData? _cacheComp;
-  Map<String, List<Standing>> _groupedCache = const {};
+  List<StandingsBlock> _tablesCache = const [];
 
   // ── Share a group's standings as a PNG image ────────────────────────────────
   Future<void> _shareGroup(
-    String gName,
+    String key,
     String displayName,
     List<Standing> rows,
     List<Team> teams,
     List<Match> matches,
     L10n l10n,
   ) async {
-    if (_sharing[gName] == true) return;
-    setState(() => _sharing[gName] = true);
+    if (_sharing[key] == true) return;
+    setState(() => _sharing[key] = true);
 
     OverlayEntry? entry;
     final repaintKey = GlobalKey();
@@ -101,7 +101,7 @@ class _StandingsTabState extends State<StandingsTab>
       if (bytes == null) return;
 
       final dir  = await getTemporaryDirectory();
-      final file = File('${dir.path}/standings_${gName.hashCode}.png');
+      final file = File('${dir.path}/standings_${key.hashCode}.png');
       await file.writeAsBytes(bytes.buffer.asUint8List());
 
       if (!context.mounted) return;
@@ -117,7 +117,7 @@ class _StandingsTabState extends State<StandingsTab>
       }
     } finally {
       entry?.remove();
-      if (mounted) setState(() => _sharing[gName] = false);
+      if (mounted) setState(() => _sharing[key] = false);
     }
   }
 
@@ -130,20 +130,28 @@ class _StandingsTabState extends State<StandingsTab>
 
     if (!identical(_cacheComp, comp)) {
       _cacheComp = comp;
-      _groupedCache = comp.standings.isNotEmpty
+      _tablesCache = comp.standings.isNotEmpty
           ? comp.standings
-          : StandingsCalculator.byGroup(comp.matches, comp.teams,
-              order: comp.groupOrder);
+          : [
+              for (final e in StandingsCalculator.byGroup(
+                      comp.matches, comp.teams, order: comp.groupOrder)
+                  .entries)
+                StandingsBlock(name: e.key, rows: e.value),
+            ];
     }
-    final grouped = _groupedCache;
+    final tables = _tablesCache;
 
-    if (grouped.isEmpty || grouped.values.every((l) => l.isEmpty)) {
+    if (tables.isEmpty || tables.every((t) => t.rows.isEmpty)) {
       return EmptyWidget(message: l10n.noData, icon: Icons.leaderboard);
     }
 
-    for (final g in grouped.keys) {
-      _expanded.putIfAbsent(g, () => true);
+    for (final t in tables) {
+      _expanded.putIfAbsent(t.key, () => true);
     }
+    // Head each stage's tables with its name only when the groups span more
+    // than one stage; a single stage, or a league without groups, reads as before.
+    final multiStage =
+        tables.map((t) => t.stageId).whereType<String>().toSet().length > 1;
 
     return RefreshIndicator(
       onRefresh: () => context.read<AppProvider>().refreshCompetition(),
@@ -151,11 +159,35 @@ class _StandingsTabState extends State<StandingsTab>
       child: ListView(
         primary: false,
         padding: const EdgeInsets.all(12),
-        children: grouped.entries.map((entry) {
-          final gName    = entry.key;
-          final rows     = entry.value;
-          final expanded = _expanded[gName] ?? true;
-          final sharing  = _sharing[gName] == true;
+        children: [
+          for (var i = 0; i < tables.length; i++) ...[
+            if (multiStage &&
+                tables[i].stageId != null &&
+                tables[i].stageId != (i > 0 ? tables[i - 1].stageId : null))
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(4, 8, 4, 8),
+                child: Text(
+                  pickLocale(tables[i].stageName, l10n.locale,
+                      '${l10n.stage} ${tables[i].stageOrder}'),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+              ),
+            _table(context, tables[i], comp, l10n),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // One table: a group's card, or the bare table of a competition without groups.
+  Widget _table(BuildContext context, StandingsBlock table,
+      CompetitionData comp, L10n l10n) {
+          final gName    = table.name;
+          final key      = table.key;
+          final rows     = table.rows;
+          final expanded = _expanded[key] ?? true;
+          final sharing  = _sharing[key] == true;
           final displayName =
               gName.length <= 2 ? '${l10n.group} $gName' : gName;
 
@@ -185,7 +217,7 @@ class _StandingsTabState extends State<StandingsTab>
                                 style: TextStyle(
                                     color: AppColors.aqua, fontSize: 13)),
                             onPressed: () => _shareGroup(
-                              gName,
+                              key,
                               l10n.standings,
                               rows,
                               comp.teams,
@@ -215,7 +247,7 @@ class _StandingsTabState extends State<StandingsTab>
                 // ── Group header with share button ───────────────────────
                 InkWell(
                   onTap: () =>
-                      setState(() => _expanded[gName] = !expanded),
+                      setState(() => _expanded[key] = !expanded),
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(12),
                   ),
@@ -263,7 +295,7 @@ class _StandingsTabState extends State<StandingsTab>
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(),
                             onPressed: () => _shareGroup(
-                              gName,
+                              key,
                               displayName,
                               rows,
                               comp.teams,
@@ -292,9 +324,6 @@ class _StandingsTabState extends State<StandingsTab>
               ],
             ),
           );
-        }).toList(),
-      ),
-    );
   }
 }
 

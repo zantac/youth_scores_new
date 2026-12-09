@@ -156,6 +156,9 @@ export interface MatchSub {
  *  its points forward from earlier stages. */
 export interface StandingsBlock {
   group: Localized | null;
+  // The stage a group's table belongs to: two stages can each have a group of
+  // the same name. Null (or absent, from an older feed) without groups.
+  stage?: { id: string; name: Localized; order: number } | null;
   rows: Standing[];
 }
 

@@ -38,14 +38,20 @@ def deductions_of(competition_id: int) -> dict[int, int]:
     }
 
 
+# A competition's groups in display order. Callers must join Stage.
+GROUP_ORDER = (Stage.stage_order, Stage.id, Group.sort_order, Group.id)
+
+
 def groups_of(competition_id: int) -> list[Group]:
     # Order by the admin's sort_order (then id) — not name, where «المجموعة 10»
     # would sort before «المجموعة 2» — so the standings follow the admin's
-    # up/down arrangement, matching the public group lists.
+    # up/down arrangement, matching the public group lists. sort_order counts
+    # within a stage, so stages come first; otherwise a second stage's groups
+    # are shuffled in among the first stage's.
     return (
         Group.query.join(Stage)
         .filter(Stage.competition_id == competition_id)
-        .order_by(Group.sort_order, Group.id)
+        .order_by(*GROUP_ORDER)
         .all()
     )
 

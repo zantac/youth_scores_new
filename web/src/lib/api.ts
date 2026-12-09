@@ -1,4 +1,4 @@
-import type { ConfigData, CompetitionData, Match, MatchSub, Team, Players, AgeGroup, Sector, Competition, Season, Localized, HomeMatch } from './types';
+import type { ConfigData, CompetitionData, Match, MatchSub, Team, Players, AgeGroup, Sector, Competition, Season, Localized, HomeMatch, StandingsBlock } from './types';
 
 // Default to a same-origin (relative) API: the Flask backend serves this site,
 // so /api/... resolves to whatever host the browser is on (Railway temp domain,
@@ -440,12 +440,25 @@ export async function fetchTeam(id: string | number, seasonId?: string | number 
   return (await jsonObject(res)) as import('./types').TeamPublic | null;
 }
 
+// A group table's stage, which tells apart same-named groups of two stages.
+function parseStage(raw: unknown): StandingsBlock['stage'] {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const s = raw as Record<string, unknown>;
+  if (s.id == null) return null;
+  return {
+    id: String(s.id),
+    name: (parseLocalized(s.name) as Localized) ?? { ar: '', en: '' },
+    order: Number(s.order ?? 0),
+  };
+}
+
 function parseStandings(raw: unknown): CompetitionData['standings'] {
   if (!Array.isArray(raw)) return undefined;
   return raw
     .filter((b): b is Record<string, unknown> => typeof b === 'object' && b !== null)
     .map(b => ({
       group: (parseLocalized(b.group) as Localized) ?? null,
+      stage: parseStage(b.stage),
       rows: (Array.isArray(b.rows) ? b.rows : [])
         .filter((r: unknown): r is Record<string, unknown> => typeof r === 'object' && r !== null)
         .map((r: Record<string, unknown>) => ({
