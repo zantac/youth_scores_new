@@ -204,3 +204,22 @@ def test_league_without_groups_has_no_stage_tag(c):
     c.play(s1, 0, 1)
     c.play(s2, 2, 3)
     assert all(b["stage"] is None for b in _blocks(c))
+
+
+def test_feed_tells_each_match_and_team_group_its_stage(c):
+    # The Matches/Teams/Stats stage tabs need each match's stage and each team's
+    # group per stage, since the group names repeat across stages.
+    from app.api.serializers import competition_data
+    s1, s2 = c.stage(carries=False, name="الأولى"), c.stage(carries=False, name="الثانية")
+    c.group(s1, "1", 0, 1)
+    c.group(s2, "1", 0, 2)
+    c.play(s1, 0, 1)
+    c.play(s2, 0, 2)
+    db.session.commit()
+    d = competition_data(c.cid)
+    assert [(s["id"], s["name"]["ar"], s["order"]) for s in d["stages"]] == [
+        (str(s1), "الأولى", 1), (str(s2), "الثانية", 2)]
+    assert sorted(m["stage_id"] for m in d["matches"]) == sorted([str(s1), str(s2)])
+    team0 = next(t for t in d["teams"] if t["team_id"] == str(c.teams[0]))
+    assert [(g["stage_id"], g["group"]["ar"]) for g in team0["stage_groups"]] == [
+        (str(s1), "1"), (str(s2), "1")]

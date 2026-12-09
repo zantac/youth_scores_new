@@ -98,6 +98,8 @@ export interface Team {
   group?: string | Localized;
   /** Every group the team is in; a second-phase qualifier is in two. */
   groups?: (string | Localized)[];
+  /** The same groups with their stage, whose group names may repeat. */
+  stageGroups?: { stageId: string; group: string }[];
   /** The team's display name — its own override when it has one, else the club's. */
   name: string | Localized;
   /** The club's own name. Differs from `name` only when the team overrides it. */
@@ -143,6 +145,8 @@ export interface Match {
   homeSquad: string[];
   awaySquad: string[];
   stage: string;
+  /** The stage the match is filed under ('' from an older feed). */
+  stageId: string;
 }
 
 export interface MatchSub {
@@ -158,7 +162,7 @@ export interface StandingsBlock {
   group: Localized | null;
   // The stage a group's table belongs to: two stages can each have a group of
   // the same name. Null (or absent, from an older feed) without groups.
-  stage?: { id: string; name: Localized; order: number } | null;
+  stage?: StageInfo | null;
   rows: Standing[];
 }
 
@@ -170,7 +174,10 @@ export interface CompetitionData {
   teams: Team[];
   venues: string[];
   standings?: StandingsBlock[];
+  stages?: StageInfo[];
 }
+
+export interface StageInfo { id: string; name: Localized; order: number }
 
 // ── Derived ───────────────────────────────────────────────────────────────────
 

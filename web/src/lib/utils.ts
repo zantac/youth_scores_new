@@ -1,4 +1,4 @@
-import type { Match, Team, Standing, PlayerStat, TeamGoalStat, Localized } from './types';
+import type { Match, Team, Standing, PlayerStat, TeamGoalStat, Localized, CompetitionData, StageInfo } from './types';
 
 // ── Date ──────────────────────────────────────────────────────────────────────
 
@@ -552,4 +552,33 @@ export function adNotExpired(expireDate: string | undefined, now: Date = new Dat
   if (!day) return true;
   // en-CA formats as YYYY-MM-DD, which compares correctly as text.
   return day >= new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(now);
+}
+
+// ── Stage tabs ───────────────────────────────────────────────────────────────
+// A competition whose groups span several stages (say ten first-stage groups,
+// then four in the second) gets a tab per stage on its Matches, Standings, Teams
+// and Stats tabs, since group names repeat across stages and a later stage at
+// the bottom of a long list goes unseen. One stage, or no groups: no tabs.
+
+/** Whether the competition's group tables span more than one stage. */
+export function hasStageTabs(data: CompetitionData): boolean {
+  return new Set((data.standings ?? []).map(b => b.stage?.id).filter(Boolean)).size > 1;
+}
+
+/** The stages that hold any of `stageIds`, in stage order; [] without stage tabs. */
+export function stageTabs(data: CompetitionData, stageIds: Iterable<string>): StageInfo[] {
+  if (!hasStageTabs(data)) return [];
+  const ids = new Set(stageIds);
+  return [...(data.stages ?? [])].filter(s => ids.has(s.id)).sort((a, b) => a.order - b.order);
+}
+
+/** The stage to open on: the latest one with a fixture, as that is the one
+ *  being played. */
+export function currentStageId(tabs: StageInfo[], matches: Match[]): string | null {
+  const withMatches = new Set(matches.map(m => m.stageId));
+  return [...tabs].reverse().find(s => withMatches.has(s.id))?.id ?? tabs[0]?.id ?? null;
+}
+
+export function stageLabel(s: StageInfo, locale: string): string {
+  return localize(s.name, locale, '') || `${locale === 'ar' ? 'المرحلة' : 'Stage'} ${s.order}`;
 }

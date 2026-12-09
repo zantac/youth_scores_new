@@ -5,6 +5,7 @@ import '../../../core/l10n/app_l10n.dart';
 import '../../../core/models/competition_data_model.dart';
 import '../../../core/providers/app_provider.dart';
 import '../../../core/utils/group_utils.dart';
+import '../../../core/utils/stage_tabs.dart';
 import '../../../widgets/common/cached_logo.dart';
 import '../../../widgets/common/empty_widget.dart';
 import '../../../widgets/common/search_field.dart';
@@ -25,6 +26,7 @@ class _TeamsTabState extends State<TeamsTab>
   final _ctrl = TextEditingController();
   String _query = '';
   final Map<String, bool> _expanded = {};
+  String? _pickedStage; // null until a stage tab is tapped (opens on the current)
 
   @override
   void dispose() {
@@ -33,10 +35,18 @@ class _TeamsTabState extends State<TeamsTab>
   }
 
   /// Groups teams by group key in the canonical (admin-set) order, empty last.
-  Map<String, List<Team>> _group(List<Team> teams, List<String> order) {
+  /// Under a stage tab ([stageId]), a team sits in its group of that stage; one
+  /// that didn't reach the stage is left out. A team in no group shows everywhere.
+  Map<String, List<Team>> _group(
+      List<Team> teams, List<String> order, String? stageId) {
     final map = <String, List<Team>>{};
     for (final t in teams) {
-      final g = (t.groupKey ?? '').trim();
+      final g = stageId == null
+          ? (t.groupKey ?? '').trim()
+          : t.stageGroups.isEmpty
+              ? ''
+              : t.stageGroups[stageId];
+      if (g == null) continue;
       map.putIfAbsent(g, () => []).add(t);
     }
     // sortGroups already pushes any key not in `order` (including '') to the end.
@@ -72,7 +82,16 @@ class _TeamsTabState extends State<TeamsTab>
             return names.any((n) => n.toLowerCase().contains(needle));
           }).toList();
 
-    final grouped = _group(filtered, comp.groupOrder);
+    final stages = stageTabs(
+        comp, comp.teams.expand((t) => t.stageGroups.keys));
+    final stageId = stages.any((s) => s.id == _pickedStage)
+        ? _pickedStage
+        : currentStageId(stages, comp.matches);
+    final grouped = _group(filtered, comp.groupOrder, stageId);
+    // The teams shown: under a stage tab, only that stage's.
+    final shown = stageId == null
+        ? filtered
+        : grouped.values.expand((ts) => ts).toList();
 
     // Determine whether to show grouped view:
     // more than one distinct non-empty group key = grouped
@@ -88,6 +107,13 @@ class _TeamsTabState extends State<TeamsTab>
 
     return Column(
       children: [
+        if (stages.length > 1)
+          StageChipRow(
+            stages: stages,
+            selected: stageId,
+            l10n: l10n,
+            onChanged: (s) => setState(() => _pickedStage = s),
+          ),
         Padding(
           padding: const EdgeInsets.all(12),
           child: SearchField(
@@ -100,7 +126,7 @@ class _TeamsTabState extends State<TeamsTab>
           child: RefreshIndicator(
             onRefresh: () => context.read<AppProvider>().refreshCompetition(),
             color: AppColors.aqua,
-            child: filtered.isEmpty
+            child: shown.isEmpty
                 ? ListView(primary: false, children: [EmptyWidget(message: l10n.noTeams, icon: Icons.shield_outlined)])
                 : isGrouped
                     ? _GroupedList(
@@ -110,7 +136,7 @@ class _TeamsTabState extends State<TeamsTab>
                         onTeamTap: (id) => _navigate(context, id),
                       )
                     : _FlatList(
-                        teams: filtered,
+                        teams: shown,
                         onTeamTap: (id) => _navigate(context, id),
                       ),
           ),

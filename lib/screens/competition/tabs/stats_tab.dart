@@ -12,6 +12,7 @@ import '../../../core/models/competition_data_model.dart';
 import '../../../core/providers/app_provider.dart';
 import '../../../core/utils/group_utils.dart';
 import '../../../core/utils/share_image.dart';
+import '../../../core/utils/stage_tabs.dart';
 import '../../../core/utils/stats_calculator.dart';
 import '../../../widgets/common/cached_logo.dart';
 import '../../../widgets/common/empty_widget.dart';
@@ -37,6 +38,7 @@ class _StatsTabState extends State<StatsTab> with AutomaticKeepAliveClientMixin 
   late final PageController _pageCtrl;
   late int _page;
   String? _selectedGroup;
+  String? _selectedStage; // null = the whole competition
 
   @override
   void initState() {
@@ -166,15 +168,27 @@ class _StatsTabState extends State<StatsTab> with AutomaticKeepAliveClientMixin 
     final comp     = provider.competition!;
     final l10n     = L10n(provider.locale);
 
+    // Stats cover the whole competition (the top scorer counts every stage); a
+    // stage tab narrows them, and the group filter then lists that stage's groups.
+    final stages = stageTabs(comp, comp.matches.map((m) => m.stageId));
+    final stageId =
+        stages.any((s) => s.id == _selectedStage) ? _selectedStage : null;
+    final matches = stageId == null
+        ? comp.matches
+        : comp.matches.where((m) => m.stageId == stageId).toList();
+    String teamGroup(Team t) => stageId == null
+        ? (t.groupKey ?? '')
+        : (t.stageGroups[stageId] ?? '');
+
     // Overview page: groups derived from match.group field, canonical order.
     final matchGroups = sortGroups(
-      comp.matches.map((m) => m.group).where((g) => g.isNotEmpty).toSet().toList(),
+      matches.map((m) => m.group).where((g) => g.isNotEmpty).toSet().toList(),
       comp.groupOrder,
     );
 
     // Player-stat pages: groups derived from team.group field, canonical order.
     final teamGroups = sortGroups(
-      comp.teams.map((t) => t.groupKey ?? '').where((g) => g.isNotEmpty).toSet().toList(),
+      comp.teams.map((t) => teamGroup(t)).where((g) => g.isNotEmpty).toSet().toList(),
       comp.groupOrder,
     );
 
@@ -187,19 +201,20 @@ class _StatsTabState extends State<StatsTab> with AutomaticKeepAliveClientMixin 
 
     // Overview page filters matches by match.group
     final filteredMatches = _selectedGroup == null
-        ? comp.matches
-        : comp.matches.where((m) => m.group == _selectedGroup).toList();
+        ? matches
+        : matches.where((m) => m.group == _selectedGroup).toList();
 
     // Player-stat pages filter by team group
     final groupTeamIds = _isOverviewPage || _selectedGroup == null
         ? null
         : comp.teams
-            .where((t) => t.groupKey == _selectedGroup)
+            .where((t) => teamGroup(t) == _selectedGroup)
             .map((t) => t.id)
             .toSet();
 
     // Recompute only when comp object or effective group key changes.
-    final groupKey = _isOverviewPage ? '' : (_selectedGroup ?? '');
+    final groupKey =
+        '${stageId ?? ''}|${_isOverviewPage ? '' : (_selectedGroup ?? '')}';
     if (!identical(_lastComp, comp) || _lastGroupKey != groupKey) {
       _lastComp     = comp;
       _lastGroupKey = groupKey;
@@ -208,11 +223,11 @@ class _StatsTabState extends State<StatsTab> with AutomaticKeepAliveClientMixin 
           ? list
           : list.where((s) => groupTeamIds.contains(s.teamId)).toList();
 
-      _cachedScorers   = byGroup(StatsCalculator.topScorers(comp.matches, comp.teams)).take(30).toList();
-      _cachedAssisters = byGroup(StatsCalculator.topAssisters(comp.matches, comp.teams)).take(30).toList();
-      _cachedSheets    = byGroup(StatsCalculator.cleanSheets(comp.matches, comp.teams));
-      _cachedYellow    = byGroup(StatsCalculator.yellowCards(comp.matches, comp.teams)).take(30).toList();
-      _cachedRed       = byGroup(StatsCalculator.redCards(comp.matches, comp.teams)).take(20).toList();
+      _cachedScorers   = byGroup(StatsCalculator.topScorers(matches, comp.teams)).take(30).toList();
+      _cachedAssisters = byGroup(StatsCalculator.topAssisters(matches, comp.teams)).take(30).toList();
+      _cachedSheets    = byGroup(StatsCalculator.cleanSheets(matches, comp.teams));
+      _cachedYellow    = byGroup(StatsCalculator.yellowCards(matches, comp.teams)).take(30).toList();
+      _cachedRed       = byGroup(StatsCalculator.redCards(matches, comp.teams)).take(20).toList();
     }
 
     final scorers   = _cachedScorers;
@@ -221,7 +236,7 @@ class _StatsTabState extends State<StatsTab> with AutomaticKeepAliveClientMixin 
     final yellow    = _cachedYellow;
     final red       = _cachedRed;
 
-    final hasAnyData = comp.matches.isNotEmpty ||
+    final hasAnyData = matches.isNotEmpty ||
         scorers.isNotEmpty || assisters.isNotEmpty || sheets.isNotEmpty;
 
     if (!hasAnyData) {
@@ -242,6 +257,19 @@ class _StatsTabState extends State<StatsTab> with AutomaticKeepAliveClientMixin 
       children: [
         // ── Tab strip ──────────────────────────────────────────────────────
         _TabStrip(tabs: tabs, current: _page, onTap: _goTo),
+
+        // ── Stage tabs (only when the groups span several stages) ─────────
+        if (stages.length > 1)
+          StageChipRow(
+            stages: stages,
+            selected: stageId,
+            l10n: l10n,
+            withAll: true,
+            onChanged: (s) => setState(() {
+              _selectedStage = s;
+              _selectedGroup = null;
+            }),
+          ),
 
         // ── Group filter ───────────────────────────────────────────────────
         if (hasGroups)
@@ -312,7 +340,7 @@ class _StatsTabState extends State<StatsTab> with AutomaticKeepAliveClientMixin 
                 stats: scorers,
                 unit: l10n.goalsUnit,
                 emptyMsg: l10n.noStats,
-                matches: comp.matches,
+                matches: matches,
                 teams: comp.teams,
                 statType: PlayerStatType.scorers,
               ),
@@ -320,7 +348,7 @@ class _StatsTabState extends State<StatsTab> with AutomaticKeepAliveClientMixin 
                 stats: assisters,
                 unit: l10n.assistUnit,
                 emptyMsg: l10n.noStats,
-                matches: comp.matches,
+                matches: matches,
                 teams: comp.teams,
                 statType: PlayerStatType.assists,
               ),
@@ -328,7 +356,7 @@ class _StatsTabState extends State<StatsTab> with AutomaticKeepAliveClientMixin 
                 stats: sheets,
                 unit: l10n.cleanSheetUnit,
                 emptyMsg: l10n.noStats,
-                matches: comp.matches,
+                matches: matches,
                 teams: comp.teams,
                 statType: PlayerStatType.cleanSheets,
               ),

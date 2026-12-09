@@ -44,6 +44,8 @@ class CompetitionData {
   // The tables as the server worked them out, in its order. Only it knows which
   // stages each one counts. Empty from an older feed.
   final List<StandingsBlock> standings;
+  // Stage names and order, for the stage tabs (see stage_tabs.dart).
+  final List<StageInfo> stages;
 
   const CompetitionData({
     required this.matches,
@@ -51,6 +53,7 @@ class CompetitionData {
     required this.venues,
     this.groupOrder = const [],
     this.standings = const [],
+    this.stages = const [],
   });
 
   factory CompetitionData.fromJson(Map<String, dynamic> json) => CompetitionData(
@@ -76,6 +79,25 @@ class CompetitionData {
         .whereType<Map<String, dynamic>>()
         .map(StandingsBlock.fromJson)
         .toList(),
+    stages: (json['stages'] as List? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(StageInfo.fromJson)
+        .where((s) => s.id.isNotEmpty)
+        .toList(),
+  );
+}
+
+class StageInfo {
+  final String id;
+  final Map<String, String>? name;
+  final int order;
+
+  const StageInfo({required this.id, this.name, this.order = 0});
+
+  factory StageInfo.fromJson(Map<String, dynamic> j) => StageInfo(
+    id: j['id']?.toString() ?? '',
+    name: localizedMapOrNull(j['name']),
+    order: (j['order'] as num?)?.toInt() ?? 0,
   );
 }
 
@@ -148,6 +170,8 @@ class Match {
   final List<String> homeSquad;
   final List<String> awaySquad;
   final String stage;
+  /// The stage the match is filed under ('' from an older feed).
+  final String stageId;
 
   const Match({
     required this.id,
@@ -176,6 +200,7 @@ class Match {
     required this.homeSquad,
     required this.awaySquad,
     required this.stage,
+    this.stageId = '',
   });
 
   bool get isCompleted => status.toLowerCase() == 'completed';
@@ -221,6 +246,7 @@ class Match {
     homeSquad:   _parseList(json['home_squade']),
     awaySquad:   _parseList(json['away_squade']),
     stage:       json['stage']?.toString() ?? '',
+    stageId:     json['stage_id']?.toString() ?? '',
   );
 
   static int? _parseInt(dynamic v) {
@@ -309,6 +335,9 @@ class Team {
   final List<TeamStaff> staff;
   final List<RosterPlayer> roster;
   final int pointDeduction;
+  /// Stage id → the team's group in that stage (Arabic-first name, like
+  /// [groupKey]). Group names repeat across stages; empty in no group.
+  final Map<String, String> stageGroups;
 
   const Team({
     required this.id,
@@ -325,6 +354,7 @@ class Team {
     this.staff = const [],
     this.roster = const [],
     this.pointDeduction = 0,
+    this.stageGroups = const {},
   });
 
   String getName(String locale) =>
@@ -394,6 +424,14 @@ class Team {
                           ? json['club_id'] as int
                           : int.tryParse(json['club_id']?.toString() ?? ''),
       group:          _toLocalizedMap(json['group']),
+      stageGroups: {
+        for (final g in (json['stage_groups'] as List? ?? [])
+            .whereType<Map<String, dynamic>>())
+          g['stage_id']?.toString() ?? '': (() {
+            final n = _toLocalizedMap(g['group']);
+            return ((n?['ar'] ?? '').isNotEmpty ? n!['ar']! : n?['en'] ?? '').trim();
+          })(),
+      },
       name:           nameMap,
       clubName:       _toLocalizedMap(json['club_name']),
       logo:           json['logo']?.toString(),
