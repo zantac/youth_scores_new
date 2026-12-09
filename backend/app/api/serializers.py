@@ -43,6 +43,7 @@ from app.models import codes
 from app.extensions import db
 from app.services import venue_contact
 from app.services.local_time import today_local
+from app.services.tables import GROUP_ORDER
 
 ASSIST_DELIMITER = "صناعة الاهداف"
 
@@ -261,7 +262,7 @@ def competition_data(competition_id: int) -> dict | None:
     # so it doesn't re-run this same fan-out.
     group_list = (Group.query.join(Stage)
                   .filter(Stage.competition_id == competition_id)
-                  .order_by(Group.sort_order, Group.id).all())
+                  .order_by(*GROUP_ORDER).all())
     group_team_ids: dict[int, set[int]] = {}
     groups_of: dict[int, list[Group]] = {}
     for g in group_list:
@@ -348,8 +349,14 @@ def _standings_blocks(
         group_team_ids=group_team_ids, deductions=deductions,
     ):
         g = blk["group"]
+        # Groups of different stages may share a name (stage 1 and stage 2 both
+        # have «المجموعة الأولى»), so the stage tells their tables apart. Absent
+        # for the tables of a competition without groups.
+        st = g.stage if isinstance(g, Group) else None
         blocks.append({
             "group": _loc(g.name_ar, g.name_en) if g else None,
+            "stage": ({"id": str(st.id), "name": _loc(st.name_ar, st.name_en),
+                       "order": st.stage_order} if st else None),
             "rows": [{
                 "team_id": str(s.team_id),
                 "position": s.position,

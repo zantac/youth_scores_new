@@ -165,3 +165,42 @@ def test_no_groups_restart_gives_each_run_its_table(c):
     c.play(s2, 0, 1)
     assert c.tables() == {"Phase 1": {0: 1, 1: 1, 2: 1, 3: 1},
                           "المرحلة 2": {0: 1, 1: 1}}
+
+
+def _blocks(c):
+    from app.api.serializers import _standings_blocks
+    db.session.commit()
+    return _standings_blocks(c.cid)
+
+
+def test_same_named_groups_of_two_stages_stay_apart_and_in_stage_order(c):
+    # Stage 1 has groups 1 and 2; stage 2 restarts with its own «1». Both «1»
+    # tables are served, told apart by their stage, stage 1's groups first —
+    # even though stage 2's «1» has the lower sort_order of the two «2»s.
+    s1, s2 = c.stage(carries=False, name="الأولى"), c.stage(carries=False, name="الثانية")
+    g1, g2 = c.group(s1, "1", 0, 1), c.group(s1, "2", 2, 3)
+    top = c.group(s2, "1", 0, 2)
+    from app.models import Group
+    for gid, order in ((g1, 0), (g2, 1), (top, 0)):  # as the admin numbers them
+        db.session.get(Group, gid).sort_order = order
+    c.play(s1, 0, 1, g1)
+    c.play(s1, 2, 3, g2)
+    c.play(s2, 0, 2, top)
+    got = [(b["group"]["ar"], b["stage"]["id"], len(b["rows"])) for b in _blocks(c)]
+    assert got == [("1", str(s1), 2), ("2", str(s1), 2), ("1", str(s2), 2)]
+
+
+def test_single_stage_groups_unchanged_apart_from_the_stage_tag(c):
+    s1 = c.stage()
+    c.group(s1, "B", 0, 1)
+    c.group(s1, "A", 2, 3)
+    blocks = _blocks(c)
+    assert [b["group"]["ar"] for b in blocks] == ["B", "A"]  # admin order kept
+    assert {b["stage"]["id"] for b in blocks} == {str(s1)}
+
+
+def test_league_without_groups_has_no_stage_tag(c):
+    s1, s2 = c.stage(), c.stage(carries=False, name="الثانية")
+    c.play(s1, 0, 1)
+    c.play(s2, 2, 3)
+    assert all(b["stage"] is None for b in _blocks(c))

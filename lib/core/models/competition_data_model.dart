@@ -41,16 +41,16 @@ class CompetitionData {
   // (the admin-set order, reorderable with the up/down arrows). Group filters and
   // headers follow it instead of a raw alphabetical sort.
   final List<String> groupOrder;
-  // The tables as the server worked them out, by group name ('' = no group).
-  // Only it knows which stages each one counts. Empty from an older feed.
-  final Map<String, List<Standing>> standings;
+  // The tables as the server worked them out, in its order. Only it knows which
+  // stages each one counts. Empty from an older feed.
+  final List<StandingsBlock> standings;
 
   const CompetitionData({
     required this.matches,
     required this.teams,
     required this.venues,
     this.groupOrder = const [],
-    this.standings = const {},
+    this.standings = const [],
   });
 
   factory CompetitionData.fromJson(Map<String, dynamic> json) => CompetitionData(
@@ -65,25 +65,58 @@ class CompetitionData {
     venues: (json['venues'] as List? ?? [])
         .whereType<String>()
         .toList(),
+    // Deduped, first wins: a later stage may reuse an earlier group's name.
     groupOrder: (json['standings'] as List? ?? [])
         .whereType<Map<String, dynamic>>()
-        .map(_tableName)
+        .map(StandingsBlock.tableName)
         .where((g) => g.isNotEmpty)
+        .toSet()
         .toList(),
-    standings: {
-      for (final b in (json['standings'] as List? ?? [])
-          .whereType<Map<String, dynamic>>())
-        _tableName(b): [
-          for (final r in (b['rows'] as List? ?? [])
-              .whereType<Map<String, dynamic>>())
-            Standing.fromJson(r),
-        ],
-    },
+    standings: (json['standings'] as List? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(StandingsBlock.fromJson)
+        .toList(),
   );
+}
 
-  static String _tableName(Map<String, dynamic> block) {
+/// One table of the standings: a group's ([name] '' = no group), tagged with
+/// its stage. Two stages may each have a group of the same name («المجموعة
+/// الأولى»), so a table is identified by [key], never by its name alone.
+class StandingsBlock {
+  final String name;
+  final String? stageId;
+  final Map<String, String>? stageName;
+  final int stageOrder;
+  final List<Standing> rows;
+
+  const StandingsBlock({
+    required this.name,
+    required this.rows,
+    this.stageId,
+    this.stageName,
+    this.stageOrder = 0,
+  });
+
+  String get key => '${stageId ?? ''}|$name';
+
+  static String tableName(Map<String, dynamic> block) {
     final g = localizedMapOrNull(block['group']);
     return g?['ar'] ?? g?['en'] ?? '';
+  }
+
+  factory StandingsBlock.fromJson(Map<String, dynamic> b) {
+    final st = b['stage'] is Map ? b['stage'] as Map : null;
+    return StandingsBlock(
+      name: tableName(b),
+      stageId: st?['id']?.toString(),
+      stageName: localizedMapOrNull(st?['name']),
+      stageOrder: (st?['order'] as num?)?.toInt() ?? 0,
+      rows: [
+        for (final r in (b['rows'] as List? ?? [])
+            .whereType<Map<String, dynamic>>())
+          Standing.fromJson(r),
+      ],
+    );
   }
 }
 
