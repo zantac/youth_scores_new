@@ -3,6 +3,7 @@ from datetime import date
 from flask import Blueprint, current_app, jsonify, request
 
 from app.api import serializers
+from app.services import auth as admin_auth
 from app.services import cache
 from app.extensions import limiter
 
@@ -10,11 +11,18 @@ api_bp = Blueprint("api", __name__)
 
 
 def _fresh_requested() -> bool:
-    """True when the client asked to bypass caches (an admin's live refresh sends
-    fetch(cache:'no-store')). Server-side cache must honour it or an edit wouldn't
-    appear on a deliberate refresh."""
+    """True when a signed-in admin asked to bypass caches, so their own edit shows
+    on the refresh right after it.
+
+    Only an admin: every visitor's browser sends Cache-Control: no-cache on a
+    fetch(cache:'no-store'), which the site's live poll uses. Honouring it for
+    everyone rebuilt the heaviest feeds on every hit, and anyone could force
+    that on purpose to load the server. Others get the cache, which is never
+    older than the HTTP max-age they already accept."""
     cc = request.cache_control
-    return bool(cc.no_cache or cc.no_store)
+    if not (cc.no_cache or cc.no_store):
+        return False
+    return admin_auth.has_master_key() or admin_auth.current_admin() is not None
 
 
 # Live feeds — match scores/statuses and the per-competition data blob — carry a

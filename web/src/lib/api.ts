@@ -238,15 +238,31 @@ function parseCompetition(j: Record<string, unknown>): Competition {
 
 // ── Fetch ─────────────────────────────────────────────────────────────────────
 
+// A fetch that skips the browser cache. The server keeps serving its own short
+// cache (seconds) unless the request comes from a signed-in admin, so an admin
+// who has the panel open in this tab sees their edit at once. The token goes
+// only to our own API, never to another host.
+function freshInit(url: string): RequestInit {
+  const init: RequestInit = { cache: 'no-store' };
+  try {
+    const token = typeof window !== 'undefined' ? sessionStorage.getItem('ys_admin_token') : null;
+    const base = typeof window !== 'undefined' ? window.location.href : undefined;
+    if (token && new URL(url, base).origin === new URL(API_ORIGIN || '/', base).origin) {
+      init.headers = { Authorization: `Bearer ${token}` };
+    }
+  } catch { /* no storage or a bad URL: a plain no-store fetch */ }
+  return init;
+}
+
 // `fresh` bypasses the browser HTTP cache — used by the on-focus / news-page
 // refresh so an edited news or venue shows without waiting out the cache TTL.
 export async function fetchConfig(opts?: { fresh?: boolean }): Promise<ConfigData> {
-  const init: RequestInit = opts?.fresh ? { cache: 'no-store' } : { next: { revalidate: 300 } } as RequestInit;
-  const cfgRes = await fetch(CONFIG_URL, init);
+  const cached = { next: { revalidate: 300 } } as RequestInit;
+  const cfgRes = await fetch(CONFIG_URL, opts?.fresh ? freshInit(CONFIG_URL) : cached);
   if (!cfgRes.ok) throw new Error(`config fetch failed: ${cfgRes.status}`);
   const cfgJson = await cfgRes.json();
   const dataUrl: string = cfgJson.latestDataUrl;
-  const dataRes = await fetch(dataUrl, init);
+  const dataRes = await fetch(dataUrl, opts?.fresh ? freshInit(dataUrl) : cached);
   if (!dataRes.ok) throw new Error(`data fetch failed: ${dataRes.status}`);
   const data = await dataRes.json();
 
@@ -487,7 +503,7 @@ function parseStandings(raw: unknown): CompetitionData['standings'] {
 // `fresh` bypasses the browser HTTP cache — used by the competition page's live
 // poll so a score edit shows within the poll interval, not after the cache TTL.
 export async function fetchCompetition(url: string, opts?: { fresh?: boolean }): Promise<CompetitionData> {
-  const res = await fetch(url, opts?.fresh ? { cache: 'no-store' } : { next: { revalidate: 120 } });
+  const res = await fetch(url, opts?.fresh ? freshInit(url) : { next: { revalidate: 120 } });
   if (!res.ok) throw new Error(`competition fetch failed: ${res.status}`);
   const j = await res.json();
   const meta = j.competition as { id?: number; title?: Localized } | undefined;
