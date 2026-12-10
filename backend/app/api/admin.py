@@ -9,6 +9,7 @@ The ADMIN_API_KEY still works as a master key (see services/auth) for scripts.
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, timedelta
 
 import sqlalchemy as sa
@@ -16,8 +17,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from flask import Blueprint, current_app, jsonify, request
 
 from app.extensions import db, limiter
-from app.models import (Ad, AdEvent, AdminUser, AppVersion, DeviceFollow,
-                        Match, News, Venue)
+from app.models import (Ad, AdEvent, AdminUser, AppVersion, Competition,
+                        DeviceFollow, Match, News, Team, Venue)
 from app.models import codes
 from app.services import auth, images, notifications, venue_contact, venue_names
 from app.services.db_errors import admin_db_error
@@ -905,6 +906,12 @@ def push_results_broadcast():
 
 # ── follower tally (anonymous, for the admin dashboard) ──────────────────────
 
+# Both clients make ids from letters, digits and dashes (a uuid on the web,
+# "a-<hex>" in the app). Anything else is not one of ours.
+_DEVICE_ID_RE = re.compile(r"[A-Za-z0-9_-]{8,64}")
+# Far more than anyone follows; stops one device id from adding endless rows.
+MAX_FOLLOWS_PER_DEVICE = 200
+
 @admin_bp.post("/api/follows")
 @limiter.limit("60 per minute")
 def follows_report():
@@ -920,9 +927,9 @@ def follows_report():
     is an anonymous, client-generated per-install id — never an FCM token, never
     personal data. Idempotent via the row's unique constraint."""
     j = request.get_json(silent=True) or {}
-    device_id = (j.get("device_id") or "").strip()[:64]
+    device_id = (j.get("device_id") or "").strip()
     kind = (j.get("kind") or "").strip()
-    if not device_id or kind not in ("comp", "team"):
+    if not _DEVICE_ID_RE.fullmatch(device_id) or kind not in ("comp", "team"):
         return jsonify({"error": "device_id and kind are required"}), 400
     try:
         target_id = int(j.get("id"))
@@ -932,12 +939,17 @@ def follows_report():
         return jsonify({"error": "id is required"}), 400
 
     subscribe = bool(j.get("subscribe", True))
+    # Count only things that exist, so made-up ids can't fill the table.
+    if subscribe and db.session.get(Competition if kind == "comp" else Team, target_id) is None:
+        return jsonify({"error": "not found"}), 404
     try:
         if subscribe:
             exists = DeviceFollow.query.filter_by(
                 device_id=device_id, kind=kind, target_id=target_id
             ).first()
             if exists is None:
+                if DeviceFollow.query.filter_by(device_id=device_id).count() >= MAX_FOLLOWS_PER_DEVICE:
+                    return jsonify({"ok": False, "error": "too many follows"}), 429
                 db.session.add(DeviceFollow(
                     device_id=device_id, kind=kind, target_id=target_id))
         else:
