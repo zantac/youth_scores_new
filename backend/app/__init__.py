@@ -1263,6 +1263,23 @@ def create_app(config_name: str | None = None) -> Flask:
         response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
         return response
 
+    # Browser hardening on every response. No page of ours is meant to sit in a
+    # frame, so refusing framing stops a hostile site from overlaying the admin
+    # panel and tricking a signed-in admin into clicks. nosniff keeps an upload
+    # from being run as something other than its declared type. HSTS only on
+    # https (Railway terminates TLS; ProxyFix sets the scheme), so local http
+    # development isn't pinned.
+    @app.after_request
+    def _security_headers(response):
+        h = response.headers
+        h.setdefault("X-Content-Type-Options", "nosniff")
+        h.setdefault("X-Frame-Options", "SAMEORIGIN")
+        h.setdefault("Content-Security-Policy", "frame-ancestors 'self'")
+        h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if request.is_secure:
+            h.setdefault("Strict-Transport-Security", "max-age=31536000")
+        return response
+
     # Audit log: record every admin write operation (non-GET to /api/admin|manage|entry).
     @app.after_request
     def _audit_admin_mutations(response):
