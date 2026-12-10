@@ -8,6 +8,7 @@ stored server-side and they expire on their own.
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 from functools import wraps
 
@@ -29,9 +30,20 @@ def _serializer() -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(current_app.config["SECRET_KEY"], salt=_SALT)
 
 
+def _account_tag(user: AdminUser) -> str:
+    """A short fingerprint of this one account, so a token outlives neither it
+    nor its id. Ids can be handed out again: SQLite reuses the highest one after
+    a delete, and so can MySQL after a restore. A deleted clerk's token would then
+    verify as whoever got the id next. The salted password hash differs for every
+    account; it is keyed with SECRET_KEY because token payloads are readable."""
+    key = current_app.config["SECRET_KEY"].encode()
+    return hmac.new(key, user.password_hash.encode(), hashlib.sha256).hexdigest()[:16]
+
+
 def generate_token(user: AdminUser) -> str:
     return _serializer().dumps(
-        {"uid": user.id, "role": user.role, "v": user.token_version}
+        {"uid": user.id, "role": user.role, "v": user.token_version,
+         "a": _account_tag(user)}
     )
 
 
@@ -47,6 +59,11 @@ def verify_token(token: str) -> AdminUser | None:
     # rejected. Legacy tokens without "v" get 0, matching the column default, so
     # sessions that predate this change survive until their own password reset.
     if data.get("v", 0) != (user.token_version or 0):
+        return None
+    # Tokens issued before the tag existed carry none; they run out within
+    # TOKEN_MAX_AGE, so nobody is signed out by the deploy.
+    tag = data.get("a")
+    if tag is not None and not hmac.compare_digest(tag, _account_tag(user)):
         return None
     return user
 
