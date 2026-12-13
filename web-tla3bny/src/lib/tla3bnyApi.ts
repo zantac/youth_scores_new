@@ -1418,6 +1418,14 @@ export const tAwardSuggestions = (
   token: string, compId: number,
   params: { award_type: TAwardType; competition_age_id?: number; round?: string; match_id?: number },
 ) => get<TAwardSuggestions>(`/competitions/${compId}/awards/suggestions${qs(params)}`, token);
+/** Cross-age guests who played in a sub-competition without being on its
+ *  rosters, so the award pickers can list them (organizer only). */
+export interface TAwardGuest {
+  player_id: number; player_name: string | null; player_name_en: string | null;
+  photo_path: string | null; team_id: number | null; team_name: string | null; guest: true;
+}
+export const tAwardGuests = (token: string, compId: number, cageId: number) =>
+  get<TAwardGuest[]>(`/competitions/${compId}/award-guests${qs({ competition_age_id: cageId })}`, token);
 export const tCompetitionRounds = (compId: number, cageId?: number) =>
   get<string[]>(`/competitions/${compId}/rounds${qs({ competition_age_id: cageId })}`);
 export interface TTotrInput {

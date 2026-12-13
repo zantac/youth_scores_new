@@ -18,6 +18,8 @@ from app.models import (
     Tla3bnyCompetitionAge,
     Tla3bnyCompetitionPlayer,
     Tla3bnyCompetitionTeam,
+    Tla3bnyLineup,
+    Tla3bnyLineupSlot,
     Tla3bnyMatch,
     Tla3bnyMatchEvent,
     Tla3bnyNews,
@@ -565,6 +567,95 @@ def competition_rounds(comp_id: int):
     if cage_id:
         q = q.filter(Tla3bnyMatch.competition_age_id == cage_id)
     return jsonify(sorted({r[0] for r in q.all() if r[0]}))
+
+
+# ── guests who played in a sub-competition (for the award pickers) ───────────
+@tla3bny_bp.get("/competitions/<int:comp_id>/award-guests")
+@auth.login_required
+def award_guest_players(comp_id: int):
+    """Players who appeared for a team in this sub-competition's matches (lineup
+    or a match event) without being on any of its rosters: the cross-age guests
+    of _lineup_eligible_players (a 2017 player who played a 2015 match).
+
+    The award pickers list the sub-competition's rosters, so a guest could never
+    be chosen for an honour in the bracket he actually played in. Each row carries
+    the team he played for (not his home team), so the player-of-the-match picker,
+    which filters by the match's two teams, finds him too. Only players approved
+    somewhere in this competition are returned, matching what grant_award and the
+    team-of-the-round save accept."""
+    if not _admin(comp_id):
+        return _forbid()
+    cage_id = request.args.get("competition_age_id", type=int)
+    if not cage_id:
+        return jsonify([])
+
+    match_ids = [r[0] for r in db.session.query(Tla3bnyMatch.id).filter(
+        Tla3bnyMatch.competition_id == comp_id,
+        Tla3bnyMatch.competition_age_id == cage_id,
+    ).all()]
+    if not match_ids:
+        return jsonify([])
+
+    # (player, team played for) pairs from lineups and from events.
+    pairs: set[tuple[int, int]] = set()
+    for pid, tid in db.session.query(Tla3bnyLineupSlot.player_id, Tla3bnyLineup.team_id).join(
+        Tla3bnyLineup, Tla3bnyLineupSlot.lineup_id == Tla3bnyLineup.id,
+    ).filter(
+        Tla3bnyLineup.match_id.in_(match_ids),
+        Tla3bnyLineupSlot.player_id.isnot(None),
+    ).all():
+        pairs.add((pid, tid))
+    for pid, tid in db.session.query(Tla3bnyMatchEvent.player_id, Tla3bnyMatchEvent.team_id).filter(
+        Tla3bnyMatchEvent.match_id.in_(match_ids),
+        Tla3bnyMatchEvent.player_id.isnot(None),
+        Tla3bnyMatchEvent.team_id.isnot(None),
+    ).all():
+        pairs.add((pid, tid))
+    if not pairs:
+        return jsonify([])
+
+    # Rostered in this sub-competition = already in the pickers' pool.
+    rostered = {r[0] for r in db.session.query(Tla3bnyCompetitionPlayer.player_id).join(
+        Tla3bnyCompetitionTeam,
+        Tla3bnyCompetitionPlayer.competition_team_id == Tla3bnyCompetitionTeam.id,
+    ).filter(
+        Tla3bnyCompetitionTeam.competition_id == comp_id,
+        Tla3bnyCompetitionTeam.competition_age_id == cage_id,
+        Tla3bnyCompetitionPlayer.status == "approved",
+    ).all()}
+    # Approved anywhere in the competition = what the award saves accept.
+    approved = {r[0] for r in db.session.query(Tla3bnyCompetitionPlayer.player_id).join(
+        Tla3bnyCompetitionTeam,
+        Tla3bnyCompetitionPlayer.competition_team_id == Tla3bnyCompetitionTeam.id,
+    ).filter(
+        Tla3bnyCompetitionTeam.competition_id == comp_id,
+        Tla3bnyCompetitionPlayer.status == "approved",
+    ).all()}
+    guests = sorted(
+        (pid, tid) for pid, tid in pairs if pid not in rostered and pid in approved
+    )
+    if not guests:
+        return jsonify([])
+
+    players = {p.id: p for p in Tla3bnyPlayer.query.filter(
+        Tla3bnyPlayer.id.in_({pid for pid, _ in guests})).all()}
+    teams = {t.id: t for t in Tla3bnyTeam.query.filter(
+        Tla3bnyTeam.id.in_({tid for _, tid in guests})).all()}
+    out = []
+    for pid, tid in guests:
+        p, t = players.get(pid), teams.get(tid)
+        if p is None:
+            continue
+        out.append({
+            "player_id": p.id,
+            "player_name": p.name,
+            "player_name_en": p.name_en,
+            "photo_path": p.photo_path,
+            "team_id": tid,
+            "team_name": t.display_name() if t else None,
+            "guest": True,
+        })
+    return jsonify(out)
 
 
 # ── team of the round (best XI) ──────────────────────────────────────────────
