@@ -2,7 +2,7 @@
 import { useState, useEffect, useMemo, useRef, useLayoutEffect, Fragment } from 'react';
 import { fetchAllMatches } from '@/lib/api';
 import EntityLink from '@/components/ui/EntityLink';
-import { formatMatchDate, todayStr, localize, adNotExpired, groupLabel, isKickoffTbd } from '@/lib/utils';
+import { formatMatchDate, matchCountLabel, todayStr, localize, adNotExpired, groupLabel, isKickoffTbd } from '@/lib/utils';
 import MatchCard from '@/components/competition/MatchCard';
 import FeedAdCard from '@/components/ui/FeedAdCard';
 import FeedAdRail from '@/components/ui/FeedAdRail';
@@ -222,6 +222,39 @@ export default function MatchesFeed({ locale, favouritesOnly = false }: { locale
 
   const anchorRef = useRef<HTMLDivElement | null>(null);
 
+  // Floating date chip: once a day's big header has scrolled up under the pinned
+  // tab bar, the chip in the upper corner names the day being scrolled through.
+  // `pinRef` is a zero-height sticky line just below the tab bar; its top is the
+  // line a header must pass. Being sticky inside the feed, it leaves with the
+  // feed, so the chip never floats over the news below.
+  const pinRef = useRef<HTMLDivElement | null>(null);
+  const dayHeaderEls = useRef(new Map<string, HTMLElement>());
+  const [floatDate, setFloatDate] = useState<string | null>(null);
+  useEffect(() => {
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const line = pinRef.current?.getBoundingClientRect().top ?? 0;
+      let current: string | null = null;
+      for (const dg of dateGroups) {
+        const el = dayHeaderEls.current.get(dg.date);
+        if (!el) continue;
+        if (el.getBoundingClientRect().bottom <= line) current = dg.date;
+        else break;  // headers run in date order
+      }
+      setFloatDate(current);
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [dateGroups]);
+
   // Land on the nearest match in time after the first load — and again whenever
   // the All / Favourites tab switches (each tab has its own nearest match) — and
   // keep it pinned for a brief settle window, like the tla3bny feed: content
@@ -339,6 +372,15 @@ export default function MatchesFeed({ locale, favouritesOnly = false }: { locale
 
   return (
     <div className="space-y-5">
+      {/* 3.5rem = the pinned All/Favourites bar under the site header. */}
+      <div ref={pinRef} aria-hidden={!floatDate}
+        className="sticky top-[calc(var(--header-h,0px)_+_3.5rem)] z-20 h-0">
+        <span className={`absolute end-0 top-1.5 bg-cardBg/95 backdrop-blur border border-aqua/40 text-aqua text-xs font-bold px-3 py-1 rounded-full shadow-md transition-opacity duration-150 ${
+          floatDate ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
+          {floatDate ? formatMatchDate(floatDate, locale) : ''}
+        </span>
+      </div>
+
       {hasMoreOlder && (
         <button onClick={loadOlder} disabled={loading}
           className="w-full bg-cardBg border border-aqua/30 text-aqua font-bold text-sm py-3 rounded-xl active:bg-aqua/10 disabled:opacity-50">
@@ -352,12 +394,16 @@ export default function MatchesFeed({ locale, favouritesOnly = false }: { locale
         return (
           <Fragment key={dg.date}>
           <div className="space-y-2 scroll-mt-[calc(var(--header-h,9rem)_+_3.5rem)]">
-            <div className="flex items-center gap-2 py-1.5">
-              <span className="text-aqua">📅</span>
-              <h3 className={`font-bold text-sm ${isToday || isAnchor ? 'text-aqua' : 'text-text'}`}>
+            {/* Big day divider: the day's name with its match count below. */}
+            <div
+              ref={el => { if (el) dayHeaderEls.current.set(dg.date, el); else dayHeaderEls.current.delete(dg.date); }}
+              className="bg-cardBg/60 border border-bdr rounded-2xl py-6 px-4 text-center">
+              <h3 className={`flex items-center justify-center gap-3 font-extrabold text-2xl ${isToday || isAnchor ? 'text-aqua' : 'text-text'}`}>
+                <span className="text-hint font-normal">—</span>
                 {formatMatchDate(dg.date, locale)}
+                <span className="text-hint font-normal">—</span>
               </h3>
-              <span className="flex-1 h-px bg-bdr" />
+              <p className="text-hint text-xs mt-1.5">{matchCountLabel(dg.matches.length, locale)}</p>
             </div>
 
             {/* Flat per-day list ordered by kickoff time. Each card carries its own

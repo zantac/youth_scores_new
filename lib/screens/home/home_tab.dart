@@ -43,6 +43,10 @@ const int _kStep = 120; // matches pulled per direction per "load more"
 class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   final _api = ApiService();
   final ItemScrollController _itemCtrl = ItemScrollController();
+  final ItemPositionsListener _itemPos = ItemPositionsListener.create();
+  // The day named by the floating chip in the list's upper corner: the day being
+  // scrolled through once its big header has gone off the top. Null hides it.
+  final ValueNotifier<String?> _floatDate = ValueNotifier<String?>(null);
 
   List<HomeMatch> _past = [];   // strictly before today, desc from server
   List<HomeMatch> _future = []; // today and later, asc from server
@@ -75,6 +79,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _load();
     _startPolling();
+    _itemPos.itemPositions.addListener(_updateFloatDate);
     // Ask an engaged user to rate the app once the home screen has settled.
     // The custom prompt self-gates (launch count + cooldown) and no-ops
     // otherwise; on accept it opens the Play listing (reliable, unlike Google's
@@ -89,7 +94,35 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
+    _itemPos.itemPositions.removeListener(_updateFloatDate);
+    _floatDate.dispose();
     super.dispose();
+  }
+
+  /// Point the floating chip at the day of the topmost visible row, but only once
+  /// that day's header has scrolled off; hide it above the first day and over the
+  /// news and footer below the feed.
+  void _updateFloatDate() {
+    final visible = _itemPos.itemPositions.value
+        .where((p) => p.itemTrailingEdge > 0 && p.index < _rows.length);
+    if (visible.isEmpty) return;
+    final top = visible.reduce((a, b) => a.index < b.index ? a : b);
+    String? date;
+    final row = _rows[top.index];
+    if (row is! _NewsHeaderRow && row is! _NewsRow && row is! _FooterRow) {
+      // A header still (mostly) on screen needs no chip.
+      final headerShowing = row is _DateRow && top.itemTrailingEdge > 0.04;
+      if (!headerShowing) {
+        for (var i = top.index; i >= 0; i--) {
+          final r = _rows[i];
+          if (r is _DateRow) {
+            date = r.date;
+            break;
+          }
+        }
+      }
+    }
+    if (_floatDate.value != date) _floatDate.value = date;
   }
 
   // Live scores: while a today fixture is still unfinished, quietly re-fetch
@@ -390,6 +423,11 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
           ? _slotIds(sorted, _squareAds.first.feedPosition,
               _squareAds.first.feedRepeat ?? 0)
           : const <String>{};
+      // Matches per day, shown under each day's header.
+      final perDay = <String, int>{};
+      for (final m in sorted) {
+        perDay[m.date] = (perDay[m.date] ?? 0) + 1;
+      }
       String? date;
       String? comp;
       String? group;
@@ -398,7 +436,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
           date = m.date;
           comp = null;
           group = null;
-          rows.add(_DateRow(m.date, m.date == _today));
+          rows.add(_DateRow(m.date, m.date == _today, perDay[m.date]!));
         }
         if (m.competition.id != comp) {
           comp = m.competition.id;
@@ -494,12 +532,33 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                 _settleUntil = null;
                 return false;
               },
-              child: ScrollablePositionedList.builder(
-                itemScrollController: _itemCtrl,
-                physics: const AlwaysScrollableScrollPhysics(),
-                itemCount: _rows.length,
-                itemBuilder: (ctx, i) => _rowWidget(ctx, _rows[i], locale, provider),
-              ),
+              child: Stack(children: [
+                ScrollablePositionedList.builder(
+                  itemScrollController: _itemCtrl,
+                  itemPositionsListener: _itemPos,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  itemCount: _rows.length,
+                  itemBuilder: (ctx, i) => _rowWidget(ctx, _rows[i], locale, provider),
+                ),
+                // Floating day chip, upper corner (the end side, as on the web).
+                PositionedDirectional(
+                  top: 6,
+                  end: 12,
+                  child: IgnorePointer(
+                    child: ValueListenableBuilder<String?>(
+                      valueListenable: _floatDate,
+                      builder: (_, d, _) => AnimatedOpacity(
+                        opacity: d == null ? 0 : 1,
+                        duration: const Duration(milliseconds: 150),
+                        child: d == null
+                            ? const SizedBox.shrink()
+                            : _FloatingDateChip(
+                                label: AppDateUtils.formatMatchDate(d, locale)),
+                      ),
+                    ),
+                  ),
+                ),
+              ]),
             ),
           ),
         ),
@@ -592,22 +651,47 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
       );
     }
     if (r is _DateRow) {
+      // Big day divider: the day's name with its match count below.
+      final dash = Text('—',
+          style: TextStyle(color: AppColors.hint, fontSize: 20));
       return Padding(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
-        child: Row(children: [
-          Icon(Icons.calendar_today, size: 13, color: AppColors.aqua),
-          const SizedBox(width: 8),
-          Text(
-            AppDateUtils.formatMatchDate(r.date, locale),
-            style: TextStyle(
-              color: r.isToday ? AppColors.aqua : AppColors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: 13,
-            ),
+        padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 12),
+          decoration: BoxDecoration(
+            color: AppColors.cardBg.withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.border),
           ),
-          const SizedBox(width: 8),
-          Expanded(child: Container(height: 1, color: AppColors.border)),
-        ]),
+          child: Column(children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                dash,
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    AppDateUtils.formatMatchDate(r.date, locale),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: r.isToday ? AppColors.aqua : AppColors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 22,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                dash,
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _matchCountLabel(r.count, isAr),
+              style: TextStyle(color: AppColors.hint, fontSize: 12),
+            ),
+          ]),
+        ),
       );
     }
     if (r is _CompRow) {
@@ -769,7 +853,47 @@ class _LoadRow extends _Row {
 class _DateRow extends _Row {
   final String date;
   final bool isToday;
-  const _DateRow(this.date, this.isToday);
+  final int count; // matches that day (in the current All/Favourites view)
+  const _DateRow(this.date, this.isToday, this.count);
+}
+
+/// "37 مباراة" / "37 matches", with the Arabic number agreement (مباراتان for
+/// two, مباريات for three to ten). Same wording as the web's matchCountLabel.
+String _matchCountLabel(int n, bool isAr) {
+  if (!isAr) return '$n ${n == 1 ? 'match' : 'matches'}';
+  if (n == 1) return 'مباراة واحدة';
+  if (n == 2) return 'مباراتان';
+  if (n >= 3 && n <= 10) return '$n مباريات';
+  return '$n مباراة';
+}
+
+/// The light-blue day chip floating over the list's upper corner.
+class _FloatingDateChip extends StatelessWidget {
+  final String label;
+  const _FloatingDateChip({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: AppColors.cardBg.withValues(alpha: 0.95),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.aqua.withValues(alpha: 0.4)),
+        boxShadow: const [
+          BoxShadow(color: Colors.black26, blurRadius: 6, offset: Offset(0, 2)),
+        ],
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: AppColors.aqua,
+          fontWeight: FontWeight.bold,
+          fontSize: 12,
+        ),
+      ),
+    );
+  }
 }
 
 class _CompRow extends _Row {
