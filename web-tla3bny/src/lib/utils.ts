@@ -84,12 +84,29 @@ export function safeUrl(u: string | null | undefined): string | undefined {
 export function formatMatchDate(dateStr: string, locale: string): string {
   if (!dateStr) return locale === 'ar' ? 'غير محدد' : 'TBD';
   try {
-    const dt = new Date(dateStr);
+    // Build a *local* date from the Y-M-D parts: `new Date('2026-09-01')` parses
+    // as UTC midnight, so behind UTC the printed weekday/day would land a day early.
+    // slice(0, 10): tolerate a full timestamp from any caller.
+    const [y, mo, d] = dateStr.slice(0, 10).split('-').map(Number);
+    const dt = new Date(y, (mo || 1) - 1, d || 1);
     const today = todayStr();
-    const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
-    const tomStr = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+    const dayStr = (offset: number) => {
+      const t = new Date(); t.setDate(t.getDate() + offset);
+      return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+    };
     if (dateStr === today) return locale === 'ar' ? 'اليوم' : 'Today';
-    if (dateStr === tomStr) return locale === 'ar' ? 'غداً' : 'Tomorrow';
+    if (dateStr === dayStr(1)) return locale === 'ar' ? 'غداً' : 'Tomorrow';
+    if (dateStr === dayStr(-1)) return locale === 'ar' ? 'أمس' : 'Yesterday';
     return dt.toLocaleDateString(locale === 'ar' ? 'ar-EG' : 'en-US', { weekday: 'long', day: 'numeric', month: 'long' });
   } catch { return dateStr; }
+}
+
+/** "37 مباراة" / "37 matches", with the Arabic number agreement (مباراتان for
+ *  two, مباريات for three to ten). Same wording as youthscores. */
+export function matchCountLabel(n: number, locale: string): string {
+  if (locale !== 'ar') return `${n} ${n === 1 ? 'match' : 'matches'}`;
+  if (n === 1) return 'مباراة واحدة';
+  if (n === 2) return 'مباراتان';
+  if (n >= 3 && n <= 10) return `${n} مباريات`;
+  return `${n} مباراة`;
 }
