@@ -47,6 +47,12 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   // The day named by the floating chip in the list's upper corner: the day being
   // scrolled through once its big header has gone off the top. Null hides it.
   final ValueNotifier<String?> _floatDate = ValueNotifier<String?>(null);
+  // "Back to today": which way the landing row lies while it's off screen
+  // (-1 above, 1 below); 0 = on screen or nothing to land on, button hidden.
+  final ValueNotifier<int> _todayDir = ValueNotifier<int>(0);
+  int? _anchorIdx; // the landing row, recomputed with the rows
+  // When the matches were last fetched, for the "updated N min ago" note.
+  DateTime? _updatedAt;
 
   List<HomeMatch> _past = [];   // strictly before today, desc from server
   List<HomeMatch> _future = []; // today and later, asc from server
@@ -96,7 +102,33 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
     _pollTimer?.cancel();
     _itemPos.itemPositions.removeListener(_updateFloatDate);
     _floatDate.dispose();
+    _todayDir.dispose();
     super.dispose();
+  }
+
+  void _updateTodayDir(Iterable<ItemPosition> visible) {
+    final a = _anchorIdx;
+    var dir = 0;
+    if (a != null) {
+      var lo = visible.first.index, hi = lo;
+      for (final p in visible) {
+        if (p.index < lo) lo = p.index;
+        if (p.index > hi) hi = p.index;
+      }
+      if (a < lo) dir = -1;
+      if (a > hi) dir = 1;
+    }
+    if (_todayDir.value != dir) _todayDir.value = dir;
+  }
+
+  void _backToToday() {
+    final i = _anchorIdx;
+    if (i == null || !_itemCtrl.isAttached) return;
+    _itemCtrl.scrollTo(
+      index: i,
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeInOutCubic,
+    );
   }
 
   /// Point the floating chip at the day of the topmost visible row, but only once
@@ -104,8 +136,9 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   /// news and footer below the feed.
   void _updateFloatDate() {
     final visible = _itemPos.itemPositions.value
-        .where((p) => p.itemTrailingEdge > 0 && p.index < _rows.length);
+        .where((p) => p.itemTrailingEdge > 0 && p.itemLeadingEdge < 1 && p.index < _rows.length);
     if (visible.isEmpty) return;
+    _updateTodayDir(visible);
     final top = visible.reduce((a, b) => a.index < b.index ? a : b);
     String? date;
     final row = _rows[top.index];
@@ -150,7 +183,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
       if (!mounted) return;
       // Update scores in place; deliberately no _scheduleScroll() so the user's
       // viewport stays put.
-      setState(() { _future = res[0]; _past = res[1]; });
+      setState(() { _future = res[0]; _past = res[1]; _updatedAt = DateTime.now(); });
     } catch (_) {/* keep what we have */}
   }
 
@@ -178,7 +211,10 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
         _api.fetchAllMatches(to: _yesterday, order: 'desc', limit: _pastLimit),
       ]);
       if (!mounted) return;
-      setState(() { _future = res[0]; _past = res[1]; _loading = false; });
+      setState(() {
+        _future = res[0]; _past = res[1]; _loading = false;
+        _updatedAt = DateTime.now();
+      });
       _scheduleScroll();
     } catch (_) {
       if (!mounted) return;
@@ -513,6 +549,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
       hasFollows: hasFollows,
       matches: matches,
     );
+    _anchorIdx = _anchorScrollIndex();
     _repinIfSettling();
 
     return Column(
@@ -539,6 +576,39 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                   physics: const AlwaysScrollableScrollPhysics(),
                   itemCount: _rows.length,
                   itemBuilder: (ctx, i) => _rowWidget(ctx, _rows[i], locale, provider),
+                ),
+                // Back to today, while the landing match is off screen.
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 16,
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: _todayDir,
+                    builder: (_, dir, _) => dir == 0
+                        ? const SizedBox.shrink()
+                        : Center(
+                            child: Material(
+                              color: AppColors.aqua,
+                              borderRadius: BorderRadius.circular(20),
+                              elevation: 4,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(20),
+                                onTap: _backToToday,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                                  child: Text(
+                                    '${dir < 0 ? '↑' : '↓'} ${locale == 'ar' ? 'العودة لليوم' : 'Back to today'}',
+                                    style: TextStyle(
+                                      color: AppColors.darkBg,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                  ),
                 ),
                 // Floating day chip, upper corner (the end side, as on the web).
                 PositionedDirectional(
@@ -606,9 +676,17 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
     return Container(
       color: AppColors.darkBg,
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-      child: Row(children: [
-        tab(false, isAr ? 'الكل' : 'All'),
-        tab(true, isAr ? '⭐ المفضلة' : '⭐ Favourites'),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          tab(false, isAr ? 'الكل' : 'All'),
+          tab(true, isAr ? '⭐ المفضلة' : '⭐ Favourites'),
+        ]),
+        // When the list was last updated; pull down on the list to refresh.
+        if (_updatedAt != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: _UpdatedAgo(at: _updatedAt!, isAr: isAr),
+          ),
       ]),
     );
   }
@@ -865,6 +943,45 @@ String _matchCountLabel(int n, bool isAr) {
   if (n == 2) return 'مباراتان';
   if (n >= 3 && n <= 10) return '$n مباريات';
   return '$n مباراة';
+}
+
+/// "Updated just now" / "Updated 5 min ago", ticking on its own every 30s so
+/// the home list doesn't rebuild for it. Same wording as the website.
+class _UpdatedAgo extends StatefulWidget {
+  final DateTime at;
+  final bool isAr;
+  const _UpdatedAgo({required this.at, required this.isAr});
+
+  @override
+  State<_UpdatedAgo> createState() => _UpdatedAgoState();
+}
+
+class _UpdatedAgoState extends State<_UpdatedAgo> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final min = DateTime.now().difference(widget.at).inMinutes;
+    final label = min < 1
+        ? (widget.isAr ? 'تم التحديث الآن' : 'Updated just now')
+        : (widget.isAr ? 'تم التحديث منذ $min د' : 'Updated $min min ago');
+    return Text('⟳ $label',
+        style: TextStyle(color: AppColors.hint, fontSize: 10));
+  }
 }
 
 /// The light-blue day chip floating over the list's upper corner.
