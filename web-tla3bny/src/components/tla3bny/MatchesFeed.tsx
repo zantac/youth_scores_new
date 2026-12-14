@@ -19,6 +19,12 @@ import { EmptyState, useTT } from './kit';
 
 const STEP = 200; // matches pulled per direction per "load more"
 
+// "Updated just now" / "Updated 5 min ago", for the pill above the list.
+function updatedLabel(at: number, tt: (ar: string, en: string) => string): string {
+  const min = Math.floor((Date.now() - at) / 60_000);
+  return min < 1 ? tt('تم التحديث الآن', 'Updated just now') : tt(`تم التحديث منذ ${min} د`, `Updated ${min} min ago`);
+}
+
 // One day of the feed: a flat list of its matches, ordered by kickoff time.
 interface DateGroup {
   date: string;
@@ -81,6 +87,13 @@ export default function MatchesFeed({ ads = [] }: { ads?: TAd[] }) {
   // build time.
   const [today, setToday] = useState<string | null>(null);
   useEffect(() => { setToday(todayStr()); }, []);
+  // When the matches were last fetched, for the "updated N min ago" pill.
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
+  const [, setClock] = useState(0);  // re-render the pill's relative time
+  useEffect(() => {
+    const id = setInterval(() => setClock(n => n + 1), 30_000);
+    return () => clearInterval(id);
+  }, []);
 
   const [past, setPast] = useState<TMatch[]>([]);      // before today, newest first
   const [future, setFuture] = useState<TMatch[]>([]);  // today onwards, soonest first
@@ -97,7 +110,7 @@ export default function MatchesFeed({ ads = [] }: { ads?: TAd[] }) {
       tMatches({ from: today, order: 'asc', limit: futureLimit }, token),
       tMatches({ to: shiftDay(today, -1), limit: pastLimit }, token),
     ])
-      .then(([f, p]) => { if (alive) { setFuture(f); setPast(p); } })
+      .then(([f, p]) => { if (alive) { setFuture(f); setPast(p); setUpdatedAt(Date.now()); } })
       .catch(() => { if (alive) setError(true); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
@@ -111,12 +124,15 @@ export default function MatchesFeed({ ads = [] }: { ads?: TAd[] }) {
     () => !!today && future.some(m => m.date === today && m.status !== 'completed' && m.status !== 'finished'),
     [future, today],
   );
+  // The latest quiet refetch, kept for pull-to-refresh and the "updated" pill.
+  const refetchRef = useRef<(() => Promise<void>) | null>(null);
   useEffect(() => {
     if (!today) return;
     const refetch = () => Promise.all([
       tMatches({ from: today, order: 'asc', limit: futureLimit }, token),
       tMatches({ to: shiftDay(today, -1), limit: pastLimit }, token),
-    ]).then(([f, p]) => { setFuture(f); setPast(p); }).catch(() => {});
+    ]).then(([f, p]) => { setFuture(f); setPast(p); setUpdatedAt(Date.now()); }).catch(() => {});
+    refetchRef.current = refetch;
     const onVisible = () => { if (document.visibilityState === 'visible') refetch(); };
     document.addEventListener('visibilitychange', onVisible);
     const id = hasLiveToday ? setInterval(refetch, 45000) : undefined;
@@ -210,6 +226,68 @@ export default function MatchesFeed({ ads = [] }: { ads?: TAd[] }) {
     };
   }, [dateGroups]);
 
+  // "Back to today" (as on youthscores): while the anchor match (the one the
+  // feed lands on) is off screen, a button jumps back to it. `todayDir` says
+  // which way it lies, for the arrow; 0 = on screen (or no anchor) → hidden.
+  const [todayDir, setTodayDir] = useState<-1 | 0 | 1>(0);
+  useEffect(() => {
+    const el = anchorRef.current;
+    if (!el || loading) { setTodayDir(0); return; }
+    const io = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) setTodayDir(0);
+      else setTodayDir(e.boundingClientRect.top < 0 ? -1 : 1);
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [anchorMatchId, loading]);
+  const backToToday = () => anchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  // Pull to refresh: drag down from the very top of the page to re-fetch the
+  // matches in place (no reload, no jump back to today). The browser's own
+  // pull-to-reload is turned off on the home page so the two don't fight.
+  const [pull, setPull] = useState(0);          // drag distance, px
+  const [refreshing, setRefreshing] = useState(false);
+  const PULL_TRIGGER = 70;
+  const refreshNow = async () => {
+    if (refreshing || !refetchRef.current) return;
+    setRefreshing(true);
+    try { await refetchRef.current(); } finally { setRefreshing(false); }
+  };
+  const refreshRef = useRef(refreshNow);
+  refreshRef.current = refreshNow;
+  useEffect(() => {
+    const root = document.documentElement;
+    const prev = root.style.overscrollBehaviorY;
+    root.style.overscrollBehaviorY = 'contain';
+    let startY: number | null = null;
+    let dist = 0;
+    const onStart = (e: TouchEvent) => {
+      startY = window.scrollY <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
+      dist = 0;
+    };
+    const onMove = (e: TouchEvent) => {
+      if (startY == null) return;
+      if (window.scrollY > 0) { startY = null; setPull(0); return; }
+      dist = Math.max(0, Math.min(110, (e.touches[0].clientY - startY) * 0.6));
+      setPull(dist);
+    };
+    const onEnd = () => {
+      if (startY != null && dist >= PULL_TRIGGER) refreshRef.current();
+      startY = null; dist = 0; setPull(0);
+    };
+    window.addEventListener('touchstart', onStart, { passive: true });
+    window.addEventListener('touchmove', onMove, { passive: true });
+    window.addEventListener('touchend', onEnd);
+    window.addEventListener('touchcancel', onEnd);
+    return () => {
+      root.style.overscrollBehaviorY = prev;
+      window.removeEventListener('touchstart', onStart);
+      window.removeEventListener('touchmove', onMove);
+      window.removeEventListener('touchend', onEnd);
+      window.removeEventListener('touchcancel', onEnd);
+    };
+  }, []);
+
   // Prepending older matches shifts everything down; keep the viewport steady.
   const pendingOlder = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -239,13 +317,47 @@ export default function MatchesFeed({ ads = [] }: { ads?: TAd[] }) {
   return (
     <div className="space-y-5">
       {/* 3rem + 1px = the sticky TopBar (h-12 plus its bottom border). */}
-      <div ref={pinRef} aria-hidden={!floatDate}
-        className="sticky top-[calc(3rem_+_1px)] z-10 h-0">
-        <span className={`absolute end-0 top-1.5 bg-cardBg/95 backdrop-blur border border-aqua/40 text-aqua text-xs font-bold px-3 py-1 rounded-full shadow-md transition-opacity duration-150 ${
+      {/* h-8 reserves a strip for the two pills at the top of the feed, so at
+          rest they don't sit on the first row; once stuck it is see-through. */}
+      <div ref={pinRef}
+        className="sticky top-[calc(3rem_+_1px)] z-10 h-8 pointer-events-none">
+        {/* When the list was last updated; tapping it refreshes. */}
+        {updatedAt != null && (
+          <button onClick={refreshNow} disabled={refreshing}
+            className="pointer-events-auto absolute start-0 top-1.5 bg-cardBg/95 backdrop-blur border border-bdr text-hint text-[10px] px-2.5 py-1 rounded-full shadow-md active:bg-aqua/10">
+            <span className={`inline-block me-1 ${refreshing ? 'animate-spin' : ''}`}>⟳</span>
+            {refreshing ? tt('جاري التحديث', 'Updating') : updatedLabel(updatedAt, tt)}
+          </button>
+        )}
+        <span aria-hidden={!floatDate} className={`absolute end-0 top-1.5 bg-cardBg/95 backdrop-blur border border-aqua/40 text-aqua text-xs font-bold px-3 py-1 rounded-full shadow-md transition-opacity duration-150 ${
           floatDate ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
           {floatDate ? formatMatchDate(floatDate, locale) : ''}
         </span>
       </div>
+
+      {/* Pull-to-refresh indicator, under the top bar. */}
+      {(pull > 0 || refreshing) && (
+        <div className="fixed top-[3.5rem] inset-x-0 z-40 flex justify-center pointer-events-none"
+          style={{ transform: `translateY(${refreshing ? 0 : pull - 40}px)` }}>
+          <span className="bg-cardBg border border-aqua/40 text-aqua text-xs font-bold px-3 py-1.5 rounded-full shadow-md">
+            <span className={`inline-block me-1 ${refreshing ? 'animate-spin' : ''}`}
+              style={refreshing ? undefined : { transform: `rotate(${pull * 3}deg)` }}>⟳</span>
+            {refreshing
+              ? tt('جاري التحديث', 'Updating')
+              : pull >= PULL_TRIGGER ? tt('اترك للتحديث', 'Release to refresh') : tt('اسحب للتحديث', 'Pull to refresh')}
+          </span>
+        </div>
+      )}
+
+      {/* Back to today: a pill above the bottom nav while the landing match is off screen. */}
+      {todayDir !== 0 && (
+        <div className="fixed bottom-24 inset-x-0 z-40 flex justify-center pointer-events-none">
+          <button onClick={backToToday}
+            className="pointer-events-auto bg-aqua text-on-accent font-bold text-xs px-4 py-2 rounded-full shadow-lg active:opacity-80">
+            {todayDir < 0 ? '↑' : '↓'} {tt('العودة لليوم', 'Back to today')}
+          </button>
+        </div>
+      )}
 
       {hasMoreOlder && (
         <button onClick={loadOlder} disabled={loading}
@@ -289,7 +401,7 @@ export default function MatchesFeed({ ads = [] }: { ads?: TAd[] }) {
                 <Fragment key={m.id}>
                   {/* Scroll anchor sits just above this match (and its headers)
                       so the first paint lands on the nearest match in time. */}
-                  {m.id === anchorMatchId && <div ref={anchorRef} aria-hidden className="scroll-mt-20" />}
+                  {m.id === anchorMatchId && <div ref={anchorRef} aria-hidden className="scroll-mt-[7.5rem]" />}
                   {compChanged && (
                     <Link href={href}
                       className="w-full flex items-center gap-2 bg-cardBg border border-aqua/30 rounded-xl px-3 py-2.5 active:bg-aqua/10 transition-colors">
