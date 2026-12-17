@@ -1,4 +1,5 @@
 'use client';
+import { cropPicked } from '@/components/ui/cropImage';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -558,7 +559,7 @@ function AgeRuleCard({ token, age, reload, finished, canDelete, createCtx }: {
             </Field>
             <div className="flex items-center gap-2 flex-wrap">
               <input type="file" accept="image/*"
-                onChange={e => { setOrganizerPhoto(e.target.files?.[0] ?? null); setIsDirty(true); }}
+                onChange={async e => { const f = await cropPicked(e.target, 'circle'); if (f) { setOrganizerPhoto(f); setIsDirty(true); } }}
                 className="text-xs text-hint file:me-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:bg-cardBg2 file:text-teal" />
               {(organizerPhoto || organizerPhotoPath) && (
                 <button type="button"
@@ -2281,7 +2282,7 @@ function InfoTab({ token, comp, reload }: { token: string; comp: TCompetition; r
             <span className="block text-teal text-[10px] font-bold mb-1">{tt('صورة المنظم', 'Organizer photo')}</span>
             <div className="flex items-center gap-2 flex-wrap">
               <input type="file" accept="image/*"
-                onChange={e => { setOrganizerPhoto(e.target.files?.[0] ?? null); setIsDirty(true); }}
+                onChange={async e => { const f = await cropPicked(e.target, 'circle'); if (f) { setOrganizerPhoto(f); setIsDirty(true); } }}
                 className="text-xs text-hint file:me-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:bg-cardBg2 file:text-teal" />
               {(organizerPhoto || organizerPhotoPath) && (
                 <button type="button"
@@ -2336,7 +2337,7 @@ function InfoTab({ token, comp, reload }: { token: string; comp: TCompetition; r
           {tt('التسجيل مفتوح', 'Registration is open')}
         </label>
         <Field label={tt('الشعار', 'Logo')}>
-          <input type="file" accept="image/*" onChange={e => setLogo(e.target.files?.[0] ?? null)}
+          <input type="file" accept="image/*" onChange={async e => setLogo(await cropPicked(e.target, 'square'))}
             className="text-xs text-hint file:me-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:bg-cardBg2 file:text-teal" />
         </Field>
         <ErrorNote>{err}</ErrorNote>

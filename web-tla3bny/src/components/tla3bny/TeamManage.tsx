@@ -1,4 +1,5 @@
 'use client';
+import { cropPicked } from '@/components/ui/cropImage';
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import {
@@ -281,7 +282,7 @@ export default function TeamManage({
                     </Field>
                   </div>
                   <Field label={tt('صورة جديدة (اختياري)', 'New photo (optional)')}>
-                    <input type="file" accept="image/*" onChange={e => setEditPhoto(e.target.files?.[0] ?? null)}
+                    <input type="file" accept="image/*" onChange={async e => setEditPhoto(await cropPicked(e.target, 'circle'))}
                       className="text-xs text-hint file:me-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:bg-cardBg2 file:text-teal" />
                     <p className="text-[10px] text-hint mt-1">{tt('صورة للرأس وجزء من الكتفين، ويجب أن يظهر الوجه بوضوح.', 'A head-and-shoulders photo — the face must be clearly visible.')}</p>
                   </Field>
@@ -327,7 +328,7 @@ export default function TeamManage({
               </Field>
             </div>
             <Field label={tt('الصورة (مطلوبة)', 'Photo (required)')}>
-              <input type="file" accept="image/*" onChange={e => setPhoto(e.target.files?.[0] ?? null)} className="text-xs text-hint file:me-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:bg-cardBg2 file:text-teal" />
+              <input type="file" accept="image/*" onChange={async e => setPhoto(await cropPicked(e.target, 'circle'))} className="text-xs text-hint file:me-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:bg-cardBg2 file:text-teal" />
               <p className="text-[10px] text-hint mt-1">{tt('صورة حديثة للرأس وجزء من الكتفين مع ظهور الوجه بوضوح — إلزامية وتُستخدم للتحقق من الهوية.', 'A recent head-and-shoulders photo with the face clearly visible — required, used to verify identity.')}</p>
             </Field>
             <div className="flex items-center gap-3">
@@ -478,7 +479,7 @@ export default function TeamManage({
             </Field>
             <p className="text-[10px] text-hint">{tt('الصورة: للرأس وجزء من الكتفين، والوجه ظاهر بوضوح.', 'Photo: head-and-shoulders, the face must be clearly visible.')}</p>
             <div className="flex items-center gap-3">
-              <input type="file" accept="image/*" onChange={e => setCPhoto(e.target.files?.[0] ?? null)} className="text-xs text-hint file:me-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:bg-cardBg2 file:text-teal" />
+              <input type="file" accept="image/*" onChange={async e => setCPhoto(await cropPicked(e.target, 'circle'))} className="text-xs text-hint file:me-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:bg-cardBg2 file:text-teal" />
               <PrimaryButton onClick={saveCoach} disabled={cBusy || !cf.name}>{cBusy ? tt('…', '…') : cEditId ? tt('حفظ', 'Save') : tt('إضافة', 'Add')}</PrimaryButton>
               <button onClick={cancelEditCoach} className="text-sm text-hint">{tt('إلغاء', 'Cancel')}</button>
             </div>
