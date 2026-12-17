@@ -37,7 +37,7 @@ from app.models import (
 from app.models import codes
 from app.services import cache
 from app.services import notifications
-from app.services import storage
+from app.services import storage, upload_gc
 from app.services import tla3bny_auth as auth
 
 from . import tla3bny_bp
@@ -538,6 +538,7 @@ def update_competition(comp_id: int):
     present, docs = _docs_field(data)
     if present:
         comp.required_documents = docs
+    old_logo = comp.logo_path
     try:
         if files is not None and files.get("logo"):
             comp.logo_path = save_upload(files.get("logo"), kind="image")
@@ -551,6 +552,10 @@ def update_competition(comp_id: int):
             and not (files is not None and files.get("organizer_photo"))):
         comp.organizer_photo_path = None
     db.session.commit()
+    # A copied competition shares its source's logo file; the reference check
+    # keeps it while the other competition still uses it.
+    if comp.logo_path != old_logo:
+        upload_gc.delete_if_unused(old_logo)
     return jsonify(comp.to_dict())
 
 

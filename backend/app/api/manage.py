@@ -455,10 +455,13 @@ def update_club(cid: int):
     if c is None:
         return jsonify({"error": "النادي غير موجود"}), 404
     j = request.get_json(silent=True) or {}
+    old_logo = c.logo_url
     for f in CLUB_FIELDS:
         if f in j: setattr(c, f, _str(j.get(f)))
     if "established" in j: c.established = _pd(j.get("established"))
     db.session.commit()
+    if c.logo_url != old_logo:
+        upload_gc.delete_if_unused(old_logo)
     return jsonify({"club": _club_dto(c)})
 
 
@@ -1184,6 +1187,7 @@ def update_club_staff(sid: int):
     if s is None:
         return jsonify({"error": "غير موجود"}), 404
     j = request.get_json(silent=True) or {}
+    old_photo = s.coach.profile_pic_url
     if "name_ar" in j: s.coach.full_name_ar = _str(j["name_ar"])
     if "name_en" in j: s.coach.full_name_en = _str(j["name_en"])
     if "photo" in j: s.coach.profile_pic_url = _str(j["photo"])
@@ -1194,6 +1198,8 @@ def update_club_staff(sid: int):
     if "start_date" in j: s.start_date = _pd(j["start_date"])
     if "end_date" in j: s.end_date = _pd(j["end_date"])
     db.session.commit()
+    if s.coach.profile_pic_url != old_photo:
+        upload_gc.delete_if_unused(old_photo)
     return jsonify({"staff": _staff_dto(s)})
 
 
@@ -1404,6 +1410,7 @@ def update_team_coach(tcid: int):
     if tc is None:
         return jsonify({"error": "غير موجود"}), 404
     j = request.get_json(silent=True) or {}
+    old_photo = tc.coach.profile_pic_url
     if "name_ar" in j: tc.coach.full_name_ar = _str(j["name_ar"])
     if "name_en" in j: tc.coach.full_name_en = _str(j["name_en"])
     if "photo" in j: tc.coach.profile_pic_url = _str(j["photo"])
@@ -1414,6 +1421,8 @@ def update_team_coach(tcid: int):
     if j.get("start_date"): tc.start_date = _pd(j["start_date"]) or tc.start_date
     if "end_date" in j: tc.end_date = _pd(j["end_date"])
     db.session.commit()
+    if tc.coach.profile_pic_url != old_photo:
+        upload_gc.delete_if_unused(old_photo)
     return jsonify({"coach": _coach_dto(tc)})
 
 

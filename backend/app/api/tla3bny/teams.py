@@ -18,7 +18,7 @@ from app.models import (
     Tla3bnyTeam,
     Tla3bnyUser,
 )
-from app.services import notifications
+from app.services import notifications, upload_gc
 from app.services import tla3bny_auth as auth
 
 from . import tla3bny_bp
@@ -274,12 +274,15 @@ def update_coach(coach_id: int):
         coach.end_date = _parse_date(data.get("end_date"))
     if "sort_order" in data:
         coach.sort_order = _int(data.get("sort_order"), coach.sort_order)
+    old_photo = coach.photo_path
     try:
         if files is not None and files.get("photo"):
             coach.photo_path = save_upload(files.get("photo"), kind="image")
     except ValueError as e:
         return _err(str(e))
     db.session.commit()
+    if coach.photo_path != old_photo:
+        upload_gc.delete_if_unused(old_photo)
     return jsonify(coach.to_dict())
 
 

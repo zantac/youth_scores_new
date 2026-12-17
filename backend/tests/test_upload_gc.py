@@ -9,6 +9,7 @@ import os
 import sys
 import time
 import uuid
+from datetime import date
 
 import pytest
 
@@ -178,3 +179,102 @@ def test_cleanup_refuses_when_nothing_is_referenced(t3):
     assert r.exit_code != 0
     assert "wrong database" in r.output
     assert os.path.exists(used_fp)
+
+
+# ── coach photos and logos ──────────────────────────────────────────────────
+
+def _put(app, path, tok, **files):
+    # A fresh app context per request: current_user() caches on g, and the
+    # fixture's open context would otherwise carry one login into the next.
+    with app.app_context():
+        return app.test_client().put(
+            path, data={k: (_png(), "new.png") for k in files},
+            content_type="multipart/form-data",
+            headers={"Authorization": f"Bearer {tok}"},
+        )
+
+
+def test_tla3bny_coach_photo_and_logos_replace(client, tmp_path):  # noqa: F811
+    app, db = client
+    app.config["UPLOAD_FOLDER"] = str(tmp_path)
+    s = _seed(db)
+    from app.models import Tla3bnyAcademy, Tla3bnyCoach, Tla3bnyCompetition, Tla3bnyTeam
+    ac = Tla3bnyAcademy.query.first()
+    comp = Tla3bnyCompetition.query.filter_by(name="Cup").one()
+    coach = Tla3bnyCoach(team_id=Tla3bnyTeam.query.first().id, name="C")
+    db.session.add(coach)
+    fps = {}
+    for key, obj, attr in (("academy", ac, "logo_path"), ("comp", comp, "logo_path"),
+                           ("coach", coach, "photo_path")):
+        name, fps[key] = _make_file(str(tmp_path))
+        setattr(obj, attr, f"uploads/{name}")
+    db.session.commit()
+
+    assert _put(app, "/api/tla3bny/academies/me", s["owner"], logo=1).status_code == 200
+    assert _put(app, f"/api/tla3bny/competitions/{comp.id}", s["collab"], logo=1).status_code == 200
+    assert _put(app, f"/api/tla3bny/coaches/{coach.id}", s["owner"], photo=1).status_code == 200
+    for key, fp in fps.items():
+        assert not os.path.exists(fp), key
+
+
+def test_tla3bny_copied_competition_logo_kept(client, tmp_path):  # noqa: F811
+    app, db = client
+    app.config["UPLOAD_FOLDER"] = str(tmp_path)
+    s = _seed(db)
+    from app.models import Tla3bnyCompetition
+    name, fp = _make_file(str(tmp_path))
+    for c in Tla3bnyCompetition.query.all():  # a copy shares the source's logo
+        c.logo_path = f"uploads/{name}"
+    db.session.commit()
+    comp = Tla3bnyCompetition.query.filter_by(name="Cup").one()
+    assert _put(app, f"/api/tla3bny/competitions/{comp.id}", s["collab"], logo=1).status_code == 200
+    assert os.path.exists(fp)
+
+
+def test_tla3bny_coach_edit_without_photo_keeps_it(client, tmp_path):  # noqa: F811
+    app, db = client
+    app.config["UPLOAD_FOLDER"] = str(tmp_path)
+    s = _seed(db)
+    from app.models import Tla3bnyCoach, Tla3bnyTeam
+    name, fp = _make_file(str(tmp_path))
+    coach = Tla3bnyCoach(team_id=Tla3bnyTeam.query.first().id, name="C", photo_path=f"uploads/{name}")
+    db.session.add(coach)
+    db.session.commit()
+    r = app.test_client().put(f"/api/tla3bny/coaches/{coach.id}", json={"name": "D"},
+                              headers={"Authorization": f"Bearer {s['owner']}"})
+    assert r.status_code == 200
+    assert os.path.exists(fp)
+
+
+def test_youthscores_club_logo_and_coach_photos(ys):
+    site, _, _ = ys
+    folder = site.app.config["UPLOAD_FOLDER"]
+    url = "https://api.example.com/uploads/"
+    with site.app.app_context():
+        from app.extensions import db
+        from app.models import Club, ClubStaff, Coach, Team, TeamCoach
+        team = db.session.get(Team, site.ctx["home_id"])
+        files = {k: _make_file(folder) for k in ("logo", "staff", "tc")}
+        club = db.session.get(Club, team.club_id)
+        club.logo_url = url + files["logo"][0]
+        c1 = Coach(full_name_ar="مدرب", profile_pic_url=url + files["staff"][0])
+        c2 = Coach(full_name_ar="مدرب ٢", profile_pic_url=url + files["tc"][0])
+        db.session.add_all([c1, c2])
+        db.session.flush()
+        st = ClubStaff(club_id=club.id, coach_id=c1.id)
+        tc = TeamCoach(team_id=team.id, coach_id=c2.id, start_date=date(2026, 8, 1))
+        db.session.add_all([st, tc])
+        db.session.commit()
+        ids = dict(club=club.id, st=st.id, tc=tc.id)
+
+    # A non-photo edit keeps every file.
+    assert site.call("patch", f"/api/admin/clubs/{ids['club']}", city_ar="القاهرة").status_code == 200
+    assert site.call("patch", f"/api/admin/club-staff/{ids['st']}", role_ar="مدير").status_code == 200
+    assert all(os.path.exists(fp) for _, fp in files.values())
+
+    new = url + "c" * 32 + ".jpg"
+    assert site.call("patch", f"/api/admin/clubs/{ids['club']}", logo_url=new).status_code == 200
+    assert site.call("patch", f"/api/admin/club-staff/{ids['st']}", photo=new).status_code == 200
+    assert site.call("patch", f"/api/admin/team-coaches/{ids['tc']}", photo=new).status_code == 200
+    for key, (_, fp) in files.items():
+        assert not os.path.exists(fp), key

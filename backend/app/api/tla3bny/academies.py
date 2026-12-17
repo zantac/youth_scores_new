@@ -15,7 +15,7 @@ from app.models import (
     Tla3bnyTeam,
     Tla3bnyUser,
 )
-from app.services import storage
+from app.services import storage, upload_gc
 from app.services import tla3bny_auth as auth
 
 from . import tla3bny_bp
@@ -187,6 +187,7 @@ def update_own_academy():
             setattr(academy, field, value)
     if not academy.name:
         return _err("name is required")
+    old_logo = academy.logo_path
     logo = files.get("logo") if files is not None else None
     if logo is not None:
         try:
@@ -199,6 +200,8 @@ def update_own_academy():
     if photos is not None:
         academy.photos = photos or None
     db.session.commit()
+    if academy.logo_path != old_logo:
+        upload_gc.delete_if_unused(old_logo)
     return jsonify(academy.to_dict())
 
 
