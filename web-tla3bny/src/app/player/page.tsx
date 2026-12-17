@@ -1,4 +1,5 @@
 'use client';
+import { cropPicked } from '@/components/ui/cropImage';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -200,7 +201,7 @@ function PlayerContent() {
               }`}>
                 📷 {photoBusy ? tt('جارٍ الرفع…', 'Uploading…') : tt('تحديث صورة اللاعب', 'Update player photo')}
                 <input type="file" accept="image/*" className="hidden" disabled={photoBusy}
-                  onChange={e => { onPickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+                  onChange={async e => { const input = e.target; const f = await cropPicked(input, 'circle'); input.value = ''; onPickPhoto(f ?? undefined); }} />
               </label>
               {/* Rotate — for upside-down / sideways uploads. Only with a photo. */}
               {p.photo_path && (

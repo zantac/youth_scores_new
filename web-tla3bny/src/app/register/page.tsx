@@ -1,4 +1,5 @@
 'use client';
+import { cropPicked } from '@/components/ui/cropImage';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -98,7 +99,7 @@ export default function Tla3bnyRegisterPage() {
               dir="ltr" autoComplete="email" className={inputCls} />
           </Field>
           <Field label={tt('الشعار (اختياري)', 'Logo (optional)')}>
-            <input type="file" accept="image/*" onChange={e => setLogo(e.target.files?.[0] ?? null)}
+            <input type="file" accept="image/*" onChange={async e => setLogo(await cropPicked(e.target, 'square'))}
               className="w-full text-xs text-hint file:me-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-cardBg2 file:text-teal file:font-bold" />
           </Field>
 

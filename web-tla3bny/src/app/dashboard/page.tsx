@@ -1,4 +1,5 @@
 'use client';
+import { cropPicked } from '@/components/ui/cropImage';
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -309,7 +310,7 @@ function ProfileEditor({ token, refresh }: { token: string; refresh: () => Promi
       </div>
 
       <div className="flex items-center gap-3 pt-1">
-        <label className="text-xs text-hint">{tt('الشعار:', 'Logo:')}<input type="file" accept="image/*" onChange={e => setLogo(e.target.files?.[0] ?? null)} className="ms-2 file:me-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:bg-cardBg2 file:text-teal" /></label>
+        <label className="text-xs text-hint">{tt('الشعار:', 'Logo:')}<input type="file" accept="image/*" onChange={async e => setLogo(await cropPicked(e.target, 'square'))} className="ms-2 file:me-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:bg-cardBg2 file:text-teal" /></label>
         <PrimaryButton onClick={save} disabled={busy}>{busy ? tt('…', '…') : tt('حفظ', 'Save')}</PrimaryButton>
         {ok && <span className="text-win text-sm font-bold">✓</span>}
       </div>
@@ -406,7 +407,7 @@ function ManagersEditor({ token, refresh }: { token: string; refresh: () => Prom
       <label className="flex items-center gap-2 text-xs text-hint">
         <LogoAvatar src={current || null} name={name} size={32} />
         <span className="font-bold text-teal">{tt('صورة المسؤول', 'Manager photo')}</span>
-        <input type="file" accept="image/*" onChange={e => upload(e.target.files?.[0] ?? null, setter)}
+        <input type="file" accept="image/*" onChange={async e => upload(await cropPicked(e.target, 'circle'), setter)}
           className="file:me-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:bg-cardBg2 file:text-teal" />
       </label>
       <p className="text-[10px] text-hint">{tt('صورة للرأس وجزء من الكتفين، والوجه ظاهر بوضوح.', 'Head-and-shoulders photo — the face must be clearly visible.')}</p>
@@ -564,7 +565,7 @@ function AddTeam({ token, cats, refresh, onErr }: { token: string; cats: TCatego
           ) : (
             <label className="w-16 h-16 rounded-lg border border-dashed border-bdr grid place-items-center text-hint text-xl cursor-pointer hover:border-aqua/50">
               {uploading ? '…' : '+'}
-              <input type="file" accept="image/*" hidden onChange={e => upload(e.target.files?.[0] ?? null)} />
+              <input type="file" accept="image/*" hidden onChange={async e => { const input = e.target; const f = await cropPicked(input, 'square'); input.value = ''; upload(f); }} />
             </label>
           )}
         </div>
@@ -659,7 +660,7 @@ function TeamCard({ team, token, refresh, open, onToggle }: {
             ) : (
               <label className="w-16 h-16 rounded-lg border border-dashed border-bdr grid place-items-center text-hint text-xl cursor-pointer hover:border-aqua/50">
                 {uploading ? '…' : '+'}
-                <input type="file" accept="image/*" hidden onChange={e => uploadPhoto(e.target.files?.[0] ?? null)} />
+                <input type="file" accept="image/*" hidden onChange={async e => { const input = e.target; const f = await cropPicked(input, 'square'); input.value = ''; uploadPhoto(f); }} />
               </label>
             )}
           </div>
