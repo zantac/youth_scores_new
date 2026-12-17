@@ -84,6 +84,7 @@ def update_team(team_id: int):
         return _forbid()
     team = Tla3bnyTeam.query.get_or_404(team_id)
     data = request.get_json(silent=True) or {}
+    old_photo = team.photo_path
     if "class_label" in data:
         team.class_label = (data.get("class_label") or "").strip() or None
     if "name" in data:
@@ -117,6 +118,8 @@ def update_team(team_id: int):
                 )
             team.age_category_id = new_age
     db.session.commit()
+    if team.photo_path != old_photo:
+        upload_gc.delete_if_unused(old_photo)
     return jsonify(team.to_dict())
 
 

@@ -111,6 +111,20 @@ def delete_if_unused(path: str | None) -> bool:
         return False
 
 
+def delete_dropped(before, after) -> int:
+    """Delete the uploads in ``before`` that are not in ``after`` (and not used
+    anywhere else) — for galleries and other multi-image fields, where an edit
+    can drop some images and keep others. Accepts paths/URLs or None entries.
+    Returns how many were deleted."""
+    kept = {upload_name(p) for p in after if p}
+    gone: dict[str, str] = {}
+    for p in before:
+        name = upload_name(p)
+        if name and name not in kept:
+            gone.setdefault(name, p)
+    return sum(delete_if_unused(p) for p in gone.values())
+
+
 def referenced_names() -> set[str]:
     """Every upload name mentioned anywhere in the database."""
     found: set[str] = set()
