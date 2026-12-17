@@ -120,6 +120,56 @@ def register_commands(app):
             f"done: moved {moved} files, repointed {repointed} rows, skipped {skipped}"
         )
 
+    @app.cli.command("cleanup-uploads")
+    @click.option("--commit", is_flag=True, help="delete the files (default: dry run)")
+    @click.option("--min-age-hours", type=float, default=24, show_default=True,
+                  help="never touch files newer than this (uploaded, form not saved yet)")
+    @click.option("--force", is_flag=True,
+                  help="delete even if the database references no uploads at all")
+    def cleanup_uploads(commit, min_age_hours, force):
+        """Delete uploaded files that nothing in the database points to — old
+        photos replaced before replacements cleaned up after themselves, and
+        uploads whose form was never saved. Both apps share the folder.
+
+        A file counts as used if its name appears in ANY text/JSON column of ANY
+        table (see services/upload_gc.py). Dry run by default: lists what would
+        go and how much space it frees. Local disk only (S3 objects untouched).
+        """
+        import os
+
+        from app.services import storage, upload_gc
+
+        if storage.s3_enabled():
+            click.echo("note: S3 is configured — only the local upload folder is swept")
+        orphans, kept = upload_gc.find_orphans(min_age_hours=min_age_hours)
+        total = sum(size for _, size in orphans)
+        click.echo(f"in use or too new: {kept} files")
+        click.echo(f"unused: {len(orphans)} files, {total / 1024 / 1024:.1f} MB")
+        if not orphans:
+            return
+        # Every file unused at once almost always means the wrong database (an
+        # empty local one, a bad DATABASE_URL) — not a real result.
+        if kept == 0 and not force:
+            raise click.ClickException(
+                "the database references none of the files — wrong database? "
+                "Re-run with --force only if you are sure."
+            )
+        for fp, size in orphans[:50]:
+            click.echo(f"  {os.path.basename(fp)}  {size // 1024} KB")
+        if len(orphans) > 50:
+            click.echo(f"  … and {len(orphans) - 50} more")
+        if not commit:
+            click.echo("dry run — nothing deleted. Re-run with --commit to delete.")
+            return
+        deleted = 0
+        for fp, _ in orphans:
+            try:
+                os.remove(fp)
+                deleted += 1
+            except FileNotFoundError:
+                pass
+        click.echo(f"deleted {deleted} files, freed {total / 1024 / 1024:.1f} MB")
+
     @app.cli.command("merge-club")
     @click.option("--from", "from_id", type=int, required=True, help="club to absorb")
     @click.option("--into", "into_id", type=int, required=True, help="club to keep")

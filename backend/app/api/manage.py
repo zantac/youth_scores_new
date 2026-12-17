@@ -36,7 +36,7 @@ from app.models import (
     TeamCoach,
 )
 from app.models import codes
-from app.services import auth
+from app.services import auth, upload_gc
 from app.services.db_errors import admin_db_error
 from app.services.local_time import today_local
 
@@ -1575,6 +1575,7 @@ def update_team_player(ptid: int):
         return jsonify({"error": "غير موجود"}), 404
     j = request.get_json(silent=True) or {}
     p = pt.player
+    old_photo = p.profile_pic_url
     if "name_ar" in j: p.full_name_ar = _str(j["name_ar"])
     if "name_en" in j: p.full_name_en = _str(j["name_en"])
     if "photo" in j: p.profile_pic_url = _str(j["photo"])
@@ -1594,6 +1595,10 @@ def update_team_player(ptid: int):
     if j.get("start_date"): pt.start_date = _pd(j["start_date"]) or pt.start_date
     if "end_date" in j: pt.end_date = _pd(j["end_date"])
     db.session.commit()
+    # A new photo was uploaded first and its URL saved here; the old file is
+    # now unused unless another row still points at it.
+    if p.profile_pic_url != old_photo:
+        upload_gc.delete_if_unused(old_photo)
     return jsonify({"registration": _reg_dto(pt)})
 
 

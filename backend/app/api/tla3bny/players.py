@@ -28,7 +28,7 @@ from app.models import (
 )
 
 _FINISHED = ("finished", "completed")
-from app.services import storage
+from app.services import storage, upload_gc
 from app.services import tla3bny_auth as auth
 
 from . import tla3bny_bp
@@ -730,6 +730,7 @@ def update_player(player_id: int):
         ))
         or bool(files.get("papers"))
     )
+    old_photo = player.photo_path
     try:
         if files is not None and files.get("photo"):
             player.photo_path = save_upload(files.get("photo"), kind="image")
@@ -760,6 +761,8 @@ def update_player(player_id: int):
             Tla3bnyCompetitionPlayer.status.in_(("approved", "rejected")),
         ).update({"status": "pending", "rejection_reason": None})
         db.session.commit()
+    if player.photo_path != old_photo:
+        upload_gc.delete_if_unused(old_photo)
     return jsonify(player.to_dict(with_files=True))
 
 
@@ -805,6 +808,7 @@ def organizer_set_player_photo(player_id: int):
     _data, files = _read_payload()
     if files is None or not files.get("photo"):
         return _err("صورة اللاعب مطلوبة", 400)
+    old_photo = player.photo_path
     try:
         player.photo_path = save_upload(files.get("photo"), kind="image")
     except ValueError as e:
@@ -813,6 +817,7 @@ def organizer_set_player_photo(player_id: int):
         "player_name": player.name,
     })
     db.session.commit()
+    upload_gc.delete_if_unused(old_photo)
     return jsonify(player.to_dict(with_files=True))
 
 
@@ -850,6 +855,7 @@ def organizer_rotate_player_photo(player_id: int):
     except Exception:
         return _err("تعذّر تدوير الصورة", 400)
     fs = FileStorage(stream=buf, filename="rotated.jpg", content_type="image/jpeg")
+    old_photo = player.photo_path
     try:
         player.photo_path = save_upload(fs, kind="image")
     except ValueError as e:
@@ -858,6 +864,8 @@ def organizer_rotate_player_photo(player_id: int):
         "player_name": player.name, "direction": direction,
     })
     db.session.commit()
+    # The rotated copy is a new file; the unrotated original is no longer shown.
+    upload_gc.delete_if_unused(old_photo)
     return jsonify(player.to_dict(with_files=True))
 
 
