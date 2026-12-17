@@ -278,3 +278,72 @@ def test_youthscores_club_logo_and_coach_photos(ys):
     assert site.call("patch", f"/api/admin/team-coaches/{ids['tc']}", photo=new).status_code == 200
     for key, (_, fp) in files.items():
         assert not os.path.exists(fp), key
+
+
+# ── team photos and news images ─────────────────────────────────────────────
+
+def _req(app, method, path, tok, **body):
+    with app.app_context():  # fresh g per request, see _put
+        return getattr(app.test_client(), method)(
+            path, json=body, headers={"Authorization": f"Bearer {tok}"})
+
+
+def test_tla3bny_team_photo_replace(client, tmp_path):  # noqa: F811
+    app, db = client
+    app.config["UPLOAD_FOLDER"] = str(tmp_path)
+    s = _seed(db)
+    from app.models import Tla3bnyTeam
+    name, fp = _make_file(str(tmp_path))
+    team = Tla3bnyTeam.query.first()
+    team.photo_path = f"uploads/{name}"
+    db.session.commit()
+    assert _req(app, "put", f"/api/tla3bny/teams/{team.id}", s["owner"], name="X").status_code == 200
+    assert os.path.exists(fp)
+    new = "uploads/" + "d" * 32 + ".jpg"
+    assert _req(app, "put", f"/api/tla3bny/teams/{team.id}", s["owner"], photo_path=new).status_code == 200
+    assert not os.path.exists(fp)
+
+
+def test_tla3bny_news_gallery_edit_and_delete(client, tmp_path):  # noqa: F811
+    app, db = client
+    app.config["UPLOAD_FOLDER"] = str(tmp_path)
+    s = _seed(db)
+    from app.models import Tla3bnyCompetition, Tla3bnyNews, Tla3bnyPlayer
+    comp = Tla3bnyCompetition.query.filter_by(name="Cup").one()
+    (a, fa), (b, fb), (c, fc) = (_make_file(str(tmp_path)) for _ in range(3))
+    paths = [f"uploads/{a}", f"uploads/{b}", f"uploads/{c}"]
+    # Award news reuses a player's photo: deleting the news must keep it.
+    db.session.get(Tla3bnyPlayer, s["player_id"]).photo_path = paths[2]
+    n = Tla3bnyNews(competition_id=comp.id, title="T", images=paths, image_path=paths[0])
+    db.session.add(n)
+    db.session.commit()
+
+    # Edit that doesn't touch images keeps them all.
+    assert _req(app, "put", f"/api/tla3bny/news/{n.id}", s["collab"], body="x").status_code == 200
+    assert all(os.path.exists(f) for f in (fa, fb, fc))
+    # Dropping the cover deletes only it.
+    assert _req(app, "put", f"/api/tla3bny/news/{n.id}", s["collab"],
+                images=paths[1:]).status_code == 200
+    assert not os.path.exists(fa) and os.path.exists(fb)
+    # Deleting the news deletes its own images, not the player's photo.
+    assert _req(app, "delete", f"/api/tla3bny/news/{n.id}", s["collab"]).status_code == 200
+    assert not os.path.exists(fb)
+    assert os.path.exists(fc)
+
+
+def test_youthscores_news_gallery_edit_and_delete(ys):
+    site, _, _ = ys
+    folder = site.app.config["UPLOAD_FOLDER"]
+    url = "https://api.example.com/uploads/"
+    (a, fa), (b, fb) = _make_file(folder), _make_file(folder)
+    r = site.call("post", "/api/admin/news", title_ar="خبر", date="2026-11-30",
+                  is_published=False, images=[url + a, url + b])
+    assert r.status_code == 201, r.get_json()
+    nid = r.get_json()["id"]
+
+    assert site.call("patch", f"/api/admin/news/{nid}", title_ar="خبر ٢").status_code == 200
+    assert os.path.exists(fa) and os.path.exists(fb)
+    assert site.call("patch", f"/api/admin/news/{nid}", images=[url + b]).status_code == 200
+    assert not os.path.exists(fa) and os.path.exists(fb)
+    assert site.call("delete", f"/api/admin/news/{nid}").status_code == 200
+    assert not os.path.exists(fb)

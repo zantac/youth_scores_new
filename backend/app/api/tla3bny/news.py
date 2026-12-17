@@ -6,7 +6,7 @@ from flask import jsonify, request
 from app.extensions import db, limiter
 from app.models import Tla3bnyCompetition, Tla3bnyMatch, Tla3bnyNews
 from app.services import cache
-from app.services import notifications
+from app.services import notifications, upload_gc
 from app.services import tla3bny_auth as auth
 
 from . import tla3bny_bp
@@ -169,11 +169,13 @@ def update_news(news_id: int):
     if not _can_edit_news(n):
         return _forbid()
     data, files = _read_payload()
+    old_images = [n.image_path, *(n.images or [])]
     try:
         _write_news(n, data, files, creating=False)
     except ValueError as e:
         return _err(str(e))
     db.session.commit()
+    upload_gc.delete_dropped(old_images, [n.image_path, *(n.images or [])])
     return jsonify(n.to_dict())
 
 
@@ -203,8 +205,11 @@ def delete_news(news_id: int):
     n = Tla3bnyNews.query.get_or_404(news_id)
     if not _can_edit_news(n):
         return _forbid()
+    old_images = [n.image_path, *(n.images or [])]
     db.session.delete(n)
     db.session.commit()
+    # Award news reuses the winner's photo; the reference check keeps it.
+    upload_gc.delete_dropped(old_images, [])
     return jsonify({"message": "deleted"})
 
 

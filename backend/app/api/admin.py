@@ -20,7 +20,7 @@ from app.extensions import db, limiter
 from app.models import (Ad, AdEvent, AdminUser, AppVersion, Competition,
                         DeviceFollow, Match, News, Team, Venue)
 from app.models import codes
-from app.services import auth, images, notifications, venue_contact, venue_names
+from app.services import auth, images, notifications, upload_gc, venue_contact, venue_names
 from app.services.db_errors import admin_db_error
 from app.services.local_time import today_local
 
@@ -232,6 +232,7 @@ def update_news(nid: int):
     if n is None:
         return jsonify({"error": "الخبر غير موجود"}), 404
     j = request.get_json(silent=True) or {}
+    old_images = [n.image_url, *(n.images or [])]
     for k in ("title_ar", "title_en", "details_ar", "details_en"):
         if k in j:
             setattr(n, k, (j.get(k) or None))
@@ -244,6 +245,7 @@ def update_news(nid: int):
     if "is_published" in j:
         n.is_published = bool(j.get("is_published"))
     db.session.commit()
+    upload_gc.delete_dropped(old_images, [n.image_url, *(n.images or [])])
     result = _notify_news_once(n)
     return jsonify({"news": _news_dto(n), "notification": result})
 
@@ -254,8 +256,10 @@ def delete_news(nid: int):
     n = db.session.get(News, nid)
     if n is None:
         return jsonify({"error": "الخبر غير موجود"}), 404
+    old_images = [n.image_url, *(n.images or [])]
     db.session.delete(n)
     db.session.commit()
+    upload_gc.delete_dropped(old_images, [])
     return jsonify({"deleted": nid})
 
 
