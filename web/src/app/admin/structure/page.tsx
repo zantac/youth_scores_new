@@ -16,6 +16,7 @@ import {
   apiCompTeamsManage, apiEnrollTeam, apiUnenrollTeam, apiUpdateTeam, apiUploadImage,
   type MSeason, type MAge, type MClub, type MComp, type MTeam,
 } from '@/lib/adminApi';
+import { cropImage } from '@/components/ui/cropImage';
 
 const inputCls = "w-full bg-darkBg border border-bdr rounded-lg px-3 py-2 text-text text-sm outline-none focus:border-aqua";
 const btn = "bg-aqua text-on-accent font-extrabold py-2.5 rounded-xl disabled:opacity-50";
@@ -281,7 +282,9 @@ function LogoInput({ token, value, onChange }: { token: string; value: string; o
       <label className="flex-shrink-0 bg-cardBg border border-aqua/40 text-aqua text-xs font-bold px-3 py-2 rounded-lg cursor-pointer whitespace-nowrap">
         {busy ? '…' : '📤 رفع'}
         <input type="file" accept="image/*" hidden disabled={busy}
-          onChange={async e => { const file = e.target.files?.[0]; if (!file) return; setBusy(true); try { onChange(await apiUploadImage(token, file)); } finally { setBusy(false); e.target.value = ''; } }} />
+          onChange={async e => { const input = e.target; const picked = input.files?.[0]; input.value = ''; if (!picked) return;
+            const file = await cropImage(picked, 'square'); if (!file) return;
+            setBusy(true); try { onChange(await apiUploadImage(token, file)); } finally { setBusy(false); } }} />
       </label>
     </div>
   );

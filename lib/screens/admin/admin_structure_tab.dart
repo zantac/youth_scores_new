@@ -13,6 +13,7 @@ import 'admin_competition_stages_screen.dart';
 import 'admin_competitions_tab.dart';
 import 'admin_error.dart';
 import 'admin_upload_button.dart';
+import 'image_crop_screen.dart';
 
 /// The Competition tab, expanded to mirror the website's /admin/structure with
 /// six sub-tabs: Seasons, Age groups, Clubs, Competitions, Teams and Matches.
@@ -1047,6 +1048,7 @@ class _ClubEditorState extends State<_ClubEditor> {
         child: AdminUploadButton(
           token: widget.token,
           label: isAr ? 'رفع الشعار من الجهاز' : 'Upload logo',
+          crop: CropShape.square,
           onUploaded: (url) => setState(() => _c['logo_url']!.text = url),
         ),
       ),

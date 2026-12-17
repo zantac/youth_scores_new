@@ -13,6 +13,7 @@ import {
   type MTeamFull, type MTeamCoach, type MRegistration, type AdminSearchTeam,
   type PlayerSearchResult, type CoachSearchResult,
 } from '@/lib/adminApi';
+import { cropImage } from '@/components/ui/cropImage';
 import { todayStr } from '@/lib/utils';
 import { PhoneField, WaLaunch, WA_DEFAULT_CC } from '@/components/admin/whatsapp';
 
@@ -138,7 +139,9 @@ function PhotoInput({ token, value, onChange }: { token: string; value: string; 
       <label className="flex-shrink-0 bg-cardBg border border-aqua/40 text-aqua text-xs font-bold px-3 py-2 rounded-lg cursor-pointer whitespace-nowrap">
         {busy ? '…' : '📤 رفع'}
         <input type="file" accept="image/*" hidden disabled={busy}
-          onChange={async e => { const file = e.target.files?.[0]; if (!file) return; setBusy(true); try { onChange(await apiUploadImage(token, file)); } finally { setBusy(false); e.target.value = ''; } }} />
+          onChange={async e => { const input = e.target; const picked = input.files?.[0]; input.value = ''; if (!picked) return;
+            const file = await cropImage(picked, 'circle'); if (!file) return;
+            setBusy(true); try { onChange(await apiUploadImage(token, file)); } finally { setBusy(false); } }} />
       </label>
     </div>
   );

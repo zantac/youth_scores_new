@@ -11,6 +11,7 @@ import 'admin_error.dart';
 import 'admin_structure_tab.dart'
     show sDec, sLabel, sheetGrip, showSheet, sectionError;
 import 'admin_upload_button.dart';
+import 'image_crop_screen.dart';
 
 TextStyle _ts() => TextStyle(color: AppColors.white, fontSize: 13);
 
@@ -518,6 +519,7 @@ class _CoachEditorState extends State<_CoachEditor> {
         child: AdminUploadButton(
           token: widget.token,
           label: isAr ? 'رفع صورة من الجهاز' : 'Upload photo',
+          crop: CropShape.circle,
           onUploaded: (url) => setState(() => _photo.text = url),
         ),
       ),
@@ -999,6 +1001,7 @@ class _PlayerEditorState extends State<_PlayerEditor> {
         child: AdminUploadButton(
           token: widget.token,
           label: isAr ? 'رفع صورة من الجهاز' : 'Upload photo',
+          crop: CropShape.circle,
           onUploaded: (url) => setState(() => _photo.text = url),
         ),
       ),
