@@ -1,23 +1,32 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/providers/app_provider.dart';
 import '../../core/services/admin_api.dart';
 import 'admin_error.dart';
+import 'image_crop_screen.dart';
 
 /// A button that picks an image from device storage, uploads it via
 /// `/api/admin/upload`, and returns the hosted URL. Mirrors the website's
 /// 📤 رفع control on the news/ads/logo/photo fields.
+///
+/// With [crop] set, the picked photo first opens [ImageCropScreen] so the admin
+/// frames it (circle for people, square for logos), like the website does.
 class AdminUploadButton extends StatefulWidget {
   final String token;
   final ValueChanged<String> onUploaded;
   final String? label;
+  final CropShape? crop;
   const AdminUploadButton({
     super.key,
     required this.token,
     required this.onUploaded,
     this.label,
+    this.crop,
   });
 
   @override
@@ -38,8 +47,22 @@ class _AdminUploadButtonState extends State<AdminUploadButton> {
         imageQuality: 90,
       );
       if (file == null) return;
+      var path = file.path;
+      var name = file.name;
+      final crop = widget.crop;
+      if (crop != null) {
+        final bytes = await file.readAsBytes();
+        if (!mounted) return;
+        final cropped = await ImageCropScreen.open(context, bytes, crop);
+        if (cropped == null || !mounted) return; // cancelled
+        final dir = await getTemporaryDirectory();
+        name = 'crop_${DateTime.now().millisecondsSinceEpoch}.png';
+        path = '${dir.path}/$name';
+        await File(path).writeAsBytes(cropped, flush: true);
+        if (!mounted) return;
+      }
       setState(() => _busy = true);
-      final url = await _api.uploadImage(widget.token, file.path, filename: file.name);
+      final url = await _api.uploadImage(widget.token, path, filename: name);
       if (!mounted) return;
       setState(() => _busy = false);
       if (url.isEmpty) {

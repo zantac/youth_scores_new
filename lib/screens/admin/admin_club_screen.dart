@@ -13,6 +13,7 @@ import 'admin_structure_tab.dart'
     show sDec, sLabel, sheetGrip, showSheet, sectionError, showStructureDelete;
 import 'admin_team_screen.dart';
 import 'admin_upload_button.dart';
+import 'image_crop_screen.dart';
 
 TextStyle _ts() => TextStyle(color: AppColors.white, fontSize: 13);
 
@@ -255,6 +256,7 @@ class _ClubInfoState extends State<_ClubInfo> {
           child: AdminUploadButton(
             token: widget.token,
             label: isAr ? 'رفع الشعار من الجهاز' : 'Upload logo',
+          crop: CropShape.square,
             onUploaded: (url) => setState(() {
               _c['logo_url']!.text = url;
               _done = false;
@@ -648,6 +650,7 @@ class _StaffEditorState extends State<_StaffEditor> {
         child: AdminUploadButton(
           token: widget.token,
           label: isAr ? 'رفع صورة من الجهاز' : 'Upload photo',
+          crop: CropShape.circle,
           onUploaded: (url) => setState(() => _photo.text = url),
         ),
       ),

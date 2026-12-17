@@ -12,6 +12,7 @@ import {
   apiSearchCoaches, apiClubTeams, apiCreateClubTeam, apiAgeGroups, apiSeasons,
   type MClub, type MClubStaff, type MTeamFull, type MAge, type MSeason, type CoachSearchResult,
 } from '@/lib/adminApi';
+import { cropImage, type CropShape } from '@/components/ui/cropImage';
 import { PhoneField, WaLaunch, WA_DEFAULT_CC } from '@/components/admin/whatsapp';
 
 const inputCls = "w-full bg-darkBg border border-bdr rounded-lg px-3 py-2 text-text text-sm outline-none focus:border-aqua";
@@ -65,7 +66,7 @@ function Arrows({ onUp, onDown, first, last }: { onUp: () => void; onDown: () =>
 }
 
 // ── Logo input (URL + upload) ─────────────────────────────────────────────────
-function LogoInput({ token, value, onChange }: { token: string; value: string; onChange: (v: string) => void }) {
+function LogoInput({ token, value, onChange, shape = 'square' }: { token: string; value: string; onChange: (v: string) => void; shape?: CropShape }) {
   const [busy, setBusy] = useState(false);
   return (
     <div className="flex items-center gap-2">
@@ -74,7 +75,9 @@ function LogoInput({ token, value, onChange }: { token: string; value: string; o
       <label className="flex-shrink-0 bg-cardBg border border-aqua/40 text-aqua text-xs font-bold px-3 py-2 rounded-lg cursor-pointer whitespace-nowrap">
         {busy ? '…' : '📤 رفع'}
         <input type="file" accept="image/*" hidden disabled={busy}
-          onChange={async e => { const file = e.target.files?.[0]; if (!file) return; setBusy(true); try { onChange(await apiUploadImage(token, file)); } finally { setBusy(false); e.target.value = ''; } }} />
+          onChange={async e => { const input = e.target; const picked = input.files?.[0]; input.value = ''; if (!picked) return;
+            const file = await cropImage(picked, shape); if (!file) return;
+            setBusy(true); try { onChange(await apiUploadImage(token, file)); } finally { setBusy(false); } }} />
       </label>
     </div>
   );
@@ -158,7 +161,7 @@ function StaffForm({ token, cid, staff, onDone, onCancel }: {
         <Field label="تاريخ البداية"><input type="date" value={f.start_date} onChange={e => set('start_date', e.target.value)} className={inputCls} /></Field>
         <Field label="تاريخ النهاية"><input type="date" value={f.end_date} onChange={e => set('end_date', e.target.value)} className={inputCls} /></Field>
       </div>
-      <Field label="الصورة"><LogoInput token={token} value={f.photo} onChange={v => set('photo', v)} /></Field>
+      <Field label="الصورة"><LogoInput token={token} value={f.photo} onChange={v => set('photo', v)} shape="circle" /></Field>
       <Err e={err} />
       <div className="flex gap-2">
         <button onClick={save} disabled={busy || !f.name_ar.trim()} className={btn + ' flex-1'}>{busy ? '…' : 'حفظ'}</button>
