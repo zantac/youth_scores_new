@@ -182,6 +182,10 @@ class Match {
   final List<String> awaySub;
   final List<String> homeSquad;
   final List<String> awaySquad;
+  /// Players who took part (lineup, or a goal/assist/card), for the scorers'
+  /// tie-break. Empty from a feed that predates it.
+  final List<String> homePlayed;
+  final List<String> awayPlayed;
   final String stage;
   /// The stage the match is filed under ('' from an older feed).
   final String stageId;
@@ -212,6 +216,8 @@ class Match {
     required this.awaySub,
     required this.homeSquad,
     required this.awaySquad,
+    this.homePlayed = const [],
+    this.awayPlayed = const [],
     required this.stage,
     this.stageId = '',
   });
@@ -258,6 +264,8 @@ class Match {
     awaySub:     _parseList(json['away_sub']),
     homeSquad:   _parseList(json['home_squade']),
     awaySquad:   _parseList(json['away_squade']),
+    homePlayed:  _parseList(json['home_played']),
+    awayPlayed:  _parseList(json['away_played']),
     stage:       json['stage']?.toString() ?? '',
     stageId:     json['stage_id']?.toString() ?? '',
   );

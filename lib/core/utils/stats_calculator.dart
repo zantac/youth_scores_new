@@ -59,11 +59,53 @@ class PlayerStat {
 class StatsCalculator {
   static const _assistsDelimiters = ['صناعة الاهداف', 'assists'];
 
+  /// Players level on goals: fewer matches first (the same goals in less
+  /// time), then more goals + assists, then by name. Mirrors the website's
+  /// `topScorers` and tla3bny's board.
   static List<PlayerStat> topScorers(
     List<Match> matches,
     List<Team> teams,
-  ) =>
-      _aggregate(matches, teams, scorers: true);
+  ) {
+    final goals = <String, PlayerStat>{};
+    final assists = <String, PlayerStat>{};
+    // team:name → the matches he took part in. A scorer or assister counts as
+    // having played even when the feed predates `home_played`.
+    final played = <String, Set<String>>{};
+    void mark(String teamId, Iterable<String> names, String matchId) {
+      for (final n in names) {
+        played.putIfAbsent('$teamId:$n', () => <String>{}).add(matchId);
+      }
+    }
+
+    for (final m in matches) {
+      if (!m.isCompleted) continue;
+      for (final (list, teamId, who) in [
+        (m.homeScorers, m.homeTeamId, m.homePlayed),
+        (m.awayScorers, m.awayTeamId, m.awayPlayed),
+      ]) {
+        final g = <String, PlayerStat>{};
+        final a = <String, PlayerStat>{};
+        _processEventList(list, teamId, teams, g, scorers: true);
+        _processEventList(list, teamId, teams, a, scorers: false);
+        mark(teamId, [...g.values, ...a.values].map((s) => s.name), m.id);
+        mark(teamId, who, m.id);
+        g.forEach((k, s) => goals.update(k, (e) => e..count += s.count, ifAbsent: () => s));
+        a.forEach((k, s) => assists.update(k, (e) => e..count += s.count, ifAbsent: () => s));
+      }
+    }
+
+    String key(PlayerStat s) => '${s.teamId}:${s.name}';
+    int apps(PlayerStat s) => played[key(s)]?.length ?? 0;
+    int ga(PlayerStat s) => s.count + (assists[key(s)]?.count ?? 0);
+    return goals.values.toList()
+      ..sort((a, b) {
+        var c = b.count.compareTo(a.count);
+        if (c == 0) c = apps(a).compareTo(apps(b));
+        if (c == 0) c = ga(b).compareTo(ga(a));
+        if (c == 0) c = a.name.compareTo(b.name);
+        return c;
+      });
+  }
 
   static List<PlayerStat> topAssisters(
     List<Match> matches,

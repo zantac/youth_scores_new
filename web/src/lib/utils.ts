@@ -248,14 +248,49 @@ function parseEventList(events: string[], teamId: string, teams: Team[], map: Ma
   }
 }
 
+/** Players level on goals: fewer matches first (the same goals in less time),
+ *  then more goals + assists, then by name. tla3bny's board ranks the same way. */
 export function topScorers(matches: Match[], teams: Team[]): PlayerStat[] {
   const map = new Map<string, PlayerStat>();
+  const assists = new Map<string, PlayerStat>();
+  // team:name → the matches he took part in. A scorer or assister counts as
+  // having played even when the feed predates `home_played`.
+  const played = new Map<string, Set<string>>();
+  const mark = (teamId: string, names: string[], matchId: string) => {
+    for (const n of names) {
+      const k = `${teamId}:${n}`;
+      let s = played.get(k);
+      if (!s) played.set(k, s = new Set());
+      s.add(matchId);
+    }
+  };
   for (const m of matches) {
     if (m.status.toLowerCase() !== 'completed') continue;
-    parseEventList(m.homeScorers, m.homeTeamId, teams, map, true);
-    parseEventList(m.awayScorers, m.awayTeamId, teams, map, true);
+    for (const [list, teamId, who] of [
+      [m.homeScorers, m.homeTeamId, m.homePlayed],
+      [m.awayScorers, m.awayTeamId, m.awayPlayed],
+    ] as const) {
+      const goals = new Map<string, PlayerStat>();
+      const assisted = new Map<string, PlayerStat>();
+      parseEventList(list, teamId, teams, goals, true);
+      parseEventList(list, teamId, teams, assisted, false);
+      mark(teamId, [...goals.values(), ...assisted.values()].map(s => s.name), m.id);
+      mark(teamId, who ?? [], m.id);
+      for (const [k, s] of goals) {
+        const e = map.get(k);
+        if (e) e.count += s.count; else map.set(k, s);
+      }
+      for (const [k, s] of assisted) {
+        const e = assists.get(k);
+        if (e) e.count += s.count; else assists.set(k, s);
+      }
+    }
   }
-  return [...map.values()].sort((a, b) => b.count - a.count);
+  const key = (s: PlayerStat) => `${s.teamId}:${s.name}`;
+  const apps = (s: PlayerStat) => played.get(key(s))?.size ?? 0;
+  const ga = (s: PlayerStat) => s.count + (assists.get(key(s))?.count ?? 0);
+  return [...map.values()].sort((a, b) =>
+    (b.count - a.count) || (apps(a) - apps(b)) || (ga(b) - ga(a)) || a.name.localeCompare(b.name, 'ar'));
 }
 
 export function topAssisters(matches: Match[], teams: Team[]): PlayerStat[] {

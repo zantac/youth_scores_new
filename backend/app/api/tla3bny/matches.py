@@ -1135,8 +1135,14 @@ def _compute_analysis(comp_id: int, age_id: int | None, cage_id: int | None) -> 
         "second_yellow": reds,
     }
 
+    # Matches each player took part in, for the scorers' tie-break. A lineup
+    # slot says so, but so does any event: many results are entered without a
+    # lineup, and a scorer can't be ranked as if he had played no matches.
+    played: dict[int, set] = defaultdict(set)
+
     if match_ids:
-        for pid, etype, is_own in db.session.query(
+        for mid, pid, etype, is_own in db.session.query(
+            Tla3bnyMatchEvent.match_id,
             Tla3bnyMatchEvent.player_id,
             Tla3bnyMatchEvent.event_type,
             Tla3bnyMatchEvent.is_own_goal,
@@ -1145,6 +1151,7 @@ def _compute_analysis(comp_id: int, age_id: int | None, cage_id: int | None) -> 
             Tla3bnyMatchEvent.player_id.isnot(None),
             Tla3bnyMatchEvent.event_type.in_(list(_buckets)),
         ).all():
+            played[pid].add(mid)
             # Own goals are not credited to the scorer in the top-scorers list,
             # matching youthscores' behaviour (same rule as MatchGoal.is_own_goal).
             if etype == "goal" and is_own:
@@ -1154,14 +1161,14 @@ def _compute_analysis(comp_id: int, age_id: int | None, cage_id: int | None) -> 
     # Appearances: distinct matches a player has a lineup slot in.
     appearances: dict[int, int] = defaultdict(int)
     if match_ids:
-        for pid, cnt in db.session.query(
-            Tla3bnyLineupSlot.player_id,
-            func.count(func.distinct(Tla3bnyLineup.match_id)),
+        for pid, mid in db.session.query(
+            Tla3bnyLineupSlot.player_id, Tla3bnyLineup.match_id,
         ).join(Tla3bnyLineup, Tla3bnyLineupSlot.lineup_id == Tla3bnyLineup.id).filter(
             Tla3bnyLineup.match_id.in_(match_ids),
             Tla3bnyLineupSlot.player_id.isnot(None),
-        ).group_by(Tla3bnyLineupSlot.player_id).all():
-            appearances[pid] = cnt
+        ).distinct().all():
+            appearances[pid] += 1
+            played[pid].add(mid)
 
     # Batch-load all referenced players in one query.
     all_pids = set(goals) | set(assists) | set(yellows) | set(reds) | set(appearances)
@@ -1204,8 +1211,21 @@ def _compute_analysis(comp_id: int, age_id: int | None, cage_id: int | None) -> 
         rows.sort(key=lambda x: (-x["count"], (x["player_name"] or "").lower()))
         return rows
 
+    def scorers_board() -> list[dict]:
+        # Level on goals: fewer matches first (the same goals in less time),
+        # then more goals + assists (the bigger share of his team's goals),
+        # then by name. youthscores ranks its scorers the same way.
+        rows = [_row(pid, cnt) for pid, cnt in goals.items() if pid in players]
+        rows.sort(key=lambda x: (
+            -x["count"],
+            len(played[x["player_id"]]),
+            -(x["count"] + assists.get(x["player_id"], 0)),
+            (x["player_name"] or "").lower(),
+        ))
+        return rows
+
     return {
-        "top_scorers": board(goals),
+        "top_scorers": scorers_board(),
         "top_assisters": board(assists),
         "yellow_cards": board(yellows),
         "red_cards": board(reds),
