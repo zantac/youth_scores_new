@@ -1628,7 +1628,7 @@ function EventSection({ title, icon, events, types, m, rosters, lineups, coaches
       const teamEv    = events.filter(e => e.team_id === tid && e.player_id != null && e.id !== editId);
       const subbedIn  = new Set(teamEv.filter(e => e.event_type === 'substitution_in').map(e => e.player_id!));
       const subbedOut = new Set(teamEv.filter(e => e.event_type === 'substitution_out').map(e => e.player_id!));
-      const sentOff   = new Set(teamEv.filter(e => e.event_type === 'red' || e.event_type === 'second_yellow').map(e => e.player_id!));
+      const sentOff   = new Set(sentOffMinutes(events.filter(e => e.id !== editId), tid).keys());
       const starters  = new Set(slots.filter(s => !s.is_substitute).map(s => s.player_id!));
       const onField   = new Set([...starters, ...subbedIn].filter(id => !subbedOut.has(id) && !sentOff.has(id)));
       const editing   = editId != null ? events.find(e => e.id === editId)?.player_id : null;
@@ -1859,6 +1859,30 @@ function EventSection({ title, icon, events, types, m, rosters, lineups, coaches
   );
 }
 
+/** When each of a team's players was sent off: a red, a second yellow, or his
+ *  second plain yellow. The value is that card's minute (null when it has
+ *  none). Mirrors the backend's _sent_off_minutes. */
+function sentOffMinutes(events: TMatchEvent[], teamId: number): Map<number, number | null> {
+  const out = new Map<number, number | null>();
+  const yellows = new Map<number, number>();
+  const cards = events
+    .filter(e => e.team_id === teamId && e.player_id != null && e.coach_id == null
+      && (e.event_type === 'yellow' || e.event_type === 'second_yellow' || e.event_type === 'red'))
+    // Read in time order (no minute last), so "second yellow" means the later one.
+    .sort((a, b) => (a.minute ?? 999) - (b.minute ?? 999));
+  for (const e of cards) {
+    const pid = e.player_id!;
+    if (out.has(pid)) continue;
+    if (e.event_type === 'yellow') {
+      const n = (yellows.get(pid) ?? 0) + 1;
+      yellows.set(pid, n);
+      if (n < 2) continue;
+    }
+    out.set(pid, e.minute);
+  }
+  return out;
+}
+
 // A substitution is one action: pick who comes off and who comes on together,
 // then save the matching out + in events in a single click (like youthscores).
 // The two pickers are filtered so the organizer can only pick a legal swap —
@@ -1929,20 +1953,44 @@ function SubSection({ events, m, lineups, onRemove, onReplace, onSave, saving, o
   const subbedOut = new Set(events.filter(e => e.team_id === teamId && e.event_type === 'substitution_out' && e.player_id != null).map(e => e.player_id!));
   const subbedIn = new Set(events.filter(e => e.team_id === teamId && e.event_type === 'substitution_in' && e.player_id != null).map(e => e.player_id!));
 
+  // A player sent off (red, second yellow, or two yellows entered separately)
+  // can no longer go off or come on. Minute-aware, since events are often
+  // entered out of order: a card in the 80th doesn't bar him from a sub in
+  // the 60th. A missing minute on either side counts as already sent off.
+  const sentOffAt = sentOffMinutes(events, teamId);
+  const subMinute = evMinute ? Number(evMinute) : null;
+  const sentOff = (id: number) => {
+    if (!sentOffAt.has(id)) return false;
+    const at = sentOffAt.get(id)!;
+    return subMinute == null || at == null || subMinute >= at;
+  };
+
   // Out: anyone currently on the pitch — a starter or a player who came on —
-  // who hasn't already been taken off.
+  // who hasn't already been taken off or sent off.
   const outOptions = [...new Set([...starterIds, ...subbedIn])]
-    .filter(id => !subbedOut.has(id))
+    .filter(id => !subbedOut.has(id) && !sentOff(id))
     .map(id => ({ player_id: id, player_name: nameById.get(id) ?? '' }));
-  // In: bench players who haven't played yet (not on, not already taken off).
+  // In: bench players who haven't played yet (not on, not already taken off,
+  // not sent off from the bench).
   const inOptions = benchIds
-    .filter(id => !subbedIn.has(id) && !subbedOut.has(id))
+    .filter(id => !subbedIn.has(id) && !subbedOut.has(id) && !sentOff(id))
     .map(id => ({ player_id: id, player_name: nameById.get(id) ?? '' }));
 
   // While editing, the pickers show the whole squad (the sub's own players are
   // excluded from the add-form's legal-swap filters above); adding keeps them.
-  const outChoices = editing ? teamOptions(teamId) : outOptions;
-  const inChoices = editing ? teamOptions(teamId) : inOptions;
+  // Sent-off players are left out there too, except whoever this sub already
+  // names, so an old entry can still be opened and corrected.
+  const editable = (id: number, current: string) => !sentOff(id) || String(id) === current;
+  const outChoices = editing ? teamOptions(teamId).filter(p => editable(p.player_id, outPlayer)) : outOptions;
+  const inChoices = editing ? teamOptions(teamId).filter(p => editable(p.player_id, inPlayer)) : inOptions;
+  // Typing a later minute can make a picked player ineligible (sent off by
+  // then); drop the pick rather than keep sending a name the list no longer shows.
+  const outGone = !editing && outPlayer !== '' && !outChoices.some(p => String(p.player_id) === outPlayer);
+  const inGone = !editing && inPlayer !== '' && !inChoices.some(p => String(p.player_id) === inPlayer);
+  useEffect(() => {
+    if (outGone) setOutPlayer('');
+    if (inGone) setInPlayer('');
+  }, [outGone, inGone]);
 
   // Pair recorded in/out events for display (by team + minute, as elsewhere).
   const consumed = new Set<number>();
