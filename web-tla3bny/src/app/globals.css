@@ -86,6 +86,41 @@ html.dark body::before {
   .text-teal-c { color: rgb(var(--text2-rgb)); }
 }
 
+/* The competition mascot (CompetitionMascot.tsx): it jumps in once, then floats
+   while a spotlight behind it pulses and its shadow on the floor breathes with
+   it. Everything stops for people who ask for less motion. */
+@keyframes mascotEnter {
+  0%   { opacity: 0; transform: translateY(40px) scale(0.8); }
+  60%  { opacity: 1; transform: translateY(-8px) scale(1.04); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes mascotFloat {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-8px); }
+}
+@keyframes mascotAura {
+  0%, 100% { opacity: 0.55; transform: scale(0.92); }
+  50%      { opacity: 1;    transform: scale(1.08); }
+}
+@keyframes mascotShadow {
+  0%, 100% { opacity: 0.5;  transform: scaleX(1); }
+  50%      { opacity: 0.25; transform: scaleX(0.8); }
+}
+@keyframes mascotEmber {
+  0%   { opacity: 0; transform: translateY(0) scale(1); }
+  20%  { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-120px) scale(0.4); }
+}
+.mascot-enter  { animation: mascotEnter 0.8s cubic-bezier(.2,.9,.3,1.2) both; }
+.mascot-float  { animation: mascotFloat 3.2s ease-in-out 0.8s infinite; }
+.mascot-aura   { animation: mascotAura 3.2s ease-in-out infinite; }
+.mascot-shadow { animation: mascotShadow 3.2s ease-in-out 0.8s infinite; }
+.mascot-ember  { animation: mascotEmber 2.6s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .mascot-enter, .mascot-float, .mascot-aura, .mascot-shadow { animation: none; }
+  .mascot-ember { display: none; }
+}
+
 /* Print isolation for the match-day player cards: when the organizer prints
    (Save as PDF), show ONLY #print-cards and hide the rest of the app. The
    container is kept in the DOM (pushed off-screen on screen) so its photos are

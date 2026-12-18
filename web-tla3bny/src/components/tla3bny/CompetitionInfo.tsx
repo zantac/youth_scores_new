@@ -3,6 +3,7 @@ import { whatsappLink, type TCompetition } from '@/lib/tla3bnyApi';
 import { useApp } from '@/context/AppContext';
 import { formatMatchDate, safeUrl } from '@/lib/utils';
 import { Card, EmptyState, LogoAvatar, useTT } from './kit';
+import { MascotStage } from './CompetitionMascot';
 
 /**
  * The public "about this competition" page: what it is, who runs it, when and
@@ -38,7 +39,7 @@ export default function CompetitionInfo({ comp, hideAbout = false }: { comp: TCo
   // `hideAbout` drops it here — the long `info` still shows.
   const aboutEmpty = hideAbout ? !comp.info : (!comp.info && !comp.description);
   const nothingToShow =
-    aboutEmpty && shown.length === 0 && !hasOrganizer && !chat &&
+    aboutEmpty && shown.length === 0 && !hasOrganizer && !chat && !comp.mascot_path &&
     !comp.contact_phone && !comp.facebook_url && !comp.whatsapp_group_url;
 
   if (nothingToShow) {
@@ -47,6 +48,8 @@ export default function CompetitionInfo({ comp, hideAbout = false }: { comp: TCo
 
   return (
     <div className="space-y-4">
+      <MascotStage comp={comp} />
+
       {(comp.info || (!hideAbout && comp.description)) && (
         <Card className="p-4 space-y-2">
           <h3 className="font-black text-text">{tt('عن البطولة', 'About the competition')}</h3>
