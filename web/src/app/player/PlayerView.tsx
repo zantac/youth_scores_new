@@ -184,6 +184,18 @@ export default function PlayerView({ id }: { id: string }) {
             <StatGrid s={{ appearances: p.appearances, goals: p.goals, assists: p.assists, yellow_cards: p.yellow_cards ?? 0, red_cards: p.red_cards ?? 0 }} cs={gk ? (p.clean_sheets ?? 0) : undefined} isAr={isAr} />
           </div>
 
+          {/* Penalties in play (shootouts not counted); saves only for a keeper. */}
+          {p.penalties && (p.penalties.scored + p.penalties.missed + p.penalties.saved > 0) && (
+            <div>
+              <h2 className="text-text font-bold text-sm mb-2">🎯 {isAr ? 'ضربات الجزاء' : 'Penalties'}</h2>
+              <div className="grid grid-cols-3 gap-2">
+                <StatCard v={p.penalties.scored} label={isAr ? 'سجّل' : 'Scored'} color="text-win" />
+                <StatCard v={p.penalties.missed} label={isAr ? 'أهدر' : 'Missed'} color="text-loss" />
+                {(gk || p.penalties.saved > 0) && <StatCard v={p.penalties.saved} label={isAr ? 'تصدّى' : 'Saved'} color="text-aqua" />}
+              </div>
+            </div>
+          )}
+
           <div>
             <h2 className="text-text font-bold text-sm mb-2">{isAr ? 'حسب البطولة' : 'By competition'}</h2>
             {careerRows.length === 0 ? (

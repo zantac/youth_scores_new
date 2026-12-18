@@ -30,7 +30,9 @@ export type TMatchStatus = 'scheduled' | 'live' | 'completed' | 'postponed' | 'c
 export type TStageType = 'group' | 'league' | 'knockout';
 export type TEventType =
   | 'goal' | 'assist' | 'yellow' | 'second_yellow' | 'red' | 'substitution_in' | 'substitution_out'
-  | 'penalty_scored' | 'penalty_missed';
+  | 'penalty_scored' | 'penalty_missed'
+  /** A penalty in play that did not go in (a scored one is a goal with is_penalty). */
+  | 'missed_penalty';
 
 export interface TUser {
   id: number;
@@ -490,6 +492,11 @@ export interface TMatchEvent {
   kick_order: number | null;
   /** True for the kick that decided the shootout. */
   is_winning_kick: boolean;
+  /** missed_penalty only: how it was missed, and the keeper who saved it. */
+  penalty_outcome?: 'saved' | 'off_target' | null;
+  keeper_id?: number | null;
+  keeper_name?: string | null;
+  keeper_name_en?: string | null;
 }
 
 export interface TMatch {
@@ -576,6 +583,10 @@ export interface TAnalysis {
   top_assisters: TBoardRow[];
   yellow_cards: TBoardRow[];
   red_cards: TBoardRow[];
+  /** Penalties in play (shootouts excluded); `count` = scored. Older servers omit these. */
+  penalties?: (TBoardRow & { scored: number; missed: number })[];
+  penalty_saves?: TBoardRow[];
+  penalty_totals?: { scored: number; missed: number };
 }
 
 export interface TLineupSlot {
@@ -929,6 +940,8 @@ export interface TPlayerStats {
   player_id: number;
   totals: TPlayerStatTotals;
   by_competition: TPlayerStatRow[];
+  /** Career penalties in play (shootouts excluded); `saved` as a keeper. */
+  penalties?: { scored: number; missed: number; saved: number };
 }
 /** Career stats (goals, assists, yellow/red cards, appearances) — public endpoint. */
 export const tPlayerStats = (id: number) =>

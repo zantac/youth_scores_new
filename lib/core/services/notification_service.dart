@@ -338,7 +338,7 @@ class NotificationService {
   // ?stat= slugs.
   static int _statTabIndex(String? stat) {
     if (stat == null || stat.isEmpty) return 0;
-    const slugs = ['overview', 'scorers', 'assists', 'cleansheets', 'cards'];
+    const slugs = ['overview', 'scorers', 'assists', 'cleansheets', 'cards', 'penalties'];
     final named = slugs.indexOf(stat.toLowerCase());
     if (named >= 0) return named;
     final n = int.tryParse(stat);

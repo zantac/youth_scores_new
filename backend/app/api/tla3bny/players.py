@@ -268,10 +268,30 @@ def player_stats(player_id: int):
 
     totals = {k: sum(c[k] for c in by_competition) for k in _zero}
 
+    # Career penalties in play (shootout kicks are left out): scored ones are
+    # goals flagged is_penalty, the rest missed_penalty events. `saved` counts
+    # the ones he kept out as keeper.
+    def _pen_count(*conds) -> int:
+        return (db.session.query(func.count(Tla3bnyMatchEvent.id))
+                .join(Tla3bnyMatch, Tla3bnyMatchEvent.match_id == Tla3bnyMatch.id)
+                .filter(Tla3bnyMatch.status.in_(_FINISHED), *conds).scalar() or 0)
+
+    penalties = {
+        "scored": _pen_count(Tla3bnyMatchEvent.player_id == player_id,
+                             Tla3bnyMatchEvent.event_type == "goal",
+                             Tla3bnyMatchEvent.is_penalty.is_(True),
+                             Tla3bnyMatchEvent.is_own_goal.is_(False)),
+        "missed": _pen_count(Tla3bnyMatchEvent.player_id == player_id,
+                             Tla3bnyMatchEvent.event_type == "missed_penalty"),
+        "saved": _pen_count(Tla3bnyMatchEvent.keeper_id == player_id,
+                            Tla3bnyMatchEvent.event_type == "missed_penalty"),
+    }
+
     return jsonify({
         "player_id": player_id,
         "totals": totals,
         "by_competition": by_competition,
+        "penalties": penalties,
     })
 
 

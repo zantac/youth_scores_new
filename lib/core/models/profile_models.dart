@@ -240,6 +240,10 @@ class PlayerFull {
   final int redCards;
   final int cleanSheets;
   final bool isGoalkeeper;
+  /// Career penalties in play (shootouts not counted); saved = as a keeper.
+  final int penScored;
+  final int penMissed;
+  final int penSaved;
   final PlayerSeasonStats? currentSeason;
   final List<PlayerCareerEntry> career;
   final List<PlayerMatch> matches;
@@ -259,6 +263,9 @@ class PlayerFull {
     this.redCards = 0,
     this.cleanSheets = 0,
     this.isGoalkeeper = false,
+    this.penScored = 0,
+    this.penMissed = 0,
+    this.penSaved = 0,
     this.currentSeason,
     this.career = const [],
     this.matches = const [],
@@ -296,6 +303,9 @@ class PlayerFull {
         redCards: _int(j['red_cards']),
         cleanSheets: _int(j['clean_sheets']),
         isGoalkeeper: j['is_goalkeeper'] == true,
+        penScored: _int((j['penalties'] as Map?)?['scored']),
+        penMissed: _int((j['penalties'] as Map?)?['missed']),
+        penSaved: _int((j['penalties'] as Map?)?['saved']),
         currentSeason: j['current_season'] is Map<String, dynamic>
             ? PlayerSeasonStats.fromJson(j['current_season'] as Map<String, dynamic>)
             : null,

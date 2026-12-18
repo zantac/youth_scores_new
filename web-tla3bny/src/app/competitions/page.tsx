@@ -429,6 +429,30 @@ function Board({ title, icon, rows, unitClass = 'text-aqua' }: {
   );
 }
 
+/** Each taker's penalties in play, scored and missed side by side. */
+function PenaltyBoard({ rows }: { rows: (TBoardRow & { scored: number; missed: number })[] }) {
+  const tt = useTT();
+  if (rows.length === 0) return null;
+  return (
+    <div className="space-y-1.5">
+      {rows.slice(0, 30).map((r, i) => (
+        <Link key={r.player_id} href={`/player?id=${r.player_id}`} className="block">
+          <Card className="p-2 flex items-center gap-3 hover:border-aqua/40 transition-colors">
+            <span className="w-6 text-center tnum text-sm text-hint">{i + 1}</span>
+            <LogoAvatar src={r.photo_path} name={r.player_name} size={32} />
+            <div className="min-w-0 flex-1">
+              <div className="font-bold text-sm truncate text-text">{r.player_name}</div>
+              <div className="text-[11px] text-hint truncate">{r.team_name}</div>
+            </div>
+            <span className="bg-win/10 text-win text-xs font-extrabold px-2 py-1 rounded-lg tnum" title={tt('سجّل', 'Scored')}>✓ {r.scored}</span>
+            <span className="bg-loss/10 text-loss text-xs font-extrabold px-2 py-1 rounded-lg tnum" title={tt('أهدر', 'Missed')}>✗ {r.missed}</span>
+          </Card>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 /** Same layout as Board but for team-level stats (no player profile link). */
 function TeamBoard({ title, icon, rows, unit, unitClass = 'text-aqua' }: {
   title: string; icon: string;
@@ -560,7 +584,9 @@ function StatsTab({ compId, ageId, cageId }: { compId: number; ageId: number; ca
     { label: tt('صناعة', 'Assists'),   icon: '🎯' },
     { label: tt('نظيفة', 'Clean'),     icon: '🛡️' },
     { label: tt('بطاقات', 'Cards'),    icon: '🟨' },
+    { label: tt('ضربات الجزاء', 'Penalties'), icon: '🎯' },
   ];
+  const penTotals = a.penalty_totals ?? { scored: 0, missed: 0 };
 
   return (
     <div>
@@ -625,6 +651,24 @@ function StatsTab({ compId, ageId, cageId }: { compId: number; ageId: number; ca
               <span className="text-teal text-sm">{tt('معدل الأهداف', 'Goals / Match')}</span>
               <span className="text-aqua font-bold text-2xl tnum">{goalRate} ⚽</span>
             </Card>
+
+            {penTotals.scored + penTotals.missed > 0 && (
+              <Card className="p-4 space-y-2">
+                <p className="text-aqua font-bold text-sm">🎯 {tt('ضربات الجزاء', 'Penalties')}</p>
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  {[
+                    { v: penTotals.scored + penTotals.missed, l: tt('احتُسبت', 'Awarded'), c: 'text-aqua' },
+                    { v: penTotals.scored, l: tt('سُجّلت', 'Scored'), c: 'text-win' },
+                    { v: penTotals.missed, l: tt('ضاعت', 'Missed'), c: 'text-loss' },
+                  ].map(({ v, l, c }) => (
+                    <div key={l}>
+                      <p className={`font-extrabold text-xl tnum ${c}`}>{v}</p>
+                      <p className="text-hint text-[11px]">{l}</p>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
 
             {bestAttack.length > 0 && (
               <Card className="p-4 space-y-3">
@@ -710,6 +754,23 @@ function StatsTab({ compId, ageId, cageId }: { compId: number; ageId: number; ca
             <EmptyState icon="🟨" text={tt('لا بطاقات بعد', 'No cards yet')} />
           )}
         </div>
+      )}
+
+      {/* Penalties in play (shootout kicks are not counted) */}
+      {sub === 5 && (
+        (a.penalties?.length ?? 0) === 0 && (a.penalty_saves?.length ?? 0) === 0
+          ? <EmptyState icon="🎯" text={tt('لا توجد ضربات جزاء بعد', 'No penalties yet')} />
+          : <div className="space-y-5">
+              <PenaltyBoard rows={a.penalties ?? []} />
+              {(a.penalty_saves?.length ?? 0) > 0 && (
+                <div className="space-y-2">
+                  <div className="bg-aqua/10 border border-aqua/30 rounded-xl px-4 py-2.5">
+                    <span className="text-aqua font-bold text-sm">🧤 {tt('حراس تصدّوا لضربات جزاء', 'Penalty saves')}</span>
+                  </div>
+                  <Board icon="🧤" title="" rows={a.penalty_saves ?? []} />
+                </div>
+              )}
+            </div>
       )}
     </div>
   );

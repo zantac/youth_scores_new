@@ -122,6 +122,30 @@ class MatchSubEvent {
       );
 }
 
+/// A penalty in play that did not go in; [side] is the taker's.
+class MatchMissedPen {
+  final String side;
+  final String player;
+  final int? minute;
+  final String outcome; // saved | off_target
+  final String? keeper;
+  const MatchMissedPen({
+    required this.side,
+    required this.player,
+    this.minute,
+    this.outcome = 'saved',
+    this.keeper,
+  });
+
+  factory MatchMissedPen.fromJson(Map<String, dynamic> j) => MatchMissedPen(
+        side: _ps(j['side']),
+        player: _ps(j['player']),
+        minute: _pi(j['minute']),
+        outcome: _ps(j['outcome']).isEmpty ? 'saved' : _ps(j['outcome']),
+        keeper: _pStrOrNull(j['keeper']),
+      );
+}
+
 class LineupSide {
   final List<String> starters;
   final List<String> bench;
@@ -160,6 +184,7 @@ class MatchFull {
   final List<MatchGoal> goals;
   final List<MatchCardEvent> cards;
   final List<MatchSubEvent> subs;
+  final List<MatchMissedPen> missedPenalties;
   final LineupSide lineupHome;
   final LineupSide lineupAway;
 
@@ -185,6 +210,7 @@ class MatchFull {
     this.goals = const [],
     this.cards = const [],
     this.subs = const [],
+    this.missedPenalties = const [],
     this.lineupHome = const LineupSide(),
     this.lineupAway = const LineupSide(),
   });
@@ -195,7 +221,8 @@ class MatchFull {
   bool get isCancelled => status.toLowerCase() == 'cancelled';
   bool get hasScore => homeScore != null && awayScore != null;
   bool get hasLineup => !lineupHome.isEmpty || !lineupAway.isEmpty;
-  bool get hasEvents => goals.isNotEmpty || cards.isNotEmpty || subs.isNotEmpty;
+  bool get hasEvents => goals.isNotEmpty || cards.isNotEmpty || subs.isNotEmpty ||
+      missedPenalties.isNotEmpty;
 
   factory MatchFull.fromJson(Map<String, dynamic> j) {
     final comp = (j['competition'] as Map?)?.cast<String, dynamic>();
@@ -232,6 +259,7 @@ class MatchFull {
       goals: list('goals', MatchGoal.fromJson),
       cards: list('cards', MatchCardEvent.fromJson),
       subs: list('subs', MatchSubEvent.fromJson),
+      missedPenalties: list('missed_penalties', MatchMissedPen.fromJson),
       lineupHome: lu('home'),
       lineupAway: lu('away'),
     );

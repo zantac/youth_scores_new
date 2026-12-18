@@ -12,9 +12,10 @@ import {
   apiAddGoal, apiUpdateGoal, apiDeleteGoal,
   apiAddCard, apiUpdateCard, apiDeleteCard, apiSetLineup, apiSquadNewsDraft, apiAddSub, apiUpdateSub, apiDeleteSub,
   apiAddShootoutKick, apiUpdateShootoutKick, apiDeleteShootoutKick,
+  apiAddMissedPen, apiUpdateMissedPen, apiDeleteMissedPen,
   apiStages, apiNotifyRound,
   type EntryCompetition, type EntryTeam, type EntryMatchRow, type EntryMatch, type EntryGoal,
-  type EntryCard, type EntrySub, type EntryShootoutKick, type EntrySide, type EntryPlayer, type MStage,
+  type EntryCard, type EntrySub, type EntryShootoutKick, type EntryMissedPen, type EntrySide, type EntryPlayer, type MStage,
 } from '@/lib/adminApi';
 
 type Loc = { ar: string; en: string };
@@ -920,6 +921,8 @@ function MatchEditor({ token, match, teams, stages, venues, onVenueSaved, canEdi
   const [editCardId, setEditCardId] = useState<number | null>(null);
   const [editSubId, setEditSubId] = useState<number | null>(null);
   const [editKickId, setEditKickId] = useState<number | null>(null);
+  const [editMissId, setEditMissId] = useState<number | null>(null);
+  const missed = match.missed_penalties ?? [];
 
   const editorStage = stages.find(s => s.id === Number(stageId));
   const editorGroups = editorStage?.groups ?? [];
@@ -928,7 +931,7 @@ function MatchEditor({ token, match, teams, stages, venues, onVenueSaved, canEdi
   // goals, cards, subs, shootout kicks and line-up rows all carry a team_id.
   const matchHasEvents =
     match.goals.length > 0 || match.cards.length > 0 || match.subs.length > 0 ||
-    (match.shootout?.length ?? 0) > 0 ||
+    (match.shootout?.length ?? 0) > 0 || missed.length > 0 ||
     sideCount(match.lineup.home) + sideCount(match.lineup.away) > 0;
 
   const saveStage = async () => {
@@ -1210,6 +1213,20 @@ function MatchEditor({ token, match, teams, stages, venues, onVenueSaved, canEdi
           editGoal={match.goals.find(g => g.id === editGoalId) ?? null}
           onCancelEdit={() => setEditGoalId(null)}
           onAdd={m => { onChange(m); setEditGoalId(null); }} />} />
+
+      {/* Penalties in play that did not go in. A scored one is a goal ticked
+          «ركلة جزاء» above; shootout kicks are separate, below. */}
+      <EventSection title="❌ ضربات جزاء ضائعة" items={missed.map(p => ({
+        id: p.id, side: p.side, main: p.player,
+        sub: p.outcome === 'saved' ? (p.keeper ? `تصدّى لها ${p.keeper}` : 'تصدّى لها الحارس') : 'خارج المرمى / القائم',
+        minute: p.minute,
+      }))} onDelete={async id => { setEditMissId(null); onChange(await apiDeleteMissedPen(token, id)); }}
+        onEdit={setEditMissId} editingId={editMissId}
+        home={match.home.name} away={match.away.name}
+        form={<MissedPenForm token={token} match={match} players={players}
+          editMiss={missed.find(p => p.id === editMissId) ?? null}
+          onCancelEdit={() => setEditMissId(null)}
+          onAdd={m => { onChange(m); setEditMissId(null); }} />} />
 
       {/* Penalty shootout kicks — only shown for draws with a penalty score set */}
       {(match.home_penalty_score != null || match.away_penalty_score != null || (match.shootout?.length ?? 0) > 0) && (
@@ -1812,6 +1829,76 @@ function GoalForm({ token, match, players, onAdd, editGoal, onCancelEdit }: {
         {editGoal && <button onClick={onCancelEdit} className="ms-auto text-hint font-bold px-2">إلغاء</button>}
         <button onClick={submit} disabled={busy || !scorer.trim()} className={`${editGoal ? '' : 'ms-auto'} bg-gold/90 text-on-accent font-bold px-4 py-1.5 rounded-lg disabled:opacity-50`}>
           {editGoal ? 'حفظ التعديل' : '+ إضافة هدف'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function MissedPenForm({ token, match, players, onAdd, editMiss, onCancelEdit }: {
+  token: string; match: EntryMatch; players: Record<number, EntryPlayer[]>; onAdd: (m: EntryMatch) => void;
+  editMiss?: EntryMissedPen | null; onCancelEdit?: () => void;
+}) {
+  const [teamId, setTeamId] = useState(String(match.home.id));
+  const [player, setPlayer] = useState(''); const [minute, setMinute] = useState('');
+  const [outcome, setOutcome] = useState<'saved' | 'off_target'>('saved');
+  const [keeper, setKeeper] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  // The taker is from the chosen side; the keeper who saved it from the other.
+  const otherId = Number(teamId) === match.home.id ? match.away.id : match.home.id;
+  const list = squadNames(match, Number(teamId), (players[Number(teamId)] ?? []).map(p => p.name));
+  const keepers = squadNames(match, otherId, (players[otherId] ?? []).map(p => p.name));
+
+  useEffect(() => {
+    if (editMiss) {
+      setTeamId(String(editMiss.team_id)); setPlayer(editMiss.player);
+      setMinute(editMiss.minute != null ? String(editMiss.minute) : '');
+      setOutcome(editMiss.outcome); setKeeper(editMiss.keeper ?? '');
+    } else { setPlayer(''); setMinute(''); setOutcome('saved'); setKeeper(''); }
+    setErr(null);
+  }, [editMiss]);
+
+  const submit = async () => {
+    if (!player.trim()) return;
+    setErr(null); setBusy(true);
+    try {
+      const body = {
+        team_id: Number(teamId), player, minute: minute || undefined, outcome,
+        keeper: outcome === 'saved' ? keeper : '',
+      };
+      onAdd(editMiss
+        ? await apiUpdateMissedPen(token, editMiss.id, body)
+        : await apiAddMissedPen(token, match.id, body));
+      if (!editMiss) { setPlayer(''); setMinute(''); setOutcome('saved'); setKeeper(''); }
+    } catch (e) { setErr(e instanceof Error ? e.message : 'خطأ'); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div className={`border-t pt-3 space-y-2 ${editMiss ? 'border-aqua/40' : 'border-bdr/50'}`}>
+      {editMiss && <p className="text-aqua text-[11px] font-bold">✎ تعديل ضربة جزاء ضائعة</p>}
+      <datalist id={`plm-${teamId}`}>{list.map(n => <option key={n} value={n} />)}</datalist>
+      <datalist id={`plk-${otherId}`}>{keepers.map(n => <option key={n} value={n} />)}</datalist>
+      <div className="grid grid-cols-2 gap-2">
+        <SideSelect match={match} value={teamId} onChange={v => { setTeamId(v); setPlayer(''); setKeeper(''); }} />
+        <input value={player} onChange={e => setPlayer(e.target.value)} list={`plm-${teamId}`} placeholder="اللاعب الذي أهدرها" className={inputCls} />
+        <select value={outcome} onChange={e => setOutcome(e.target.value as 'saved' | 'off_target')} className={inputCls}>
+          <option value="saved">🧤 تصدّى لها الحارس</option>
+          <option value="off_target">↗ خارج المرمى / القائم</option>
+        </select>
+        <input value={minute} onChange={e => setMinute(e.target.value)} type="number" placeholder="الدقيقة" className={inputCls} />
+        {outcome === 'saved' && (
+          <input value={keeper} onChange={e => setKeeper(e.target.value)} list={`plk-${otherId}`}
+            placeholder="الحارس (اختياري)" className={`${inputCls} col-span-2`} />
+        )}
+      </div>
+      {err && <p className="text-loss text-xs">{err}</p>}
+      <div className="flex items-center gap-2">
+        {editMiss && <button onClick={onCancelEdit} className="text-hint text-xs font-bold px-2">إلغاء</button>}
+        <button onClick={submit} disabled={busy || !player.trim()}
+          className="flex-1 bg-gold/90 text-on-accent font-bold py-1.5 rounded-lg text-sm disabled:opacity-50">
+          {editMiss ? 'حفظ التعديل' : '+ إضافة ضربة جزاء ضائعة'}
         </button>
       </div>
     </div>

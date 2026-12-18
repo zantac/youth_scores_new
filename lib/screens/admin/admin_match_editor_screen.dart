@@ -625,6 +625,27 @@ class _AdminMatchEditorScreenState extends State<AdminMatchEditorScreen> {
                   _api.deleteGoal(context.read<AdminAuth>().token!, g.id)),
             ),
           const SizedBox(height: 8),
+          // ── Missed penalties (in play) ────────────────────────────────────
+          // A scored one is a goal ticked «penalty» above; shootout kicks are
+          // separate.
+          _sectionHeader(isAr ? 'ضربات جزاء ضائعة' : 'Missed penalties',
+              onAdd: () => _editMissedPen(null)),
+          for (final p in _m.missedPenalties)
+            _eventTile(
+              side: p.side,
+              locale: locale,
+              main: p.player,
+              sub: p.outcome == 'saved'
+                  ? (p.keeper != null
+                      ? (isAr ? 'تصدّى لها ${p.keeper}' : 'saved by ${p.keeper}')
+                      : (isAr ? 'تصدّى لها الحارس' : 'saved'))
+                  : (isAr ? 'خارج المرمى / القائم' : 'off target / post'),
+              minute: p.minute,
+              onEdit: () => _editMissedPen(p),
+              onDelete: () => _run(() =>
+                  _api.deleteMissedPen(context.read<AdminAuth>().token!, p.id)),
+            ),
+          const SizedBox(height: 8),
           // ── Cards ─────────────────────────────────────────────────────────
           _sectionHeader(isAr ? 'البطاقات' : 'Cards',
               onAdd: () => _editCard(null)),
@@ -1023,6 +1044,147 @@ class _AdminMatchEditorScreenState extends State<AdminMatchEditorScreen> {
     await _run(() => card == null
         ? _api.addCard(token, _m.id, body)
         : _api.updateCard(token, card.id, body));
+  }
+
+  // ── Missed penalty add/edit ─────────────────────────────────────────────
+  Future<void> _editMissedPen(EntryMissedPen? pen) async {
+    final token = context.read<AdminAuth>().token;
+    if (token == null) return;
+    final body = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.darkBg,
+      builder: (_) => _MissedPenSheet(
+        pen: pen,
+        homeName: _m.row.home.getName(context.read<AppProvider>().locale),
+        awayName: _m.row.away.getName(context.read<AppProvider>().locale),
+        squads: _eventNames,
+      ),
+    );
+    if (body == null) return;
+    final side = body.remove('side') as String;
+    body['team_id'] = _teamIdForSide(side);
+    await _run(() => pen == null
+        ? _api.addMissedPen(token, _m.id, body)
+        : _api.updateMissedPen(token, pen.id, body));
+  }
+}
+
+// ── Missed-penalty entry sheet ───────────────────────────────────────────────
+class _MissedPenSheet extends StatefulWidget {
+  final EntryMissedPen? pen;
+  final String homeName;
+  final String awayName;
+  final Map<String, List<String>> squads;
+  const _MissedPenSheet(
+      {required this.pen, required this.homeName, required this.awayName,
+      required this.squads});
+
+  @override
+  State<_MissedPenSheet> createState() => _MissedPenSheetState();
+}
+
+class _MissedPenSheetState extends State<_MissedPenSheet> {
+  late String _side;
+  late String _outcome;
+  final _player = TextEditingController();
+  final _keeper = TextEditingController();
+  final _minute = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final p = widget.pen;
+    _side = p?.side ?? 'home';
+    _outcome = p?.outcome ?? 'saved';
+    _player.text = p?.player ?? '';
+    _keeper.text = p?.keeper ?? '';
+    _minute.text = p?.minute?.toString() ?? '';
+  }
+
+  @override
+  void dispose() {
+    _player.dispose();
+    _keeper.dispose();
+    _minute.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isAr = context.read<AppProvider>().locale == 'ar';
+    // The taker is from _side; the keeper who saved it from the other side.
+    final other = _side == 'home' ? 'away' : 'home';
+    return _SheetScaffold(
+      title: isAr ? 'ضربة جزاء ضائعة' : 'Missed penalty',
+      onSave: () {
+        if (_player.text.trim().isEmpty) return;
+        Navigator.pop(context, {
+          'side': _side,
+          'player': _player.text.trim(),
+          'outcome': _outcome,
+          'keeper': _outcome == 'saved' ? _keeper.text.trim() : '',
+          'minute': _minute.text.trim().isEmpty
+              ? null
+              : int.tryParse(_minute.text.trim()),
+        });
+      },
+      children: [
+        _SideToggle(
+            side: _side,
+            homeName: widget.homeName,
+            awayName: widget.awayName,
+            onChanged: (s) => setState(() {
+                  _side = s;
+                  _keeper.clear();
+                })),
+        AdminField(
+          label: isAr ? 'اللاعب الذي أهدرها' : 'Taker',
+          child: _SquadNameField(
+              controller: _player,
+              autofocus: true,
+              squad: widget.squads[_side] ?? const []),
+        ),
+        Row(children: [
+          Expanded(
+            child: AdminField(
+              label: isAr ? 'كيف ضاعت' : 'How',
+              child: DropdownButtonFormField<String>(
+                initialValue: _outcome,
+                isExpanded: true,
+                dropdownColor: AppColors.cardBg,
+                decoration: adminInputDecoration(),
+                items: [
+                  DropdownMenuItem(
+                      value: 'saved', child: Text(isAr ? 'تصدّى لها الحارس' : 'Saved')),
+                  DropdownMenuItem(
+                      value: 'off_target',
+                      child: Text(isAr ? 'خارج المرمى / القائم' : 'Off target / post')),
+                ],
+                onChanged: (v) => setState(() => _outcome = v ?? 'saved'),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: AdminField(
+              label: isAr ? 'الدقيقة' : 'Minute',
+              child: TextField(
+                  controller: _minute,
+                  keyboardType: TextInputType.number,
+                  style: TextStyle(color: AppColors.white),
+                  decoration: adminInputDecoration()),
+            ),
+          ),
+        ]),
+        if (_outcome == 'saved')
+          AdminField(
+            label: isAr ? 'الحارس (اختياري)' : 'Keeper (optional)',
+            child: _SquadNameField(
+                controller: _keeper, squad: widget.squads[other] ?? const []),
+          ),
+      ],
+    );
   }
 }
 

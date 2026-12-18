@@ -12,6 +12,7 @@ from app.models.match import (
     Match,
     MatchCard,
     MatchGoal,
+    MatchMissedPenalty,
     MatchPenaltyShootout,
     MatchPlayer,
     MatchSubstitution,
@@ -78,6 +79,7 @@ __all__ = [
     "MatchGoal",
     "MatchCard",
     "MatchSubstitution",
+    "MatchMissedPenalty",
     "MatchPenaltyShootout",
     # content
     "Venue",

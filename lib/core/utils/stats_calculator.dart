@@ -56,6 +56,36 @@ class PlayerStat {
   }
 }
 
+/// A taker's penalties in play: scored and missed.
+class PenaltyStat {
+  final String name;
+  final String teamId;
+  final Map<String, String> teamName;
+  final Map<String, String>? clubName;
+  int scored;
+  int missed;
+
+  PenaltyStat({
+    required this.name,
+    required this.teamId,
+    required this.teamName,
+    this.clubName,
+    this.scored = 0,
+    this.missed = 0,
+  });
+
+  String getTeamName(String locale) =>
+      teamName[locale] ?? teamName['ar'] ?? teamName['en'] ?? '';
+
+  /// Club name leads, the team's override sits beneath. Mirrors `Team.nameLines`.
+  ({String primary, String? alias}) nameLines(String locale) {
+    final n = getTeamName(locale);
+    final club = pickLocale(clubName, locale);
+    if (club.isEmpty || club == n) return (primary: n, alias: null);
+    return (primary: club, alias: n);
+  }
+}
+
 class StatsCalculator {
   static const _assistsDelimiters = ['صناعة الاهداف', 'assists'];
 
@@ -70,6 +100,70 @@ class StatsCalculator {
     List<Team> teams,
   ) =>
       _aggregate(matches, teams, scorers: false);
+
+  // ── Penalties in play (shootout kicks are not counted) ──────────────────
+
+  /// Each taker's scored / missed penalties: most scored first, then fewest
+  /// missed, then by name. Mirrors the website's `penaltyTakers`.
+  static List<PenaltyStat> penaltyTakers(List<Match> matches, List<Team> teams) {
+    final map = <String, PenaltyStat>{};
+    void add(List<String> names, String teamId, {required bool scored}) {
+      final team = teams.where((t) => t.id == teamId).firstOrNull;
+      if (team == null) return;
+      for (final raw in names) {
+        final name = raw.trim();
+        if (name.isEmpty) continue;
+        final s = map.putIfAbsent('$teamId:$name', () => PenaltyStat(
+            name: name, teamId: teamId, teamName: team.name, clubName: team.clubName));
+        if (scored) {
+          s.scored++;
+        } else {
+          s.missed++;
+        }
+      }
+    }
+
+    for (final m in matches) {
+      if (!m.isCompleted) continue;
+      add(m.homePenScored, m.homeTeamId, scored: true);
+      add(m.awayPenScored, m.awayTeamId, scored: true);
+      add(m.homePenMissed, m.homeTeamId, scored: false);
+      add(m.awayPenMissed, m.awayTeamId, scored: false);
+    }
+    return map.values.toList()
+      ..sort((a, b) {
+        var c = b.scored.compareTo(a.scored);
+        if (c == 0) c = a.missed.compareTo(b.missed);
+        if (c == 0) c = a.name.compareTo(b.name);
+        return c;
+      });
+  }
+
+  /// Keepers by penalties saved in play.
+  static List<PlayerStat> penaltySaves(List<Match> matches, List<Team> teams) {
+    final map = <String, PlayerStat>{};
+    for (final m in matches) {
+      if (!m.isCompleted) continue;
+      _countCards(m.homePenSaves, m.homeTeamId, teams, map);
+      _countCards(m.awayPenSaves, m.awayTeamId, teams, map);
+    }
+    return map.values.toList()
+      ..sort((a, b) {
+        final c = b.count.compareTo(a.count);
+        return c != 0 ? c : a.name.compareTo(b.name);
+      });
+  }
+
+  /// All penalties in play in these matches: (scored, missed).
+  static ({int scored, int missed}) penaltyTotals(List<Match> matches) {
+    var scored = 0, missed = 0;
+    for (final m in matches) {
+      if (!m.isCompleted) continue;
+      scored += m.homePenScored.length + m.awayPenScored.length;
+      missed += m.homePenMissed.length + m.awayPenMissed.length;
+    }
+    return (scored: scored, missed: missed);
+  }
 
   static List<PlayerStat> yellowCards(List<Match> matches, List<Team> teams) =>
       _aggregateCards(matches, teams, red: false);

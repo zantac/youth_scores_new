@@ -28,6 +28,7 @@ from app.models import (
     Match,
     MatchCard,
     MatchGoal,
+    MatchMissedPenalty,
     MatchPlayer,
     MatchSubstitution,
     News,
@@ -286,6 +287,8 @@ def competition_data(competition_id: int) -> dict | None:
             selectinload(Match.substitutions).joinedload(MatchSubstitution.player_in),
             selectinload(Match.substitutions).joinedload(MatchSubstitution.player_out),
             selectinload(Match.lineup).joinedload(MatchPlayer.player),
+            selectinload(Match.missed_penalties).joinedload(MatchMissedPenalty.player),
+            selectinload(Match.missed_penalties).joinedload(MatchMissedPenalty.keeper),
         )
         .filter(Stage.competition_id == competition_id)
         .filter(Match.deleted_at.is_(None))
@@ -565,6 +568,19 @@ def _match(m: Match, vnames: dict[int, str] | None = None) -> dict:
         # team's scorers. Additive: clients that do not read them are unaffected.
         "home_own_goals": _own_goals(home_goals),
         "away_own_goals": _own_goals(away_goals),
+        # Penalties in play (shootouts are left out), one name per kick, for the
+        # penalties table: scored, missed by this side's takers, and saved by
+        # this side's keeper. Additive: older clients ignore them.
+        "home_pen_scored": _pen_scored(home_goals),
+        "away_pen_scored": _pen_scored(away_goals),
+        "home_pen_missed": [_name(p.player) for p in m.missed_penalties
+                            if p.team_id == m.home_team_id and p.player],
+        "away_pen_missed": [_name(p.player) for p in m.missed_penalties
+                            if p.team_id == m.away_team_id and p.player],
+        "home_pen_saves": [_name(p.keeper) for p in m.missed_penalties
+                           if p.team_id == m.away_team_id and p.keeper],
+        "away_pen_saves": [_name(p.keeper) for p in m.missed_penalties
+                           if p.team_id == m.home_team_id and p.keeper],
         "home_yc": [_name(c.player) for c in home_cards if c.card_type == "yellow"],
         "away_yc": [_name(c.player) for c in away_cards if c.card_type == "yellow"],
         "home_rc": [_name(c.player) for c in home_cards if c.card_type != "yellow"],
@@ -689,6 +705,12 @@ def match_full(m: Match) -> dict:
             "side": side(s.team_id), "in": _person(s.player_in),
             "out": _person(s.player_out), "minute": s.minute,
         } for s in subs],
+        # Penalties in play that did not go in; `side` is the taker's.
+        "missed_penalties": [{
+            "side": side(p.team_id), "player": _person(p.player),
+            "minute": p.minute, "outcome": p.outcome, "keeper": _person(p.keeper),
+        } for p in sorted(m.missed_penalties,
+                          key=lambda p: (p.minute if p.minute is not None else 999))],
         "lineup": _lineup(m),
     }
 
@@ -1145,9 +1167,29 @@ def player_full(p) -> dict:
         "red_cards":     total_red,
         "clean_sheets":  total_clean,
         "is_goalkeeper": is_goalkeeper,
+        "penalties":     _player_penalties(p),
         "current_season": current_season,
         "career":        career,
         "matches":       _player_matches(p),
+    }
+
+
+def _player_penalties(p) -> dict:
+    """Career penalties in play, over the same matches as his other totals
+    (completed, not deleted). Shootout kicks are left out."""
+    def done(q, col):
+        return (q.join(Match, Match.id == col)
+                 .filter(Match.deleted_at.is_(None),
+                         Match.status == codes.MATCH_STATUS_COMPLETED)
+                 .count())
+    return {
+        "scored": done(MatchGoal.query.filter(
+            MatchGoal.scorer_id == p.id, MatchGoal.is_penalty == True,   # noqa: E712
+            MatchGoal.is_own_goal == False), MatchGoal.match_id),       # noqa: E712
+        "missed": done(MatchMissedPenalty.query.filter(
+            MatchMissedPenalty.player_id == p.id), MatchMissedPenalty.match_id),
+        "saved": done(MatchMissedPenalty.query.filter(
+            MatchMissedPenalty.keeper_id == p.id), MatchMissedPenalty.match_id),
     }
 
 
@@ -1751,6 +1793,12 @@ def _scorers(goals: list[MatchGoal]) -> list[str]:
     if not assists:
         return scorers
     return scorers + [ASSIST_DELIMITER] + assists
+
+
+def _pen_scored(goals: list[MatchGoal]) -> list[str]:
+    """Scorers of this side's penalties in play, one entry per penalty."""
+    return [_name(g.scorer) for g in goals
+            if g.is_penalty and not g.is_own_goal and g.scorer]
 
 
 def _own_goals(goals: list[MatchGoal]) -> list[str]:

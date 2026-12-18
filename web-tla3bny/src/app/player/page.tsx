@@ -40,6 +40,8 @@ function PlayerContent() {
   const [editOpen, setEditOpen] = useState(false);
   const [editBusy, setEditBusy] = useState(false);
   const [editErr, setEditErr] = useState<string | null>(null);
+  // Career penalties in play (shootouts excluded); `saved` as a keeper.
+  const [pens, setPens] = useState<{ scored: number; missed: number; saved: number } | null>(null);
   const [ef, setEf] = useState({ name: '', name_en: '', position: '', sub_position: '', jersey_number: '', dob: '', national_id: '' });
 
   // The token decides what comes back: papers and rejection reasons are sent
@@ -50,7 +52,7 @@ function PlayerContent() {
       const player = await tPlayer(id, token);
       setP(player);
       tPlayerRegistrations(id, token).then(setRegs).catch(() => setRegs([]));
-      tPlayerStats(id).then(r => { setStats(r.totals); setByComp(r.by_competition); }).catch(() => undefined);
+      tPlayerStats(id).then(r => { setStats(r.totals); setByComp(r.by_competition); setPens(r.penalties ?? null); }).catch(() => undefined);
       if (player.current_team_id) {
         tTeamRequiredDocs(player.current_team_id).then(setDocs).catch(() => undefined);
       }
@@ -313,6 +315,17 @@ function PlayerContent() {
             </Card>
           ))}
         </div>
+      )}
+
+      {pens && pens.scored + pens.missed + pens.saved > 0 && (
+        <Card className="p-3 space-y-2">
+          <p className="font-black text-text text-sm">🎯 {tt('ضربات الجزاء', 'Penalties')}</p>
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div><p className="text-xl font-black text-win tnum">{pens.scored}</p><p className="text-[11px] text-hint">{tt('سجّل', 'Scored')}</p></div>
+            <div><p className="text-xl font-black text-loss tnum">{pens.missed}</p><p className="text-[11px] text-hint">{tt('أهدر', 'Missed')}</p></div>
+            <div><p className="text-xl font-black text-aqua tnum">{pens.saved}</p><p className="text-[11px] text-hint">{tt('تصدّى', 'Saved')}</p></div>
+          </div>
+        </Card>
       )}
 
       {byComp.length > 0 && (

@@ -269,6 +269,17 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen>
         _sectionTitle(isAr ? 'الإجمالي' : 'Career total'),
         _statGrid(p.appearances, p.goals, p.assists, p.yellowCards, p.redCards, isAr,
             cs: gk ? p.cleanSheets : null),
+        // Penalties in play (shootouts not counted); saves only for a keeper.
+        if (p.penScored + p.penMissed + p.penSaved > 0) ...[
+          const SizedBox(height: 16),
+          _sectionTitle(isAr ? '🎯 ضربات الجزاء' : '🎯 Penalties'),
+          Row(children: [
+            _statCell(isAr ? 'سجّل' : 'Scored', p.penScored, AppColors.green),
+            _statCell(isAr ? 'أهدر' : 'Missed', p.penMissed, AppColors.red),
+            if (gk || p.penSaved > 0)
+              _statCell(isAr ? 'تصدّى' : 'Saved', p.penSaved, AppColors.aqua),
+          ]),
+        ],
         const SizedBox(height: 16),
         _sectionTitle(isAr ? 'حسب البطولة' : 'By competition'),
         if (compRows.isEmpty) _empty(isAr ? 'لا توجد بيانات' : 'No data yet') else ...compRows,

@@ -62,7 +62,7 @@ type EvType = TMatchEvent['event_type'];
 const EV_ICON: Record<string, string> = {
   goal: '⚽', assist: '🅰️', yellow: '🟨', second_yellow: '🟨🟥', red: '🟥',
   substitution_in: '🔺', substitution_out: '🔻',
-  penalty_scored: '✅', penalty_missed: '❌',
+  penalty_scored: '✅', penalty_missed: '❌', missed_penalty: '❌',
 };
 const EV_LABEL_AR: Record<string, [string, string]> = {
   goal: ['هدف', 'Goal'], assist: ['صناعة', 'Assist'],
@@ -72,6 +72,7 @@ const EV_LABEL_AR: Record<string, [string, string]> = {
   substitution_in: ['دخول', 'Sub in'], substitution_out: ['خروج', 'Sub out'],
   penalty_scored: ['ضربة جزاء مسجّلة', 'Penalty scored'],
   penalty_missed: ['ضربة جزاء مُضاعة', 'Penalty missed'],
+  missed_penalty: ['ضربة جزاء ضائعة', 'Missed penalty'],
 };
 
 /** Derive the "decisive" score label for display. Penalty score takes precedence. */
@@ -495,6 +496,13 @@ function EventsTab({ m }: { m: TMatch }) {
       entries.push({ ...base, icon: '✅', iconCls: 'bg-win/15 text-win', main: shortName(e.player_name) || '—', sub: e.kick_order != null ? `#${e.kick_order}${e.is_winning_kick ? ' ★' : ''}` : undefined });
     } else if (e.event_type === 'penalty_missed') {
       entries.push({ ...base, icon: '❌', iconCls: 'bg-loss/15 text-loss', main: shortName(e.player_name) || '—', sub: e.kick_order != null ? `#${e.kick_order}` : undefined });
+    } else if (e.event_type === 'missed_penalty') {
+      // A penalty in play that did not go in — shown in its minute, not with
+      // the shootout.
+      const how = e.penalty_outcome === 'off_target'
+        ? tt('خارج المرمى', 'off target')
+        : (e.keeper_name ? `🧤 ${shortName(nm(e.keeper_name, e.keeper_name_en ?? null))}` : tt('تصدّى لها الحارس', 'saved'));
+      entries.push({ ...base, icon: '❌', iconCls: 'bg-loss/15 text-loss', main: shortName(e.player_name) || '—', sub: `${tt('ضربة جزاء ضائعة', 'missed pen')} · ${how}` });
     }
   }
 
@@ -778,6 +786,8 @@ function AdminPanel({ token, m, lineups, onUpdate, onLineupsUpdate, onTimerSync 
     is_extra_time: e.is_extra_time, is_own_goal: e.is_own_goal,
     is_penalty: e.is_penalty, kick_order: e.kick_order ?? undefined,
     is_winning_kick: e.is_winning_kick,
+    penalty_outcome: e.event_type === 'missed_penalty' ? (e.penalty_outcome ?? 'saved') : undefined,
+    keeper_id: e.event_type === 'missed_penalty' ? (e.keeper_id ?? undefined) : undefined,
   }));
 
   // Count regular-time goals for `tid`. team_id is always the benefiting team —
@@ -1232,6 +1242,27 @@ function AdminPanel({ token, m, lineups, onUpdate, onLineupsUpdate, onTimerSync 
       />
       )}
 
+      {/* Penalties in play that did not go in (a scored one is a goal ticked
+          «ركلة جزاء»). Kept apart from the shootout takers below. */}
+      {subTab === 'goals' && (
+        <EventSection
+          key={`miss-${eventsEpoch}`}
+          title={tt('ضربات جزاء ضائعة', 'Missed penalties')}
+          icon="❌"
+          events={events}
+          types={['missed_penalty']}
+          m={m}
+          rosters={rosters}
+          lineups={lineups}
+          onRemove={removeEv}
+          onReplace={persistEvents}
+          onSave={addAndSaveEvents}
+          saving={eventsBusy}
+          ok={eventsOk}
+          tt={tt}
+        />
+      )}
+
       {/* 6. Penalty shootout takers — only shown when a shootout was recorded (Goals tab) */}
       {subTab === 'goals' && hasPen && (
         <EventSection
@@ -1568,6 +1599,11 @@ function EventSection({ title, icon, events, types, m, rosters, lineups, coaches
   const isPenSection = types.includes('penalty_scored' as EvType);
   const [kickOrder, setKickOrder] = useState('');
   const [isWinningKick, setIsWinningKick] = useState(false);
+  // Missed penalties in play: how it was missed, and the opposing keeper who
+  // saved it (optional).
+  const isMissSection = types.includes('missed_penalty' as EvType);
+  const [outcome, setOutcome] = useState<'saved' | 'off_target'>('saved');
+  const [evKeeper, setEvKeeper] = useState('');
   // Cards section: subject toggle — player or coach.
   const CARD_EV = new Set(['yellow', 'second_yellow', 'red'] as EvType[]);
   const isCardSection = types.some(t => CARD_EV.has(t as EvType));
@@ -1603,6 +1639,7 @@ function EventSection({ title, icon, events, types, m, rosters, lineups, coaches
   const resetForm = () => {
     setEvPlayer(''); setEvCoach(''); setEvMinute(''); setIsEvET(false);
     if (isPenSection) { setKickOrder(''); setIsWinningKick(false); }
+    if (isMissSection) { setOutcome('saved'); setEvKeeper(''); }
   };
   const cancelEdit = () => { setEditId(null); resetForm(); };
   const startEdit = (e: TMatchEvent) => {
@@ -1623,11 +1660,17 @@ function EventSection({ title, icon, events, types, m, rosters, lineups, coaches
       setKickOrder(e.kick_order != null ? String(e.kick_order) : '');
       setIsWinningKick(e.is_winning_kick);
     }
+    if (isMissSection) {
+      setOutcome(e.penalty_outcome === 'off_target' ? 'off_target' : 'saved');
+      setEvKeeper(e.keeper_id != null ? String(e.keeper_id) : '');
+    }
     setEditId(e.id);
   };
 
   const teamId = Number(evTeam);
   const roster = rosterFor(teamId);
+  const otherTeamId = teamId === m.home_team_id ? m.away_team_id : m.home_team_id;
+  const keepers = isMissSection && otherTeamId != null ? rosterFor(otherTeamId) : [];
   // The pool lists current staff only. A carded coach who has since left stays
   // selectable while their own card is being edited, so saving doesn't lose them.
   const editingEv = editId != null ? events.find(e => e.id === editId) : undefined;
@@ -1658,6 +1701,15 @@ function EventSection({ title, icon, events, types, m, rosters, lineups, coaches
       is_penalty: false,
       kick_order: isPenSection && kickOrder ? Number(kickOrder) : null,
       is_winning_kick: isPenSection ? isWinningKick : false,
+      ...(isMissSection ? (() => {
+        const keeper = outcome === 'saved' ? keepers.find(p => String(p.player_id) === evKeeper) : undefined;
+        return {
+          penalty_outcome: outcome,
+          keeper_id: keeper?.player_id ?? null,
+          keeper_name: keeper?.player_name ?? null,
+          keeper_name_en: null,
+        };
+      })() : {}),
     };
     if (editId != null) {
       onReplace(events.map(e => e.id === editId ? { ...e, ...fields } : e));
@@ -1685,6 +1737,13 @@ function EventSection({ title, icon, events, types, m, rosters, lineups, coaches
                 {e.is_extra_time && <span className="text-[9px] font-bold text-teal bg-teal/10 rounded px-1">{tt('و.إ', 'ET')}</span>}
                 {e.kick_order != null && <span className="text-[9px] text-hint">#{e.kick_order}</span>}
                 {e.is_winning_kick && <span className="text-[9px] text-gold">★</span>}
+                {e.event_type === 'missed_penalty' && (
+                  <span className="text-[9px] text-hint">
+                    {e.penalty_outcome === 'off_target'
+                      ? tt('خارج المرمى', 'Off target')
+                      : `🧤 ${e.keeper_name ?? tt('الحارس', 'Keeper')}`}
+                  </span>
+                )}
               </div>
               <span className="text-[11px] text-hint tabular-nums">
                 {(e.team_id === m.home_team_id ? homeName : awayName).slice(0, 8)}
@@ -1726,7 +1785,7 @@ function EventSection({ title, icon, events, types, m, rosters, lineups, coaches
             </select>
           </Field>
           <Field label={tt('الفريق', 'Team')}>
-            <select value={evTeam} onChange={e => { setEvTeam(e.target.value); setEvPlayer(''); setEvCoach(''); }} className={inputCls}>
+            <select value={evTeam} onChange={e => { setEvTeam(e.target.value); setEvPlayer(''); setEvCoach(''); setEvKeeper(''); }} className={inputCls}>
               <option value={m.home_team_id}>{homeName}</option>
               <option value={m.away_team_id}>{awayName}</option>
             </select>
@@ -1767,6 +1826,24 @@ function EventSection({ title, icon, events, types, m, rosters, lineups, coaches
             </label>
           )}
         </div>
+        {isMissSection && (
+          <div className="grid grid-cols-2 gap-2">
+            <Field label={tt('كيف ضاعت', 'How')}>
+              <select value={outcome} onChange={e => setOutcome(e.target.value as 'saved' | 'off_target')} className={inputCls}>
+                <option value="saved">🧤 {tt('تصدّى لها الحارس', 'Saved')}</option>
+                <option value="off_target">↗ {tt('خارج المرمى / القائم', 'Off target / post')}</option>
+              </select>
+            </Field>
+            {outcome === 'saved' && (
+              <Field label={tt('الحارس (اختياري)', 'Keeper (optional)')}>
+                <select value={evKeeper} onChange={e => setEvKeeper(e.target.value)} className={inputCls}>
+                  <option value="">—</option>
+                  {keepers.map(p => <option key={p.player_id} value={String(p.player_id)}>{p.player_name}</option>)}
+                </select>
+              </Field>
+            )}
+          </div>
+        )}
         {isPenSection && (
           <Field label={tt('ترتيب الضربة', 'Kick order')}>
             <input type="number" value={kickOrder} onChange={e => setKickOrder(e.target.value)}

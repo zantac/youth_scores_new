@@ -27,6 +27,7 @@ from app.models import (
     Match,
     MatchCard,
     MatchGoal,
+    MatchMissedPenalty,
     MatchPenaltyShootout,
     MatchPlayer,
     MatchSubstitution,
@@ -37,7 +38,7 @@ from app.models import (
 
 # Tables that simply point at a team and need repointing.
 SIMPLE_TEAM_FKS = (MatchPlayer, MatchGoal, MatchCard, MatchSubstitution,
-                   MatchPenaltyShootout)
+                   MatchPenaltyShootout, MatchMissedPenalty)
 
 
 def comps_of(team_id: int) -> set[int]:

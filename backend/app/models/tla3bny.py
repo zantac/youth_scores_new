@@ -1691,6 +1691,12 @@ class Tla3bnyMatchEvent(TimestampMixin, db.Model):
     # Penalty-shootout-only fields (penalty_scored / penalty_missed event types).
     kick_order: Mapped[int | None] = mapped_column(sa.SmallInteger)
     is_winning_kick: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=False)
+    # missed_penalty only: how it was missed (codes.MISSED_PENALTY_OUTCOME) and
+    # the opposing keeper who saved it, when known.
+    penalty_outcome: Mapped[str | None] = mapped_column(sa.String(12))
+    keeper_id: Mapped[int | None] = mapped_column(
+        sa.ForeignKey("tla3bny_players.id", ondelete="SET NULL")
+    )
 
     # Recipient of a card shown to a coach; player_id is NULL on those rows.
     coach_id: Mapped[int | None] = mapped_column(
@@ -1698,7 +1704,8 @@ class Tla3bnyMatchEvent(TimestampMixin, db.Model):
     )
 
     match: Mapped["Tla3bnyMatch"] = relationship(back_populates="events")
-    player: Mapped["Tla3bnyPlayer | None"] = relationship()
+    player: Mapped["Tla3bnyPlayer | None"] = relationship(foreign_keys=[player_id])
+    keeper: Mapped["Tla3bnyPlayer | None"] = relationship(foreign_keys=[keeper_id])
     coach: Mapped["Tla3bnyCoach | None"] = relationship()
 
     __table_args__ = (
@@ -1727,6 +1734,10 @@ class Tla3bnyMatchEvent(TimestampMixin, db.Model):
             "is_penalty": self.is_penalty,
             "kick_order": self.kick_order,
             "is_winning_kick": self.is_winning_kick,
+            "penalty_outcome": self.penalty_outcome,
+            "keeper_id": self.keeper_id,
+            "keeper_name": self.keeper.name if self.keeper else None,
+            "keeper_name_en": self.keeper.name_en if self.keeper else None,
         }
 
 

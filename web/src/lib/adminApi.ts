@@ -113,6 +113,7 @@ export interface EntryMatchRow {
   deleted_at?: string | null;
 }
 export interface EntryGoal { id: number; team_id: number; side: string; scorer: string; assist: string | null; minute: number | null; is_own_goal: boolean; is_penalty: boolean; }
+export interface EntryMissedPen { id: number; team_id: number; side: string; player: string; minute: number | null; outcome: 'saved' | 'off_target'; keeper: string | null; }
 export interface EntryCard { id: number; team_id: number; side: string; player: string; card_type: string; minute: number | null; }
 export interface EntrySub {
   id: number; team_id: number; side: string;
@@ -130,6 +131,8 @@ export interface EntryMatch extends EntryMatchRow {
   home_penalty_score: number | null; away_penalty_score: number | null;
   venue: string; round: string; note: string; goals: EntryGoal[]; cards: EntryCard[];
   subs: EntrySub[]; shootout: EntryShootoutKick[];
+  /** Penalties in play that did not go in (older servers omit it). */
+  missed_penalties?: EntryMissedPen[];
   lineup: { home: EntrySide; away: EntrySide };
 }
 
@@ -200,6 +203,9 @@ export const apiDeleteGoal = (t: string, gid: number) => send<EntryMatch>(t, 'DE
 export const apiAddCard = (t: string, mid: number, body: Record<string, unknown>) => send<EntryMatch>(t, 'POST', `/api/admin/matches/${mid}/cards`, body);
 export const apiUpdateCard = (t: string, cid: number, body: Record<string, unknown>) => send<EntryMatch>(t, 'PATCH', `/api/admin/cards/${cid}`, body);
 export const apiDeleteCard = (t: string, cid: number) => send<EntryMatch>(t, 'DELETE', `/api/admin/cards/${cid}`);
+export const apiAddMissedPen = (t: string, mid: number, body: Record<string, unknown>) => send<EntryMatch>(t, 'POST', `/api/admin/matches/${mid}/missed-penalties`, body);
+export const apiUpdateMissedPen = (t: string, pid: number, body: Record<string, unknown>) => send<EntryMatch>(t, 'PATCH', `/api/admin/missed-penalties/${pid}`, body);
+export const apiDeleteMissedPen = (t: string, pid: number) => send<EntryMatch>(t, 'DELETE', `/api/admin/missed-penalties/${pid}`);
 // The line-up is sent as a whole side at a time, so a save cannot leave half a list.
 export const apiSetLineup = (t: string, mid: number, teamId: number, starters: string[], subs: string[], called: string[]) =>
   send<EntryMatch>(t, 'PUT', `/api/admin/matches/${mid}/lineup`, { team_id: teamId, starters, subs, called });

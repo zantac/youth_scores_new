@@ -138,6 +138,14 @@ export interface Match {
   awayYc: string[];
   homeRc: string[];
   awayRc: string[];
+  /** Penalties in play, one name per kick (shootouts excluded): scored and
+   *  missed by this side's takers, saved by this side's keeper. */
+  homePenScored?: string[];
+  awayPenScored?: string[];
+  homePenMissed?: string[];
+  awayPenMissed?: string[];
+  homePenSaves?: string[];
+  awayPenSaves?: string[];
   homeSub: string[];
   awaySub: string[];
   /** The same substitutions with the players kept apart, so each can be coloured. */
@@ -226,6 +234,8 @@ export interface HomeMatch {
 
 export interface MatchGoalEv { side: 'home' | 'away'; minute: number | null; scorer: string | null; scorer_id: number | null; assist: string | null; is_penalty: boolean; is_own_goal: boolean; }
 export interface MatchCardEv { side: 'home' | 'away'; minute: number | null; player: string | null; type: string; }
+/** A penalty in play that did not go in; `side` is the taker's. */
+export interface MatchMissedPenEv { side: 'home' | 'away'; minute: number | null; player: string | null; outcome: 'saved' | 'off_target'; keeper: string | null; }
 export interface MatchSubEv  { side: 'home' | 'away'; minute: number | null; in: string | null; out: string | null; }
 export interface MatchLineupSide { starters: string[]; bench: string[]; }
 export interface MatchLineup { home: MatchLineupSide; away: MatchLineupSide; }
@@ -239,6 +249,7 @@ export interface MatchFull {
   home_score: number | null; away_score: number | null;
   home_penalty: number | null; away_penalty: number | null;
   goals: MatchGoalEv[]; cards: MatchCardEv[]; subs: MatchSubEv[];
+  missed_penalties?: MatchMissedPenEv[];
   lineup?: MatchLineup | null;
 }
 
@@ -269,6 +280,8 @@ export interface PlayerFull {
   nationality: Localized | null; photo: string | null; current_club: string | null; current_alt?: Localized | null;
   goals: number; assists: number; appearances: number; yellow_cards?: number; red_cards?: number; clean_sheets?: number;
   is_goalkeeper?: boolean;
+  /** Career penalties in play (shootouts excluded); `saved` as a keeper. */
+  penalties?: { scored: number; missed: number; saved: number };
   current_season?: PlayerSeasonStats; career: PlayerCareer[]; matches?: PlayerMatch[];
 }
 
