@@ -585,6 +585,10 @@ def _match(m: Match, vnames: dict[int, str] | None = None) -> dict:
                           key=lambda s: (s.minute if s.minute is not None else 999))],
         "home_squade": _feed_squad(m, m.home_team_id),
         "away_squade": _feed_squad(m, m.away_team_id),
+        # Who took part, so the clients can count a scorer's matches for the
+        # top-scorers tie-break. Additive: older clients ignore it.
+        "home_played": _feed_played(m, m.home_team_id, m.away_team_id),
+        "away_played": _feed_played(m, m.away_team_id, m.home_team_id),
         # The clients only test whether this equals "knockout".
         "stage": "knockout" if (m.stage and m.stage.is_knockout) else "",
         "stage_id": str(m.stage_id) if m.stage_id else "",
@@ -602,6 +606,27 @@ def _feed_squad(m: Match, team_id: int) -> list[str]:
     rows = [r for r in m.lineup if r.team_id == team_id]
     return ([_name(r.player) for r in rows if r.is_starter]
             + [_name(r.player) for r in rows if not r.is_starter])
+
+
+def _feed_played(m: Match, team_id: int, other_id: int) -> list[str]:
+    """Names of the team's players who took part in the match.
+
+    The same rule as a player's own appearance count: a starter or substitute
+    in the lineup (not one only called up), or anyone with a goal, assist or
+    card, since many matches are entered without a lineup. An own goal is
+    filed under the team it helped, so its scorer belongs to the other side.
+    """
+    people = [r.player for r in m.lineup
+              if r.team_id == team_id and r.role != "called"]
+    people += [s.player_in for s in m.substitutions if s.team_id == team_id]
+    for g in m.goals:
+        if g.is_own_goal:
+            if g.team_id == other_id:
+                people.append(g.scorer)
+        elif g.team_id == team_id:
+            people += [g.scorer, g.assist]
+    people += [c.player for c in m.cards if c.team_id == team_id]
+    return sorted({_name(p) for p in people if p} - {""})
 
 
 def _feed_subs(m: Match, team_id: int) -> list[str]:

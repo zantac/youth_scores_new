@@ -103,6 +103,8 @@ function parseMatch(j: Record<string, unknown>): Match {
     subs:        parseSubs(j.subs),
     homeSquad:   parseList(j.home_squade),
     awaySquad:   parseList(j.away_squade),
+    homePlayed:  parseList(j.home_played),
+    awayPlayed:  parseList(j.away_played),
     stage:       String(j.stage ?? ''),
     stageId:     String(j.stage_id ?? ''),
   };

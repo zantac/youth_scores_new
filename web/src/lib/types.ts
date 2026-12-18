@@ -144,6 +144,9 @@ export interface Match {
   subs: MatchSub[];
   homeSquad: string[];
   awaySquad: string[];
+  /** Players who took part (lineup, or a goal/assist/card), for the scorers' tie-break. */
+  homePlayed?: string[];
+  awayPlayed?: string[];
   stage: string;
   /** The stage the match is filed under ('' from an older feed). */
   stageId: string;
