@@ -8,6 +8,7 @@ import {
   apiCompetition, apiStages, apiCreateStage, apiUpdateStage, apiDeleteStage,
   apiCreateGroup, apiUpdateGroup, apiDeleteGroup, apiMoveGroup,
   apiGroupTeams, apiAddGroupTeams, apiRemoveGroupTeam, apiCompTeamsManage,
+  apiStageTeams, apiAddStageTeams, apiRemoveStageTeam,
   STAGE_TYPE_LABEL,
   type MComp, type MStage, type MGroup, type MGroupTeam, type MTeam, type StageType,
 } from '@/lib/adminApi';
@@ -97,7 +98,37 @@ function TeamLabel({ t, className }: { t: MTeam; className?: string }) {
 function GroupTeams({ token, group, compTeams, onChanged }: {
   token: string; group: MGroup; compTeams: MTeam[]; onChanged: () => void;
 }) {
-  const [items, setItems] = useState<MGroupTeam[]>([]);
+  const load = useCallback(() => apiGroupTeams(token, group.id), [token, group.id]);
+  return (
+    <TeamListEditor<MGroupTeam> compTeams={compTeams} onChanged={onChanged} load={load}
+      add={ids => apiAddGroupTeams(token, group.id, ids)}
+      remove={gt => apiRemoveGroupTeam(token, gt.group_team_id)}
+      itemKey={gt => gt.group_team_id} empty="لا توجد فرق في المجموعة" />
+  );
+}
+
+// The teams of a league / knockout stage without groups. Empty means every team
+// of the competition, which is what a first stage usually wants.
+function StageTeams({ token, stage, compTeams, onChanged }: {
+  token: string; stage: MStage; compTeams: MTeam[]; onChanged: () => void;
+}) {
+  const load = useCallback(() => apiStageTeams(token, stage.id), [token, stage.id]);
+  return (
+    <TeamListEditor<MTeam> compTeams={compTeams} onChanged={onChanged} load={load}
+      add={ids => apiAddStageTeams(token, stage.id, ids)}
+      remove={t => apiRemoveStageTeam(token, stage.id, t.id)}
+      itemKey={t => t.id} empty="لم تُحدَّد فرق — تشارك كل فرق البطولة" />
+  );
+}
+
+// Pick teams from the competition into a list (a group, or a stage), with a
+// search and tick-to-add. Shared by GroupTeams and StageTeams.
+function TeamListEditor<T extends MTeam>({ compTeams, onChanged, load, add, remove: removeItem, itemKey, empty }: {
+  compTeams: MTeam[]; onChanged: () => void;
+  load: () => Promise<T[]>; add: (ids: number[]) => Promise<unknown>;
+  remove: (item: T) => Promise<unknown>; itemKey: (item: T) => number; empty: string;
+}) {
+  const [items, setItems] = useState<T[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -105,8 +136,8 @@ function GroupTeams({ token, group, compTeams, onChanged }: {
   // kept across searches, so several can be found one by one and added at once.
   const [q, setQ] = useState('');
   const reload = useCallback(() => {
-    apiGroupTeams(token, group.id).then(setItems).catch(() => {});
-  }, [token, group.id]);
+    load().then(setItems).catch(() => {});
+  }, [load]);
   useEffect(() => { reload(); }, [reload]);
 
   const toggle = (id: number) =>
@@ -115,11 +146,15 @@ function GroupTeams({ token, group, compTeams, onChanged }: {
   const addSelected = async () => {
     if (!selected.size) return;
     setErr(null); setBusy(true);
-    try { await apiAddGroupTeams(token, group.id, [...selected]); setSelected(new Set()); setQ(''); reload(); onChanged(); }
+    try { await add([...selected]); setSelected(new Set()); setQ(''); reload(); onChanged(); }
     catch (e) { setErr(e instanceof Error ? e.message : 'خطأ'); }
     finally { setBusy(false); }
   };
-  const remove = async (gt: MGroupTeam) => { await apiRemoveGroupTeam(token, gt.group_team_id); reload(); onChanged(); };
+  const remove = async (item: T) => {
+    setErr(null);
+    try { await removeItem(item); reload(); onChanged(); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'خطأ'); }
+  };
 
   const taken = new Set(items.map(i => i.id));
   const available = compTeams.filter(t => !taken.has(t.id));
@@ -164,11 +199,11 @@ function GroupTeams({ token, group, compTeams, onChanged }: {
       )}
       <Err e={err} />
       {items.length === 0 ? (
-        <p className="text-hint text-[11px] text-center py-2">لا توجد فرق في المجموعة</p>
+        <p className="text-hint text-[11px] text-center py-2">{empty}</p>
       ) : (
         <div className="space-y-1">
           {items.map(t => (
-            <div key={t.group_team_id} className="flex items-center gap-2 bg-darkBg border border-bdr rounded-lg px-3 py-1.5">
+            <div key={itemKey(t)} className="flex items-center gap-2 bg-darkBg border border-bdr rounded-lg px-3 py-1.5">
               {t.logo && <img src={t.logo} alt="" className="w-5 h-5 object-contain flex-shrink-0" />}
               <TeamLabel t={t} className="flex-1" />
               <button onClick={() => remove(t)} className="text-loss text-[11px] font-bold">إزالة</button>
@@ -186,6 +221,7 @@ function StageCard({ token, stage, compTeams, onChanged }: {
 }) {
   const [editing, setEditing] = useState(false);
   const [openGroup, setOpenGroup] = useState<number | null>(null);
+  const [openTeams, setOpenTeams] = useState(false);
   const [addingGroup, setAddingGroup] = useState(false);
   const [gname, setGname] = useState('');
   const [editGroupId, setEditGroupId] = useState<number | null>(null);
@@ -251,11 +287,27 @@ function StageCard({ token, stage, compTeams, onChanged }: {
       </div>
       <Err e={err} />
 
+      {/* A league or knockout stage without groups can name its teams (the top
+          six, the last eight). None named = every team of the competition. */}
+      {stage.type !== 'group' && stage.groups.length === 0 && (
+        <div className="space-y-2 pt-2 border-t border-bdr/50">
+          <button onClick={() => setOpenTeams(o => !o)} className="w-full flex items-center gap-2 text-start">
+            <span className="text-aqua text-xs">{openTeams ? '▾' : '▸'}</span>
+            <span className="text-teal text-[11px] font-bold">فرق المرحلة</span>
+            <span className="text-hint text-[10px]">
+              {(stage.team_count ?? 0) > 0 ? `(${stage.team_count} فريق)` : '(كل فرق البطولة)'}
+            </span>
+          </button>
+          {openTeams && <StageTeams token={token} stage={stage} compTeams={compTeams} onChanged={onChanged} />}
+        </div>
+      )}
+
       {stage.type !== 'knockout' && (
         <div className="space-y-2 pt-2 border-t border-bdr/50">
           <div className="flex items-center justify-between">
             <p className="text-teal text-[11px] font-bold">المجموعات</p>
-            {!addingGroup && <button onClick={() => setAddingGroup(true)} className="text-aqua text-[11px] font-bold">+ مجموعة</button>}
+            {/* Groups or a team list, not both: they'd disagree on who plays. */}
+            {!addingGroup && !(stage.team_count ?? 0) && <button onClick={() => setAddingGroup(true)} className="text-aqua text-[11px] font-bold">+ مجموعة</button>}
           </div>
           {addingGroup && (
             <div className="flex gap-2">
@@ -265,7 +317,11 @@ function StageCard({ token, stage, compTeams, onChanged }: {
             </div>
           )}
           {stage.groups.length === 0 && !addingGroup && (
-            <p className="text-hint text-[11px]">بدون مجموعات — جدول واحد لكل فرق المرحلة</p>
+            <p className="text-hint text-[11px]">
+              {(stage.team_count ?? 0) > 0
+                ? 'بدون مجموعات — جدول واحد لفرق المرحلة المحددة أعلاه'
+                : 'بدون مجموعات — جدول واحد لكل فرق المرحلة'}
+            </p>
           )}
           {stage.groups.map((g, i) => (
             <div key={g.id} className="bg-darkBg/50 border border-bdr rounded-xl p-2.5">

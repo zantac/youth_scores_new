@@ -6,7 +6,9 @@ from types import SimpleNamespace
 
 from sqlalchemy.orm import joinedload
 
-from app.models import Competition, CompetitionTeam, Group, GroupTeam, Match, Stage, Team
+from app.models import (
+    Competition, CompetitionTeam, Group, GroupTeam, Match, Stage, StageTeam, Team,
+)
 from app.services.standings import calculate
 
 
@@ -135,6 +137,72 @@ def _tables_without_groups(matches, teams, docked, stages: list[Stage]) -> list[
     return out
 
 
+def stage_team_lists(competition_id: int) -> dict[int, set[int]]:
+    """stage_id -> its chosen teams, for the competition's stages that have a
+    list (StageTeam). Stages without one are absent."""
+    out: dict[int, set[int]] = {}
+    for sid, tid in (StageTeam.query.join(Stage, Stage.id == StageTeam.stage_id)
+                     .filter(Stage.competition_id == competition_id)
+                     .with_entities(StageTeam.stage_id, StageTeam.team_id)):
+        out.setdefault(sid, set()).add(tid)
+    return out
+
+
+def _stage_unit(stage: Stage) -> SimpleNamespace:
+    """A league stage's team list, standing in for a group: its table is named
+    after the stage and filed under it."""
+    return SimpleNamespace(
+        id=None, stage=stage, stage_id=stage.id,
+        name_ar=stage.name_ar or stage.name_en or f"المرحلة {stage.stage_order}",
+        name_en=stage.name_en or stage.name_ar or f"Stage {stage.stage_order}",
+    )
+
+
+def _tables_with_stage_lists(matches, teams, docked, stages: list[Stage],
+                             listed: dict[int, set[int]]) -> list[dict]:
+    """Tables for a competition without groups where some league stages name
+    their teams.
+
+    Stages run together as before (a stage that carries its points joins the
+    run before it), except that a stage with a team list always opens its own
+    table. That table holds just its teams and, when the stage carries its
+    points, counts their earlier matches too -- back to the last stage that
+    started from zero -- so they keep their points and goals. A stage that
+    starts from zero counts only its own matches (and any later stages that
+    carry on from it). Every table is filed under a stage, so the clients give
+    each stage its own tab.
+    """
+    runs: list[list[Stage]] = []
+    for s in stages:
+        if runs and s.carries_points and s.id not in listed:
+            runs[-1].append(s)
+        else:
+            runs.append([s])
+    out = []
+    for run in runs:
+        first = run[0]
+        ids = {s.id for s in run}
+        if first.id in listed:
+            counted = set(ids)
+            if first.carries_points:
+                for s in reversed([s for s in stages if s.stage_order < first.stage_order]):
+                    counted.add(s.id)
+                    if not s.carries_points:
+                        break
+            ms = [m for m in matches if m.stage_id in counted]
+            out.append({"group": _stage_unit(first),
+                        "standings": calculate(ms, teams, team_ids=listed[first.id],
+                                               deductions=docked)})
+            continue
+        ms = [m for m in matches if m.stage_id in ids]
+        if not ms:
+            continue
+        played = {t for m in ms for t in (m.home_team_id, m.away_team_id)}
+        out.append({"group": _stage_unit(run[-1]),
+                    "standings": calculate(ms, teams, team_ids=played, deductions=docked)})
+    return out
+
+
 def standings_by_group(
     competition_id: int,
     *,
@@ -143,13 +211,16 @@ def standings_by_group(
     groups: list[Group] | None = None,
     group_team_ids: dict[int, set[int]] | None = None,
     deductions: dict[int, int] | None = None,
+    stage_teams: dict[int, set[int]] | None = None,
 ) -> list[dict]:
     """One table per group, or a single unnamed table when there are no groups
     (see `_tables_without_groups`).
 
     Teams are partitioned by their group, while their matches against everyone
     else still count -- within the stages the group's table covers (see
-    `counted_stage_ids`).
+    `counted_stage_ids`). A league stage without groups that names its teams
+    (StageTeam) gets a table of its own, treated just like a group of that
+    stage; with no such stage, nothing here changes.
 
     All inputs may be passed in pre-loaded: the competition page already fetches
     the teams, matches, groups, group memberships and deductions, so it hands them
@@ -160,10 +231,9 @@ def standings_by_group(
     matches = matches if matches is not None else competition_matches(competition_id)
     groups = groups if groups is not None else groups_of(competition_id)
     docked = deductions if deductions is not None else deductions_of(competition_id)
+    stage_teams = stage_teams if stage_teams is not None else stage_team_lists(competition_id)
 
     stages = league_stages(competition_id)
-    if not groups:
-        return _tables_without_groups(matches, teams, docked, stages)
 
     members = {
         g.id: (group_team_ids.get(g.id, set())
@@ -172,17 +242,34 @@ def standings_by_group(
         for g in groups
     }
     with_groups = {g.stage_id for g in groups if members[g.id]}
+    # League stages with a team list and no groups of their own (groups win).
+    listed = {s.id: stage_teams[s.id] for s in stages
+              if stage_teams.get(s.id) and s.id not in with_groups}
+
+    if not with_groups:
+        if listed:
+            return _tables_with_stage_lists(matches, teams, docked, stages, listed)
+        if not groups:
+            return _tables_without_groups(matches, teams, docked, stages)
+
+    # Each listed stage is one more "group", placed in stage order among them.
+    units: list[tuple] = [(g, members[g.id]) for g in groups]
+    if listed:
+        by_id = {s.id: s for s in stages}
+        units += [(_stage_unit(by_id[sid]), ids) for sid, ids in listed.items()]
+        units.sort(key=lambda u: u[0].stage.stage_order)  # stable: groups keep their order
+        with_groups |= set(listed)
 
     out = []
     grouped: set[int] = set()
-    for g in groups:
-        ids = members[g.id]
+    for g, ids in units:
         if not ids:
             continue
         grouped |= ids
         counted = counted_stage_ids(g.stage, stages, with_groups)
+        real = isinstance(g, Group)
         ms = [m for m in matches if m.stage_id in counted
-              or (g.stage.carries_points and _moved_from_group(m, g, ids, groups))]
+              or (real and g.stage.carries_points and _moved_from_group(m, g, ids, groups))]
         out.append(
             {"group": g,
              "standings": calculate(ms, teams, team_ids=ids, deductions=docked)}

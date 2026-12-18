@@ -1,6 +1,29 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { apiGroupTeams } from './adminApi';
+import { apiGroupTeams, apiStageTeams } from './adminApi';
+
+/**
+ * The team ids chosen for a league / knockout stage, the same way: `ids` null
+ * means no list (every team plays), `loading` while it is fetched. Only
+ * fetched when the stage says it has a list (`teamCount` > 0).
+ */
+export function useStageTeamIds(
+  token: string, stageId: string | number, teamCount: number,
+): { ids: Set<number> | null; loading: boolean } {
+  const [ids, setIds] = useState<Set<number> | null>(null);
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    const sid = Number(stageId);
+    if (!sid || teamCount <= 0) { setIds(null); setLoading(false); return; }
+    let alive = true;
+    setIds(null); setLoading(true);
+    apiStageTeams(token, sid)
+      .then(ts => { if (alive) { setIds(ts.length ? new Set(ts.map(t => t.id)) : null); setLoading(false); } })
+      .catch(() => { if (alive) { setIds(null); setLoading(false); } });
+    return () => { alive = false; };
+  }, [token, stageId, teamCount]);
+  return { ids, loading };
+}
 
 /**
  * The team ids registered in a competition group, for scoping match-entry team

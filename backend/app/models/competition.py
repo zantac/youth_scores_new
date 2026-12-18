@@ -93,6 +93,11 @@ class Stage(TimestampMixin, db.Model):
     groups: Mapped[list["Group"]] = relationship(
         back_populates="stage", cascade="all, delete-orphan"
     )
+    # The teams taking part in a league or knockout stage that has no groups
+    # (see StageTeam). Empty means every team of the competition, as before.
+    team_entries: Mapped[list["StageTeam"]] = relationship(
+        back_populates="stage", cascade="all, delete-orphan"
+    )
 
     __table_args__ = (
         sa.UniqueConstraint("competition_id", "stage_order", name="uq_stage_order"),
@@ -209,4 +214,34 @@ class GroupTeam(TimestampMixin, db.Model):
     __table_args__ = (
         sa.UniqueConstraint("group_id", "team_id", name="uq_group_team"),
         sa.Index("ix_group_teams_team", "team_id"),
+    )
+
+
+class StageTeam(TimestampMixin, db.Model):
+    """The teams taking part in a league or knockout stage without groups.
+
+    A first stage needs none: with no list it means every team of the
+    competition, as before. A later stage (the top six, the last eight) names
+    its teams here. A league stage with a list gets its own table, which
+    follows the stage's carries_points like a group's does. A stage that has
+    groups uses those instead.
+    """
+
+    __tablename__ = "stage_teams"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    stage_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("stages.id", ondelete="CASCADE"), nullable=False
+    )
+    team_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("teams.id", ondelete="CASCADE"), nullable=False
+    )
+
+    stage: Mapped["Stage"] = relationship(back_populates="team_entries")
+    team: Mapped["Team"] = relationship()
+
+    __table_args__ = (
+        sa.UniqueConstraint("stage_id", "team_id", name="uq_stage_team"),
+        sa.Index("ix_stage_teams_team", "team_id"),
     )

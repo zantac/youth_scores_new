@@ -359,9 +359,10 @@ def _standings_blocks(
     ):
         g = blk["group"]
         # Groups of different stages may share a name (stage 1 and stage 2 both
-        # have «المجموعة الأولى»), so the stage tells their tables apart. Absent
-        # for the tables of a competition without groups.
-        st = g.stage if isinstance(g, Group) else None
+        # have «المجموعة الأولى»), so the stage tells their tables apart. A
+        # stage's own table (its chosen teams) carries its stage too. Absent for
+        # the tables of a competition without groups or team lists.
+        st = getattr(g, "stage", None) if g else None
         blocks.append({
             "group": _loc(g.name_ar, g.name_en) if g else None,
             "stage": ({"id": str(st.id), "name": _loc(st.name_ar, st.name_en),

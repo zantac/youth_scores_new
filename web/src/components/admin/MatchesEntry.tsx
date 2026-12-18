@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import CompetitionSelect from './CompetitionSelect';
 import ImportFromPhoto from './ImportFromPhoto';
-import { useGroupTeamIds } from '@/lib/useGroupTeamIds';
+import { useGroupTeamIds, useStageTeamIds } from '@/lib/useGroupTeamIds';
 import { todayStr } from '@/lib/utils';
 import {
   apiCompetitions, apiCompetitionTeams, apiCompetitionMatches, apiTeamPlayers, apiMatchVenues,
@@ -579,11 +579,16 @@ function NewMatch({ token, cid, teams, stages, venues, onDone }: { token: string
   // in that group, so a group match must pick from its own teams, not the whole
   // competition. Falls back to all teams for a flat stage (no group).
   const { ids: groupTeamIds, loading: groupTeamsLoading } = useGroupTeamIds(token, f.group_id);
-  // Filtered to the group once loaded; empty (not all-teams) while the group's
-  // set is in flight, so an out-of-group team can't be picked in that window.
-  const teamChoices = groupTeamIds
-    ? teams.filter(t => groupTeamIds.has(t.id))
-    : (groupTeamsLoading ? [] : teams);
+  // A league / knockout stage that names its teams scopes the pickers the same
+  // way (a group, when picked, is narrower still).
+  const { ids: stageTeamIds, loading: stageTeamsLoading } =
+    useStageTeamIds(token, f.stage_id, selectedStage?.team_count ?? 0);
+  // Filtered to the group / stage once loaded; empty (not all-teams) while a
+  // set is in flight, so an outside team can't be picked in that window.
+  const scope = groupTeamIds ?? stageTeamIds;
+  const teamChoices = scope
+    ? teams.filter(t => scope.has(t.id))
+    : (groupTeamsLoading || stageTeamsLoading ? [] : teams);
   const teamOpts = <>{teamChoices.map(t => <option key={t.id} value={t.id}>{teamLabel(t)}</option>)}</>;
   return (
     <div className="bg-cardBg2 border border-aqua/30 rounded-2xl p-4 space-y-3">

@@ -192,6 +192,7 @@ def register_commands(app):
             GroupTeam,
             Match,
             PlayerTeam,
+            StageTeam,
             Team,
             TeamCoach,
         )
@@ -239,6 +240,12 @@ def register_commands(app):
                 else:
                     gt.team_id = d.id
                     gt_moved += 1
+            # stage_teams: the same UNIQUE(stage, team) rule.
+            for st in StageTeam.query.filter_by(team_id=s.id).all():
+                if StageTeam.query.filter_by(stage_id=st.stage_id, team_id=d.id).first():
+                    db.session.delete(st)
+                else:
+                    st.team_id = d.id
             pt = PlayerTeam.query.filter_by(team_id=s.id).update(
                 {PlayerTeam.team_id: d.id}, synchronize_session=False
             )

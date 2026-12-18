@@ -219,6 +219,8 @@ class MStage {
   final bool carriesPoints;
   final int matchCount;
   final List<MGroup> groups;
+  /// Teams chosen for a league / knockout stage without groups (0 = every team).
+  final int teamCount;
   const MStage({
     required this.id,
     required this.competitionId,
@@ -229,6 +231,7 @@ class MStage {
     required this.carriesPoints,
     required this.matchCount,
     this.groups = const [],
+    this.teamCount = 0,
   });
 
   String name(bool isAr) => (isAr ? nameAr : nameEn) ?? nameAr ?? nameEn ?? '';
@@ -246,6 +249,7 @@ class MStage {
             .whereType<Map>()
             .map((e) => MGroup.fromJson(e.cast<String, dynamic>()))
             .toList(),
+        teamCount: _i(j['team_count']),
       );
 }
 
