@@ -1154,6 +1154,108 @@ def bracket():
     return jsonify(cache.get_or_compute(f"t3:bracket:{comp_id}:{age_id}", 15, build))
 
 
+def _clean_sheet_keepers(matches) -> list[tuple["Tla3bnyMatch", int, int]]:
+    """(match, team_id, keeper player_id) for every keeper credited with a
+    clean sheet in `matches` — one row per keeper, so a match can give two.
+
+    The keeper is the team's starter in the GK slot of its lineup (every
+    tla3bny match has one), and also whoever replaced him: the player who came
+    on in the same minute the keeper went off (paired like the match page
+    pairs substitutions), following the chain if that one is replaced too.
+    A clean sheet means the opponent scored nothing, counting extra time when
+    it was played; a shootout doesn't count. A team with no GK starter in its
+    lineup gets no keeper credited.
+    """
+    played = [m for m in matches
+              if m.status in _FINISHED and m.home_score is not None and m.away_score is not None]
+    if not played:
+        return []
+    keeper: dict[tuple[int, int], int] = {}
+    for mid, tid, pid, slot in (
+        db.session.query(Tla3bnyLineup.match_id, Tla3bnyLineup.team_id,
+                         Tla3bnyLineupSlot.player_id, Tla3bnyLineupSlot.position_slot)
+        .join(Tla3bnyLineupSlot, Tla3bnyLineupSlot.lineup_id == Tla3bnyLineup.id)
+        .filter(Tla3bnyLineup.match_id.in_([m.id for m in played]),
+                Tla3bnyLineupSlot.player_id.isnot(None),
+                Tla3bnyLineupSlot.is_substitute.is_(False))
+        .all()
+    ):
+        if (slot or "").strip().upper() == "GK":
+            keeper.setdefault((mid, tid), pid)
+
+    # Who replaced whom, per (match, team). Paired exactly as the match page
+    # pairs them: each "in", in the order recorded, takes the first unpaired
+    # "out" of the same team and minute.
+    subs = (
+        db.session.query(Tla3bnyMatchEvent)
+        .filter(Tla3bnyMatchEvent.match_id.in_([m.id for m in played]),
+                Tla3bnyMatchEvent.event_type.in_(["substitution_in", "substitution_out"]),
+                Tla3bnyMatchEvent.player_id.isnot(None))
+        .order_by(Tla3bnyMatchEvent.id)
+        .all()
+    )
+    replaced_by: dict[tuple[int, int], dict[int, int]] = defaultdict(dict)  # out pid -> in pid
+    used: set[int] = set()
+    for ev_in in (e for e in subs if e.event_type == "substitution_in"):
+        ev_out = next((o for o in subs if o.event_type == "substitution_out"
+                       and o.match_id == ev_in.match_id and o.team_id == ev_in.team_id
+                       and o.minute == ev_in.minute and o.id not in used), None)
+        if ev_out is not None:
+            used.add(ev_out.id)
+            replaced_by[(ev_in.match_id, ev_in.team_id)].setdefault(
+                ev_out.player_id, ev_in.player_id)
+
+    def keepers_of(key: tuple[int, int]) -> list[int]:
+        """The starting keeper, then each keeper who replaced the last one."""
+        current = keeper.get(key)
+        chain: list[int] = []
+        while current and current not in chain:
+            chain.append(current)
+            current = replaced_by.get(key, {}).get(current)
+        return chain
+
+    out = []
+    for m in played:
+        home = m.home_score_et if m.home_score_et is not None else m.home_score
+        away = m.away_score_et if m.away_score_et is not None else m.away_score
+        for tid, conceded in ((m.home_team_id, away), (m.away_team_id, home)):
+            if conceded == 0:
+                out.extend((m, tid, pid) for pid in keepers_of((m.id, tid)))
+    return out
+
+
+def _clean_sheet_board(comp_id: int, age_id: int | None, cage_id: int | None) -> list[dict]:
+    """Goalkeepers by clean sheets for a (competition, age|cage), shaped like
+    the other /analysis boards; team_name is the side he kept them for."""
+    q = Tla3bnyMatch.query.filter(Tla3bnyMatch.competition_id == comp_id,
+                                  Tla3bnyMatch.status.in_(_FINISHED))
+    q = (q.filter(Tla3bnyMatch.competition_age_id == cage_id) if cage_id
+         else q.filter(Tla3bnyMatch.age_category_id == age_id))
+    counts: dict[int, int] = defaultdict(int)
+    team_of: dict[int, int] = {}
+    for _m, tid, pid in _clean_sheet_keepers(q.all()):
+        counts[pid] += 1
+        team_of.setdefault(pid, tid)
+    if not counts:
+        return []
+    players = {p.id: p for p in Tla3bnyPlayer.query.filter(Tla3bnyPlayer.id.in_(counts))}
+    teams = {t.id: t for t in Tla3bnyTeam.query.filter(Tla3bnyTeam.id.in_(set(team_of.values())))}
+    rows = []
+    for pid, n in counts.items():
+        p, t = players.get(pid), teams.get(team_of[pid])
+        if not p:
+            continue
+        rows.append({
+            "player_id": pid, "player_name": p.name, "photo_path": p.photo_path,
+            "team_id": t.id if t else None,
+            "team_name": t.display_name() if t else None,
+            "academy_id": t.academy_id if t else None,
+            "count": n,
+        })
+    rows.sort(key=lambda x: (-x["count"], (x["player_name"] or "").lower()))
+    return rows
+
+
 @tla3bny_bp.get("/analysis")
 def analysis():
     comp_id = request.args.get("competition_id", type=int)
@@ -1164,7 +1266,10 @@ def analysis():
             "competition_id and age_category_id (or competition_age_id) are required"
         )
 
-    build = lambda: _compute_analysis(comp_id, age_id, cage_id)
+    def build():
+        out = _compute_analysis(comp_id, age_id, cage_id)
+        out["clean_sheets"] = _clean_sheet_board(comp_id, age_id, cage_id)
+        return out
     if _fresh_requested():
         return jsonify(build())
     key = f"t3:analysis:{comp_id}:{cage_id or 0}:{age_id or 0}"
