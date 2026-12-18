@@ -521,6 +521,39 @@ function DonutChart({ decisive, draws, total }: { decisive: number; draws: numbe
   );
 }
 
+type RoundGoals = { round: string; goals: number; matches: number };
+
+/** The round(s) with the most and the fewest goals. Only rounds that are fully
+ *  played count (no match still to come or live; postponed and cancelled ones
+ *  don't hold a round open), so a half-played round isn't called the lowest.
+ *  Ties list every round; `low` is empty when it would repeat `top`. Mirrors
+ *  youthscores' roundGoalExtremes. */
+function roundGoalExtremes(matches: TMatch[]): { top: RoundGoals[]; low: RoundGoals[] } {
+  const byRound = new Map<string, RoundGoals & { open: boolean }>();
+  for (const m of matches) {
+    const round = (m.round ?? '').trim();
+    if (!round) continue;
+    const r = byRound.get(round) ?? { round, goals: 0, matches: 0, open: false };
+    byRound.set(round, r);
+    if (m.status === 'completed' || m.status === 'finished') {
+      if (m.home_score == null || m.away_score == null) continue;
+      r.goals += m.home_score + m.away_score;
+      r.matches++;
+    } else if (m.status !== 'postponed' && m.status !== 'cancelled') {
+      r.open = true;
+    }
+  }
+  const done = [...byRound.values()].filter(r => !r.open && r.matches > 0)
+    .map(({ round, goals, matches }) => ({ round, goals, matches }));
+  if (!done.length) return { top: [], low: [] };
+  const max = Math.max(...done.map(r => r.goals));
+  const min = Math.min(...done.map(r => r.goals));
+  return {
+    top: done.filter(r => r.goals === max),
+    low: min === max ? [] : done.filter(r => r.goals === min),
+  };
+}
+
 function StatsTab({ compId, ageId, cageId }: { compId: number; ageId: number; cageId?: number }) {
   const tt = useTT();
   const [sub, setSub] = useState(0);
@@ -557,6 +590,9 @@ function StatsTab({ compId, ageId, cageId }: { compId: number; ageId: number; ca
   const worstAttack  = useMemo(() => { const s = [...teamStats].sort((a, b) => a.goalsFor - b.goalsFor);      return s.length ? s.filter(t => t.goalsFor      === s[0].goalsFor)      : []; }, [teamStats]);
   const bestDefense  = useMemo(() => { const s = [...teamStats].sort((a, b) => a.goalsAgainst - b.goalsAgainst); return s.length ? s.filter(t => t.goalsAgainst === s[0].goalsAgainst) : []; }, [teamStats]);
   const worstDefense = useMemo(() => { const s = [...teamStats].sort((a, b) => b.goalsAgainst - a.goalsAgainst); return s.length ? s.filter(t => t.goalsAgainst === s[0].goalsAgainst) : []; }, [teamStats]);
+  // Highest / lowest scoring round. Uses every match, not only played ones, to
+  // tell whether a round is finished.
+  const rounds = useMemo(() => roundGoalExtremes(matches ?? []), [matches]);
 
   const cleanSheets = useMemo(() => {
     const map = new Map<number, { id: number; name: string; logo: string | null; count: number }>();
@@ -701,6 +737,29 @@ function StatsTab({ compId, ageId, cageId }: { compId: number; ageId: number; ca
                     <span className="text-xs text-hint w-20 pt-0.5 flex-shrink-0">{label}</span>
                     <div className="flex-1 space-y-0.5">{teams.map(t => <p key={t.id} className="text-text text-sm">{t.name}</p>)}</div>
                     <span className="text-xs font-bold px-2 py-0.5 rounded-lg flex-shrink-0" style={{ background: `${hex}1a`, color: hex }}>{val} {unit}</span>
+                  </div>
+                ))}
+              </Card>
+            )}
+
+            {rounds.top.length > 0 && (
+              <Card className="p-4 space-y-3">
+                <p className="text-aqua font-bold text-sm">🔢 {tt('الجولات', 'Rounds')}</p>
+                {[
+                  { label: tt('أكثر جولة تهديفًا', 'Most goals'), rows: rounds.top, hex: '#22c55e' },
+                  ...(rounds.low.length ? [{ label: tt('أقل جولة تهديفًا', 'Fewest goals'), rows: rounds.low, hex: '#ef4444' }] : []),
+                ].map(({ label, rows, hex }, i) => (
+                  <div key={label} className={`flex items-start gap-2 ${i > 0 ? 'pt-1 border-t border-bdr' : ''}`}>
+                    <span className="text-xs text-hint w-20 pt-0.5 flex-shrink-0">{label}</span>
+                    <div className="flex-1 space-y-0.5">
+                      {rows.map(r => (
+                        <p key={r.round} className="text-text text-sm">
+                          {/^\d+$/.test(r.round) ? `${tt('الجولة', 'Round')} ${r.round}` : r.round}
+                          <span className="text-hint text-[11px]"> · {r.matches} {tt('مباراة', r.matches === 1 ? 'match' : 'matches')}</span>
+                        </p>
+                      ))}
+                    </div>
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-lg flex-shrink-0" style={{ background: `${hex}1a`, color: hex }}>{rows[0].goals} {tt('هدف', 'Goals')}</span>
                   </div>
                 ))}
               </Card>

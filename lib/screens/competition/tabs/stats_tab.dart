@@ -757,6 +757,8 @@ class _CompStatsPageState extends State<_CompStatsPage> {
     final worstAttackTeams  = byAttack.isNotEmpty  ? byAttack.where((t) => t.goalsFor      == byAttack.last.goalsFor).toList()          : <TeamGoalStat>[];
     final bestDefenseTeams  = byDefense.isNotEmpty ? byDefense.where((t) => t.goalsAgainst == byDefense.first.goalsAgainst).toList()    : <TeamGoalStat>[];
     final worstDefenseTeams = byDefense.isNotEmpty ? byDefense.where((t) => t.goalsAgainst == byDefense.last.goalsAgainst).toList()     : <TeamGoalStat>[];
+    // Uses every match (not only completed) to tell whether a round is done.
+    final rounds = StatsCalculator.roundGoalExtremes(matches);
 
     final locale = l10n.locale;
     final overviewCard = _OverviewShareCard(
@@ -949,6 +951,89 @@ class _CompStatsPageState extends State<_CompStatsPage> {
             ),
           ),
         ],
+
+        // ── Highest / lowest scoring round ───────────────────────────────
+        if (rounds.top.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          _Card(
+            title: '🔢  ${l10n.isAr ? 'الجولات' : 'Rounds'}',
+            child: Column(
+              children: [
+                _RoundRows(
+                  label: l10n.isAr ? 'أكثر جولة تهديفًا' : 'Most goals',
+                  rows: rounds.top,
+                  l10n: l10n,
+                  positive: true,
+                ),
+                if (rounds.low.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Divider(height: 1, color: AppColors.border),
+                  ),
+                  _RoundRows(
+                    label: l10n.isAr ? 'أقل جولة تهديفًا' : 'Fewest goals',
+                    rows: rounds.low,
+                    l10n: l10n,
+                    positive: false,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// One side of the rounds card: the label, the round(s), and their goals.
+class _RoundRows extends StatelessWidget {
+  final String label;
+  final List<RoundGoals> rows;
+  final L10n l10n;
+  final bool positive;
+  const _RoundRows(
+      {required this.label, required this.rows, required this.l10n, required this.positive});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = positive ? AppColors.green : AppColors.red;
+    final isAr = l10n.isAr;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 84,
+          child: Text(label, style: TextStyle(color: AppColors.hint, fontSize: 12)),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final r in rows)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text.rich(TextSpan(children: [
+                    TextSpan(
+                        text: r.label(isAr),
+                        style: TextStyle(color: AppColors.white, fontSize: 13)),
+                    TextSpan(
+                        text: ' · ${r.matches} ${isAr ? 'مباراة' : (r.matches == 1 ? 'match' : 'matches')}',
+                        style: TextStyle(color: AppColors.hint, fontSize: 11)),
+                  ])),
+                ),
+            ],
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text('${rows.first.goals} ${l10n.goals}',
+              style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.bold)),
+        ),
       ],
     );
   }

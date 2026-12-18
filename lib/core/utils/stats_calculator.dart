@@ -28,6 +28,19 @@ class TeamGoalStat {
   }
 }
 
+/// One round's goals over its played matches.
+class RoundGoals {
+  final String round;
+  int goals = 0;
+  int matches = 0;
+  RoundGoals(this.round);
+
+  /// "الجولة 3" for a bare number, the label itself otherwise.
+  String label(bool isAr) => RegExp(r'^\d+$').hasMatch(round.trim())
+      ? '${isAr ? 'الجولة' : 'Round'} ${round.trim()}'
+      : round;
+}
+
 class PlayerStat {
   final String name;
   final String teamId;
@@ -270,6 +283,40 @@ class StatsCalculator {
         goalsAgainst: e.value[1],
       );
     }).toList();
+  }
+
+  /// The round(s) with the most and the fewest goals, by the match's round
+  /// number. Only fully played rounds count (no match still to come or live;
+  /// postponed and cancelled ones don't hold a round open), so a half-played
+  /// round isn't called the lowest. Ties list every round; `low` is empty when
+  /// it would repeat `top`. Mirrors the website's `roundGoalExtremes`.
+  static ({List<RoundGoals> top, List<RoundGoals> low}) roundGoalExtremes(
+      List<Match> matches) {
+    final byRound = <String, RoundGoals>{};
+    final open = <String>{};
+    for (final m in matches) {
+      final round = m.week.trim();
+      if (round.isEmpty) continue;
+      final r = byRound.putIfAbsent(round, () => RoundGoals(round));
+      final st = m.status.toLowerCase();
+      if (m.isCompleted) {
+        if (m.homeScore == null || m.awayScore == null) continue;
+        r.goals += m.homeScore! + m.awayScore!;
+        r.matches++;
+      } else if (st != 'postponed' && st != 'cancelled') {
+        open.add(round);
+      }
+    }
+    final done = byRound.values
+        .where((r) => !open.contains(r.round) && r.matches > 0)
+        .toList();
+    if (done.isEmpty) return (top: <RoundGoals>[], low: <RoundGoals>[]);
+    final max = done.map((r) => r.goals).reduce((a, b) => a > b ? a : b);
+    final min = done.map((r) => r.goals).reduce((a, b) => a < b ? a : b);
+    return (
+      top: done.where((r) => r.goals == max).toList(),
+      low: min == max ? <RoundGoals>[] : done.where((r) => r.goals == min).toList(),
+    );
   }
 
   static List<PlayerStat> cleanSheets(

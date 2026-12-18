@@ -223,6 +223,47 @@ export function teamForm(teamId: string, matches: Match[]): ('W' | 'D' | 'L')[] 
 
 // ── Stats ─────────────────────────────────────────────────────────────────────
 
+export interface RoundGoals { round: string; goals: number; matches: number }
+
+/** The round(s) with the most and the fewest goals. Only rounds that are fully
+ *  played count (no match still to come or live; postponed and cancelled ones
+ *  don't hold a round open), so a half-played round isn't called the lowest.
+ *  Ties list every round. `low` is empty when it would repeat `top`. */
+export function roundGoalExtremes<T extends { status: string; homeScore?: number | null; awayScore?: number | null }>(
+  matches: T[],
+  roundOf: (m: T) => string | null | undefined,
+): { top: RoundGoals[]; low: RoundGoals[] } {
+  const byRound = new Map<string, RoundGoals & { open: boolean }>();
+  for (const m of matches) {
+    const round = (roundOf(m) ?? '').trim();
+    if (!round) continue;
+    const r = byRound.get(round) ?? { round, goals: 0, matches: 0, open: false };
+    byRound.set(round, r);
+    const st = m.status.toLowerCase();
+    if (st === 'completed' || st === 'finished') {
+      if (m.homeScore == null || m.awayScore == null) continue;
+      r.goals += m.homeScore + m.awayScore;
+      r.matches++;
+    } else if (st !== 'postponed' && st !== 'cancelled') {
+      r.open = true;
+    }
+  }
+  const done = [...byRound.values()].filter(r => !r.open && r.matches > 0)
+    .map(({ round, goals, matches }) => ({ round, goals, matches }));
+  if (!done.length) return { top: [], low: [] };
+  const max = Math.max(...done.map(r => r.goals));
+  const min = Math.min(...done.map(r => r.goals));
+  return {
+    top: done.filter(r => r.goals === max),
+    low: min === max ? [] : done.filter(r => r.goals === min),
+  };
+}
+
+/** "الجولة 3" for a bare number, the label itself otherwise ("ربع النهائي"). */
+export function roundName(round: string, isAr: boolean): string {
+  return /^\d+$/.test(round.trim()) ? `${isAr ? 'الجولة' : 'Round'} ${round.trim()}` : round;
+}
+
 const ASSIST_DELIMITERS = ['صناعة الاهداف', 'assists'];
 
 function parseEventList(events: string[], teamId: string, teams: Team[], map: Map<string, PlayerStat>, forScorers: boolean) {

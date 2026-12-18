@@ -18,6 +18,7 @@ import {
   formatMatchDate, todayStr, localize, groupKey, groupLabel, matchesByGroup, sortGroups, teamNameLines, teamNameInline, groupRosterByPosition, safeUrl, cloudinaryUrl,
 } from '@/lib/utils';
 import { competitionDataUrl } from '@/lib/api';
+import { roundGoalExtremes, roundName } from '@/lib/utils';
 import { useDocumentMeta } from '@/lib/useDocumentMeta';
 import EntityLink from '@/components/ui/EntityLink';
 
@@ -615,6 +616,8 @@ function StatsTab({ matches: allMatches, teams, locale, stickyTop, groupOrder, s
   const worstAttackTeams  = useMemo(() => { const s = [...goalStats].sort((a, b) => a.goalsFor      - b.goalsFor);      if (!s.length) return []; return s.filter(t => t.goalsFor      === s[0].goalsFor);      }, [goalStats]);
   const bestDefenseTeams  = useMemo(() => { const s = [...goalStats].sort((a, b) => a.goalsAgainst  - b.goalsAgainst);  if (!s.length) return []; return s.filter(t => t.goalsAgainst  === s[0].goalsAgainst);  }, [goalStats]);
   const worstDefenseTeams = useMemo(() => { const s = [...goalStats].sort((a, b) => b.goalsAgainst  - a.goalsAgainst);  if (!s.length) return []; return s.filter(t => t.goalsAgainst  === s[0].goalsAgainst);  }, [goalStats]);
+  // Highest / lowest scoring round, by the match's round number.
+  const roundExtremes = useMemo(() => roundGoalExtremes(filteredMatches, m => m.week), [filteredMatches]);
 
   const subTabs = [
     { label: isAr ? 'إحصائيات' : 'Overview', icon: '📊' },
@@ -762,6 +765,28 @@ function StatsTab({ matches: allMatches, teams, locale, stickyTop, groupOrder, s
                     <span className="text-xs font-bold px-2 py-0.5 rounded-lg flex-shrink-0" style={{ background: '#ef44441a', color: '#ef4444' }}>{worstDefenseTeams[0].goalsAgainst} {isAr ? 'استقبل' : 'conceded'}</span>
                   </div>
                 )}
+              </div>
+            )}
+            {roundExtremes.top.length > 0 && (
+              <div className="bg-cardBg border border-bdr rounded-xl p-4 space-y-3">
+                <p className="text-aqua font-bold text-sm">🔢 {isAr ? 'الجولات' : 'Rounds'}</p>
+                {[
+                  { label: isAr ? 'أكثر جولة تهديفًا' : 'Most goals', rows: roundExtremes.top, hex: '#22c55e' },
+                  ...(roundExtremes.low.length ? [{ label: isAr ? 'أقل جولة تهديفًا' : 'Fewest goals', rows: roundExtremes.low, hex: '#ef4444' }] : []),
+                ].map(({ label, rows, hex }, i) => (
+                  <div key={label} className={`flex items-start gap-2 ${i > 0 ? 'pt-1 border-t border-bdr' : ''}`}>
+                    <span className="text-xs text-hint w-20 pt-0.5 flex-shrink-0">{label}</span>
+                    <div className="flex-1 space-y-1">
+                      {rows.map(r => (
+                        <p key={r.round} className="text-text text-sm">
+                          {roundName(r.round, isAr)}
+                          <span className="text-hint text-[11px]"> · {r.matches} {isAr ? 'مباراة' : r.matches === 1 ? 'match' : 'matches'}</span>
+                        </p>
+                      ))}
+                    </div>
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-lg flex-shrink-0" style={{ background: `${hex}1a`, color: hex }}>{rows[0].goals} {isAr ? 'هدف' : 'Goals'}</span>
+                  </div>
+                ))}
               </div>
             )}
           </>}
