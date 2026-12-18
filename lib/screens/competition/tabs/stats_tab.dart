@@ -743,6 +743,10 @@ class _CompStatsPageState extends State<_CompStatsPage> {
     final draws = completed
         .where((m) => m.homeScore == m.awayScore)
         .length;
+    // Split of the draws: 0-0 versus draws with goals (1-1, 2-2 …).
+    final goallessDraws = completed
+        .where((m) => m.homeScore == 0 && m.awayScore == 0)
+        .length;
     final wins       = completed.length - draws;
     final goalRate   =
         completed.isEmpty ? 0.0 : totalGoals / completed.length;
@@ -815,6 +819,7 @@ class _CompStatsPageState extends State<_CompStatsPage> {
             child: _DonutMatchResults(
               decisive: wins,
               draws: draws,
+              goallessDraws: goallessDraws,
               l10n: l10n,
             ),
           ),
@@ -1176,11 +1181,13 @@ class _StatPill extends StatelessWidget {
 class _DonutMatchResults extends StatelessWidget {
   final int decisive;
   final int draws;
+  final int goallessDraws;
   final L10n l10n;
 
   const _DonutMatchResults({
     required this.decisive,
     required this.draws,
+    required this.goallessDraws,
     required this.l10n,
   });
 
@@ -1245,10 +1252,72 @@ class _DonutMatchResults extends StatelessWidget {
                 count: draws,
                 pct:   total > 0 ? draws / total : 0.0,
               ),
+              // Split of the draws; each % is of the draws, not of all matches.
+              if (draws > 0) ...[
+                const SizedBox(height: 8),
+                _DrawSplitRow(
+                  label: l10n.scoreDrawsLabel,
+                  count: draws - goallessDraws,
+                  pct:   (draws - goallessDraws) / draws,
+                ),
+                const SizedBox(height: 4),
+                _DrawSplitRow(
+                  label: l10n.goallessDrawsLabel,
+                  count: goallessDraws,
+                  pct:   goallessDraws / draws,
+                ),
+              ],
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+/// A smaller, indented row under the draws legend row.
+class _DrawSplitRow extends StatelessWidget {
+  final String label;
+  final int    count;
+  final double pct;
+
+  const _DrawSplitRow({
+    required this.label,
+    required this.count,
+    required this.pct,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 18),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(color: AppColors.teal, fontSize: 11),
+            ),
+          ),
+          Text(
+            '$count',
+            style: TextStyle(
+              color:      AppColors.white,
+              fontWeight: FontWeight.bold,
+              fontSize:   13,
+            ),
+          ),
+          const SizedBox(width: 6),
+          SizedBox(
+            width: 36,
+            child: Text(
+              '${(pct * 100).round()}%',
+              textAlign: TextAlign.end,
+              style: TextStyle(color: AppColors.hint, fontSize: 10),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

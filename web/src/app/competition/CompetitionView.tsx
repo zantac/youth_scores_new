@@ -609,6 +609,8 @@ function StatsTab({ matches: allMatches, teams, locale, stickyTop, groupOrder, s
   const homeWins      = useMemo(() => completed.filter(m => m.homeScore != null && m.homeScore  > m.awayScore!).length, [completed]);
   const awayWins      = useMemo(() => completed.filter(m => m.awayScore != null && m.awayScore  > m.homeScore!).length, [completed]);
   const draws         = useMemo(() => completed.filter(m => m.homeScore === m.awayScore).length, [completed]);
+  // Split of the draws: 0-0 versus draws with goals (1-1, 2-2 …).
+  const goallessDraws = useMemo(() => completed.filter(m => m.homeScore === 0 && m.awayScore === 0).length, [completed]);
   const goalRate      = completed.length ? (totalGoals / completed.length).toFixed(1) : '0.0';
   const penTotals     = useMemo(() => penaltyTotals(completed), [completed]);
   const goalStats     = useMemo(() => teamGoalStats(completed, teams), [completed, teams]);
@@ -678,6 +680,21 @@ function StatsTab({ matches: allMatches, teams, locale, stickyTop, groupOrder, s
                       </div>
                     );
                   })}
+                  {/* Split of the draws; each % is of the draws, not of all matches. */}
+                  {draws > 0 && (
+                    <div className="ps-5 space-y-1.5 border-s border-bdr ms-1.5">
+                      {[
+                        { label: isAr ? 'تعادل إيجابي' : 'Score draw',     count: draws - goallessDraws },
+                        { label: isAr ? 'تعادل سلبي 0-0' : 'Goalless 0-0', count: goallessDraws },
+                      ].map(({ label, count }) => (
+                        <div key={label} className="flex items-center gap-2">
+                          <span className="flex-1 text-teal text-xs">{label}</span>
+                          <span className="font-bold text-xs text-text tnum">{count}</span>
+                          <span className="text-hint text-[11px] w-8 text-end">{Math.round(count / draws * 100)}%</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

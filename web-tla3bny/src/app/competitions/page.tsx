@@ -571,6 +571,8 @@ function StatsTab({ compId, ageId, cageId }: { compId: number; ageId: number; ca
   const goals      = useMemo(() => played.reduce((s, m) => s + (m.home_score ?? 0) + (m.away_score ?? 0), 0), [played]);
   const decisive   = useMemo(() => played.filter(m => m.home_score !== m.away_score).length, [played]);
   const draws      = useMemo(() => played.filter(m => m.home_score === m.away_score && m.home_score != null).length, [played]);
+  // Split of the draws: 0-0 versus draws with goals (1-1, 2-2 …).
+  const goallessDraws = useMemo(() => played.filter(m => m.home_score === 0 && m.away_score === 0).length, [played]);
   const goalRate   = played.length ? (goals / played.length).toFixed(1) : '0.0';
 
   type TeamStat = { id: number; name: string; goalsFor: number; goalsAgainst: number };
@@ -679,6 +681,21 @@ function StatsTab({ compId, ageId, cageId }: { compId: number; ageId: number; ca
                       </div>
                     );
                   })}
+                  {/* Split of the draws; each % is of the draws, not of all matches. */}
+                  {draws > 0 && (
+                    <div className="ps-5 space-y-1.5 border-s border-bdr ms-1.5">
+                      {[
+                        { label: tt('تعادل إيجابي', 'Score draw'),     count: draws - goallessDraws },
+                        { label: tt('تعادل سلبي 0-0', 'Goalless 0-0'), count: goallessDraws },
+                      ].map(({ label, count }) => (
+                        <div key={label} className="flex items-center gap-2">
+                          <span className="flex-1 text-teal text-xs">{label}</span>
+                          <span className="font-bold text-xs text-text tnum">{count}</span>
+                          <span className="text-hint text-[11px] w-8 text-end">{Math.round(count / draws * 100)}%</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </Card>
