@@ -445,6 +445,20 @@ def enter_result(match_id: int):
             if any(pid not in on_field for pid in outs):
                 return _err("اللاعب الخارج يجب أن يكون في أرض الملعب", 400)
 
+        # A player sent off can't be part of a later substitution, in or out.
+        # This needs no lineup. Minute-aware, since events are entered out of
+        # order: only a sub at or after the sending-off (or one where either
+        # minute is missing) is refused.
+        for tid in valid_team_ids:
+            sent_off = _sent_off_minutes(events, tid)
+            for e in sub_evs:
+                pid = _int(e.get("player_id"))
+                if _int(e.get("team_id")) != tid or pid not in sent_off:
+                    continue
+                at, minute = sent_off[pid], _int(e.get("minute"))
+                if at is None or minute is None or minute >= at:
+                    return _err("لا يمكن تبديل لاعب بعد طرده", 400)
+
     old_scores = _score_tuple(match)
     old_goals = _goal_counts(match.events)
 
@@ -571,6 +585,33 @@ def enter_result(match_id: int):
 def _score_tuple(match: "Tla3bnyMatch") -> tuple:
     return (match.home_score, match.away_score, match.home_score_et,
             match.away_score_et, match.home_score_pen, match.away_score_pen)
+
+
+def _sent_off_minutes(events: list[dict], team_id: int) -> dict[int, int | None]:
+    """player_id -> the minute he was sent off (None when that card has no
+    minute): a red, a second yellow, or his second plain yellow. Read from a
+    result body's events. Mirrors sentOffMinutes in the match page."""
+    cards = [
+        e for e in events
+        if e.get("event_type") in ("yellow", "second_yellow", "red")
+        and _int(e.get("team_id")) == team_id
+        and _int(e.get("player_id")) is not None
+        and _int(e.get("coach_id")) is None
+    ]
+    # Time order, with no minute last, so "second yellow" means the later one.
+    cards.sort(key=lambda e: (_int(e.get("minute")) if _int(e.get("minute")) is not None else 999))
+    out: dict[int, int | None] = {}
+    yellows: dict[int, int] = defaultdict(int)
+    for e in cards:
+        pid = _int(e.get("player_id"))
+        if pid in out:
+            continue
+        if e.get("event_type") == "yellow":
+            yellows[pid] += 1
+            if yellows[pid] < 2:
+                continue
+        out[pid] = _int(e.get("minute"))
+    return out
 
 
 def _goal_counts(events) -> dict[int, int]:
