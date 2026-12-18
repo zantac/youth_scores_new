@@ -480,6 +480,8 @@ export interface MStage {
   name_ar: string | null; name_en: string | null;
   stage_order: number; type: StageType; carries_points: boolean;
   match_count: number; groups: MGroup[];
+  /** Teams chosen for a league / knockout stage without groups (0 = every team). */
+  team_count?: number;
 }
 export interface MGroupTeam extends MTeam { group_team_id: number }
 
@@ -500,6 +502,10 @@ export const apiAddGroupTeam = (t: string, gid: number, teamId: number) => send<
 // Add several teams to a group at once (skips ones already in / not registered).
 export const apiAddGroupTeams = (t: string, gid: number, teamIds: number[]) => send<{ teams: MGroupTeam[] }>(t, 'POST', `/api/admin/groups/${gid}/teams`, { team_ids: teamIds }).then(d => d.teams);
 export const apiRemoveGroupTeam = (t: string, gtid: number) => send<{ deleted: number }>(t, 'DELETE', `/api/admin/group-teams/${gtid}`);
+// The teams of a league / knockout stage without groups (none = every team).
+export const apiStageTeams = (t: string, sid: number) => get<{ teams: MTeam[] }>(t, `/api/admin/stages/${sid}/teams`).then(d => d.teams);
+export const apiAddStageTeams = (t: string, sid: number, teamIds: number[]) => send<{ added: number[] }>(t, 'POST', `/api/admin/stages/${sid}/teams`, { team_ids: teamIds });
+export const apiRemoveStageTeam = (t: string, sid: number, tid: number) => send<{ deleted: number }>(t, 'DELETE', `/api/admin/stages/${sid}/teams/${tid}`);
 
 export const apiCompTeamsManage = (t: string, cid: number) => get<{ teams: MTeam[] }>(t, `/api/admin/competitions/${cid}/teams-manage`).then(d => d.teams);
 export const apiEnrollTeam = (t: string, cid: number, b: Record<string, unknown>) => send<{ team: MTeam }>(t, 'POST', `/api/admin/competitions/${cid}/teams-manage`, b).then(d => d.team);

@@ -32,6 +32,7 @@ from app.models import (
     PlayerTeam,
     Season,
     Stage,
+    StageTeam,
     Team,
     TeamCoach,
 )
@@ -177,6 +178,8 @@ def _delete_plan(kind: str, oid: int):
             (len(group_ids), "مجموعة"),
             (GroupTeam.query.filter(GroupTeam.group_id.in_(group_ids)).count()
              if group_ids else 0, "فريق داخل مجموعة"),
+            (StageTeam.query.filter(StageTeam.stage_id.in_(stage_ids)).count()
+             if stage_ids else 0, "فريق داخل مرحلة"),
             (CompetitionTeam.query.filter_by(competition_id=oid).count(), "فريق مسجّل"),
         ])
 
@@ -196,6 +199,7 @@ def _delete_plan(kind: str, oid: int):
             (PlayerTeam.query.filter_by(team_id=oid).count(), "لاعب في القائمة"),
             (CompetitionTeam.query.filter_by(team_id=oid).count(), "تسجيل في بطولة"),
             (GroupTeam.query.filter_by(team_id=oid).count(), "عضوية مجموعة"),
+            (StageTeam.query.filter_by(team_id=oid).count(), "مشاركة في مرحلة"),
         ])
 
     return None
@@ -633,6 +637,9 @@ def _stage_dto(s: Stage):
         "groups": [_group_dto(g) for g in
                    Group.query.filter_by(stage_id=s.id)
                    .order_by(Group.sort_order, Group.id).all()],
+        # The teams chosen for a league / knockout stage without groups; empty
+        # means every team of the competition.
+        "team_count": StageTeam.query.filter_by(stage_id=s.id).count(),
     }
 
 
@@ -734,6 +741,10 @@ def create_group(sid: int):
     s = db.session.get(Stage, sid)
     if s is None:
         return jsonify({"error": "المرحلة غير موجودة"}), 404
+    # A stage splits its teams into groups OR lists them directly, not both:
+    # two lists would disagree on who plays in it.
+    if StageTeam.query.filter_by(stage_id=sid).first():
+        return jsonify({"error": "للمرحلة قائمة فرق — أزل فرقها أولًا لتقسيمها إلى مجموعات"}), 409
     j = request.get_json(silent=True) or {}
     if not (_str(j.get("name_ar")) or _str(j.get("name_en"))):
         return jsonify({"error": "اسم المجموعة مطلوب"}), 400
@@ -879,6 +890,65 @@ def delete_group_team(gtid: int):
     return jsonify({"deleted": gtid})
 
 
+# ── stage teams (league / knockout stages without groups) ─────────────────────
+# A first stage needs no list: with none, a stage means every team of the
+# competition. A later one (the top six, the last eight) names its teams here.
+# The list narrows the new-match pickers, and a league stage with one gets its
+# own table (see services.tables).
+
+# Readable by any signed-in admin, like the group list: the new-match form
+# (used by clerks) narrows its team pickers to the stage's teams.
+@manage_bp.get("/api/admin/stages/<int:sid>/teams")
+@auth.login_required
+def list_stage_teams(sid: int):
+    s = db.session.get(Stage, sid)
+    if s is None:
+        return jsonify({"error": "المرحلة غير موجودة"}), 404
+    rows = StageTeam.query.filter_by(stage_id=sid).order_by(StageTeam.id).all()
+    return jsonify({"teams": [
+        _team_dto(t, s.competition_id)
+        for st in rows if (t := db.session.get(Team, st.team_id))
+    ]})
+
+
+@manage_bp.post("/api/admin/stages/<int:sid>/teams")
+@auth.role_required("editor")
+def add_stage_teams(sid: int):
+    """Body {team_ids: [...]}. Teams not entered in the competition, or already
+    in the stage, are skipped."""
+    s = db.session.get(Stage, sid)
+    if s is None:
+        return jsonify({"error": "المرحلة غير موجودة"}), 404
+    if s.type == "group":
+        return jsonify({"error": "مرحلة المجموعات تُقسَّم فرقها على المجموعات"}), 400
+    if Group.query.filter_by(stage_id=sid).first():
+        return jsonify({"error": "للمرحلة مجموعات — أضف الفرق إلى المجموعات"}), 409
+    j = request.get_json(silent=True) or {}
+    entered = {ct.team_id for ct in CompetitionTeam.query.filter_by(competition_id=s.competition_id)}
+    have = {st.team_id for st in StageTeam.query.filter_by(stage_id=sid)}
+    added = []
+    for tid in j.get("team_ids") or []:
+        tid = _int_or_none(tid)
+        if tid is None or tid not in entered or tid in have:
+            continue
+        db.session.add(StageTeam(stage_id=sid, team_id=tid))
+        have.add(tid)
+        added.append(tid)
+    db.session.commit()
+    return jsonify({"added": added}), 201
+
+
+@manage_bp.delete("/api/admin/stages/<int:sid>/teams/<int:tid>")
+@auth.role_required("editor")
+def remove_stage_team(sid: int, tid: int):
+    st = StageTeam.query.filter_by(stage_id=sid, team_id=tid).first()
+    if st is None:
+        return jsonify({"error": "الفريق ليس في هذه المرحلة"}), 404
+    db.session.delete(st)
+    db.session.commit()
+    return jsonify({"deleted": tid})
+
+
 # ── teams (enroll a club into a competition, edit its entry) ──────────────────
 
 def _squad_second_name(t: Team):
@@ -1007,6 +1077,10 @@ def unenroll_team(cid: int, tid: int):
             GroupTeam.query.filter(
                 GroupTeam.team_id == tid, GroupTeam.group_id.in_(group_ids)
             ).delete(synchronize_session=False)
+        # Out of the competition means out of its stages' team lists too.
+        StageTeam.query.filter(
+            StageTeam.team_id == tid, StageTeam.stage_id.in_(stage_ids)
+        ).delete(synchronize_session=False)
 
     db.session.delete(entry)
     db.session.flush()
@@ -1084,6 +1158,7 @@ def delete_team(tid: int):
     # either. Removing them here keeps the delete from leaving orphans.
     CompetitionTeam.query.filter_by(team_id=tid).delete()
     GroupTeam.query.filter_by(team_id=tid).delete()
+    StageTeam.query.filter_by(team_id=tid).delete()
     refusal = _delete_guarded(t, "الفريق", [])
     return refusal or jsonify({"deleted": tid})
 

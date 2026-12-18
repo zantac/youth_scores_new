@@ -258,6 +258,13 @@ class _StageCard extends StatelessWidget {
             icon: Icon(Icons.delete_outline, color: AppColors.red, size: 18),
           ),
         ]),
+        // A league or knockout stage without groups can name its teams (the
+        // top six, the last eight). None named = every team of the competition.
+        if (stage.type != 'group' && stage.groups.isEmpty) ...[
+          const Divider(height: 18),
+          _StageTeamsBlock(
+              api: api, token: token, stage: stage, teams: teams, onChanged: onChanged),
+        ],
         if (stage.type != 'knockout') ...[
           const Divider(height: 18),
           _GroupsBlock(
@@ -270,6 +277,55 @@ class _StageCard extends StatelessWidget {
         ],
       ]),
     );
+  }
+}
+
+class _StageTeamsBlock extends StatefulWidget {
+  final AdminApi api;
+  final String token;
+  final MStage stage;
+  final List<MTeam> teams;
+  final VoidCallback onChanged;
+  const _StageTeamsBlock({
+    required this.api,
+    required this.token,
+    required this.stage,
+    required this.teams,
+    required this.onChanged,
+  });
+
+  @override
+  State<_StageTeamsBlock> createState() => _StageTeamsBlockState();
+}
+
+class _StageTeamsBlockState extends State<_StageTeamsBlock> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final isAr = context.watch<AppProvider>().locale == 'ar';
+    final n = widget.stage.teamCount;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      InkWell(
+        onTap: () => setState(() => _open = !_open),
+        child: Row(children: [
+          Icon(_open ? Icons.expand_more : Icons.chevron_left, size: 18, color: AppColors.aqua),
+          const SizedBox(width: 4),
+          Text(isAr ? 'فرق المرحلة' : 'Stage teams',
+              style: TextStyle(
+                  color: AppColors.teal, fontSize: 11.5, fontWeight: FontWeight.bold)),
+          const SizedBox(width: 6),
+          Text(
+              n > 0
+                  ? (isAr ? '($n فريق)' : '($n teams)')
+                  : (isAr ? '(كل فرق البطولة)' : '(every team)'),
+              style: TextStyle(color: AppColors.hint, fontSize: 10.5)),
+        ]),
+      ),
+      if (_open)
+        _GroupTeams.stage(
+            widget.api, widget.token, widget.stage, widget.teams, widget.onChanged),
+    ]);
   }
 }
 
@@ -356,7 +412,8 @@ class _GroupsBlockState extends State<_GroupsBlock> {
             style: TextStyle(
                 color: AppColors.teal, fontSize: 11.5, fontWeight: FontWeight.bold)),
         const Spacer(),
-        if (!_adding)
+        // Groups or a team list, not both: they'd disagree on who plays.
+        if (!_adding && widget.stage.teamCount == 0)
           TextButton(
             onPressed: () => setState(() => _adding = true),
             style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
@@ -501,32 +558,71 @@ class _GroupsBlockState extends State<_GroupsBlock> {
               ),
             ]),
             if (_openGroup == g.id)
-              _GroupTeams(
-                api: widget.api,
-                token: _token,
-                group: g,
-                compTeams: widget.teams,
-                onChanged: widget.onChanged,
-              ),
+              _GroupTeams.group(widget.api, _token, g, widget.teams, widget.onChanged),
           ]),
         ),
     ]);
   }
 }
 
+/// A team in a group's or a stage's list; [groupTeamId] only for a group.
+class _ListedTeam {
+  final int id;
+  final String label;
+  final int? groupTeamId;
+  const _ListedTeam(this.id, this.label, [this.groupTeamId]);
+}
+
+/// Pick teams from the competition into a list — a group, or a league /
+/// knockout stage — with a search and tick-to-add.
 class _GroupTeams extends StatefulWidget {
-  final AdminApi api;
-  final String token;
-  final MGroup group;
   final List<MTeam> compTeams;
   final VoidCallback onChanged;
+  final Future<List<_ListedTeam>> Function() load;
+  final Future<void> Function(List<int> ids) add;
+  final Future<void> Function(_ListedTeam t) remove;
+  final String emptyAr;
+  final String emptyEn;
   const _GroupTeams({
-    required this.api,
-    required this.token,
-    required this.group,
     required this.compTeams,
     required this.onChanged,
+    required this.load,
+    required this.add,
+    required this.remove,
+    required this.emptyAr,
+    required this.emptyEn,
   });
+
+  /// The teams of a group.
+  factory _GroupTeams.group(AdminApi api, String token, MGroup group,
+          List<MTeam> compTeams, VoidCallback onChanged) =>
+      _GroupTeams(
+        compTeams: compTeams,
+        onChanged: onChanged,
+        load: () async => (await api.groupTeams(token, group.id))
+            .map((t) => _ListedTeam(t.id, t.label(), t.groupTeamId))
+            .toList(),
+        add: (ids) => api.addGroupTeams(token, group.id, ids),
+        remove: (t) => api.removeGroupTeam(token, t.groupTeamId!),
+        emptyAr: 'لا توجد فرق في المجموعة',
+        emptyEn: 'No teams in this group',
+      );
+
+  /// The teams of a league / knockout stage without groups (none = all).
+  factory _GroupTeams.stage(AdminApi api, String token, MStage stage,
+          List<MTeam> compTeams, VoidCallback onChanged) =>
+      _GroupTeams(
+        compTeams: compTeams,
+        onChanged: onChanged,
+        load: () async => (await api.stageTeams(token, stage.id))
+            .map((t) => _ListedTeam(
+                t.id, t.nameAr?.isNotEmpty == true ? t.nameAr! : t.clubName))
+            .toList(),
+        add: (ids) => api.addStageTeams(token, stage.id, ids),
+        remove: (t) => api.removeStageTeam(token, stage.id, t.id),
+        emptyAr: 'لم تُحدَّد فرق — تشارك كل فرق البطولة',
+        emptyEn: 'No teams chosen — every team takes part',
+      );
 
   @override
   State<_GroupTeams> createState() => _GroupTeamsState();
@@ -535,7 +631,7 @@ class _GroupTeams extends StatefulWidget {
 class _GroupTeamsState extends State<_GroupTeams> {
   bool _loading = true;
   bool _adding = false;
-  List<MGroupTeam> _items = const [];
+  List<_ListedTeam> _items = const [];
   final Set<int> _selected = {};
   // A competition can hold 100+ teams; the search narrows the list. Ticks are
   // kept across searches, so several can be found one by one and added at once.
@@ -568,7 +664,7 @@ class _GroupTeamsState extends State<_GroupTeams> {
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final v = await widget.api.groupTeams(widget.token, widget.group.id);
+      final v = await widget.load();
       if (!mounted) return;
       setState(() {
         _items = v;
@@ -586,7 +682,7 @@ class _GroupTeamsState extends State<_GroupTeams> {
     if (_selected.isEmpty) return;
     setState(() => _adding = true);
     try {
-      await widget.api.addGroupTeams(widget.token, widget.group.id, _selected.toList());
+      await widget.add(_selected.toList());
       if (!mounted) return;
       _selected.clear();
       _search.clear();
@@ -602,9 +698,9 @@ class _GroupTeamsState extends State<_GroupTeams> {
     }
   }
 
-  Future<void> _remove(MGroupTeam t) async {
+  Future<void> _remove(_ListedTeam t) async {
     try {
-      await widget.api.removeGroupTeam(widget.token, t.groupTeamId);
+      await widget.remove(t);
       if (!mounted) return;
       await _load();
       widget.onChanged();
@@ -735,7 +831,7 @@ class _GroupTeamsState extends State<_GroupTeams> {
         else if (_items.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Text(isAr ? 'لا توجد فرق في المجموعة' : 'No teams in this group',
+            child: Text(isAr ? widget.emptyAr : widget.emptyEn,
                 style: TextStyle(color: AppColors.hint, fontSize: 11)),
           )
         else
@@ -750,7 +846,7 @@ class _GroupTeamsState extends State<_GroupTeams> {
               ),
               child: Row(children: [
                 Expanded(
-                  child: Text(t.label(),
+                  child: Text(t.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: AppColors.white, fontSize: 12)),

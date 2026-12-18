@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/models/admin/match_entry.dart';
+import '../../core/models/admin/structure_models.dart';
 import '../../core/providers/admin_auth.dart';
 import '../../core/providers/app_provider.dart';
 import '../../core/services/admin_api.dart';
@@ -9,8 +10,9 @@ import 'admin_error.dart';
 import 'admin_widgets.dart';
 import 'venue_autocomplete_field.dart';
 
-/// Create a fixture in a competition. Mirrors the web NewMatchForm (league
-/// case): pick the two teams, date/time, week, venue and status.
+/// Create a fixture in a competition. Mirrors the web NewMatchForm: pick the
+/// stage (and group, in a group stage), the two teams — narrowed to that
+/// group's or stage's teams — date/time, week, venue and status.
 class AdminNewMatchScreen extends StatefulWidget {
   final EntryCompetition competition;
   final List<EntryTeam> teams;
@@ -25,6 +27,63 @@ class _AdminNewMatchScreenState extends State<AdminNewMatchScreen> {
   final _api = AdminApi();
   int? _homeId;
   int? _awayId;
+  // The stage (and, in a group stage, the group) the match is filed under.
+  // None picked = the server's default stage, as before.
+  List<MStage> _stages = const [];
+  int? _stageId;
+  int? _groupId;
+  // The teams the pickers are narrowed to (a group's, else a listed stage's);
+  // null = every team. _scopeLoading hides all teams while a set is fetched,
+  // so an outside team can't be picked in that window.
+  Set<int>? _scope;
+  bool _scopeLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStages();
+  }
+
+  Future<void> _loadStages() async {
+    final token = context.read<AdminAuth>().token;
+    if (token == null) return;
+    try {
+      final s = await _api.stages(token, widget.competition.id);
+      if (mounted) setState(() => _stages = s);
+    } catch (_) {
+      // Without the list the form still works: the server files the match
+      // under its default stage.
+    }
+  }
+
+  MStage? get _stage => _stages.where((s) => s.id == _stageId).firstOrNull;
+
+  // Re-read the team scope after the stage or group changes.
+  Future<void> _rescope() async {
+    final token = context.read<AdminAuth>().token;
+    final stage = _stage;
+    final gid = _groupId;
+    setState(() {
+      _scope = null;
+      _homeId = null;
+      _awayId = null;
+      _scopeLoading = token != null && (gid != null || (stage?.teamCount ?? 0) > 0);
+    });
+    if (!_scopeLoading) return;
+    try {
+      final ids = gid != null
+          ? (await _api.groupTeams(token!, gid)).map((t) => t.id).toSet()
+          : (await _api.stageTeams(token!, stage!.id)).map((t) => t.id).toSet();
+      // Ignore a late answer for a stage / group the admin has since left.
+      if (!mounted || _stageId != stage?.id || _groupId != gid) return;
+      setState(() {
+        _scope = ids.isEmpty ? null : ids;
+        _scopeLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _scopeLoading = false);
+    }
+  }
   DateTime _date = DateTime.now();
   TimeOfDay _time = const TimeOfDay(hour: 18, minute: 0);
   bool _tbd = false;
@@ -75,6 +134,11 @@ class _AdminNewMatchScreenState extends State<AdminNewMatchScreen> {
         'week': _week.text.trim(),
         'venue': _venue.text.trim(),
         'status': _status,
+        if (_stageId != null) 'stage_id': _stageId,
+        if (_groupId != null) 'group_id': _groupId,
+        // A group match carries the group's name as its round label, like the web.
+        if (_groupId != null)
+          'round': _stage?.groups.where((g) => g.id == _groupId).firstOrNull?.name(true) ?? '',
       });
       if (!mounted) return;
       Navigator.pop(context, true);
@@ -91,19 +155,74 @@ class _AdminNewMatchScreenState extends State<AdminNewMatchScreen> {
   Widget build(BuildContext context) {
     final isAr = context.watch<AppProvider>().locale == 'ar';
     final locale = isAr ? 'ar' : 'en';
+    final scope = _scope;
     final teamItems = [
-      for (final t in widget.teams)
-        DropdownMenuItem(value: t.id, child: Text(t.label(locale))),
+      if (!_scopeLoading)
+        for (final t in widget.teams)
+          if (scope == null || scope.contains(t.id))
+            DropdownMenuItem(value: t.id, child: Text(t.label(locale))),
     ];
+    final stage = _stage;
+    final groups = stage?.type == 'group' ? stage!.groups : const <MGroup>[];
 
     return Scaffold(
       appBar: AppBar(title: Text(isAr ? 'مباراة جديدة' : 'New match')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (_stages.isNotEmpty)
+            AdminField(
+              label: isAr ? 'الدور' : 'Stage',
+              child: DropdownButtonFormField<int?>(
+                initialValue: _stageId,
+                isExpanded: true,
+                dropdownColor: AppColors.cardBg,
+                decoration: adminInputDecoration(),
+                items: [
+                  DropdownMenuItem<int?>(
+                      value: null, child: Text(isAr ? '— اختر الدور' : '— Pick a stage')),
+                  for (final s in _stages)
+                    DropdownMenuItem<int?>(
+                        value: s.id,
+                        child: Text(s.name(isAr).isNotEmpty ? s.name(isAr) : s.type)),
+                ],
+                onChanged: (v) {
+                  _stageId = v;
+                  _groupId = null;
+                  _rescope();
+                },
+              ),
+            ),
+          if (groups.isNotEmpty)
+            AdminField(
+              label: isAr ? 'المجموعة' : 'Group',
+              child: DropdownButtonFormField<int?>(
+                // Rebuilt per stage so the old stage's group doesn't linger.
+                key: ValueKey('group-$_stageId'),
+                initialValue: _groupId,
+                isExpanded: true,
+                dropdownColor: AppColors.cardBg,
+                decoration: adminInputDecoration(),
+                items: [
+                  DropdownMenuItem<int?>(
+                      value: null, child: Text(isAr ? '— اختر المجموعة' : '— Pick a group')),
+                  for (final g in groups)
+                    DropdownMenuItem<int?>(value: g.id, child: Text(g.name(isAr))),
+                ],
+                onChanged: (v) {
+                  _groupId = v;
+                  _rescope();
+                },
+              ),
+            ),
+          if (_scopeLoading)
+            const Padding(
+                padding: EdgeInsets.only(bottom: 8), child: LinearProgressIndicator()),
           AdminField(
             label: isAr ? 'الفريق المضيف' : 'Home team',
             child: DropdownButtonFormField<int>(
+              // Rebuilt when the scope changes, so a cleared pick shows as empty.
+              key: ValueKey('home-$_stageId-$_groupId'),
               initialValue: _homeId,
               isExpanded: true,
               dropdownColor: AppColors.cardBg,
@@ -115,6 +234,7 @@ class _AdminNewMatchScreenState extends State<AdminNewMatchScreen> {
           AdminField(
             label: isAr ? 'الفريق الضيف' : 'Away team',
             child: DropdownButtonFormField<int>(
+              key: ValueKey('away-$_stageId-$_groupId'),
               initialValue: _awayId,
               isExpanded: true,
               dropdownColor: AppColors.cardBg,

@@ -24,6 +24,7 @@ from app.extensions import db
 from app.models import (
     CompetitionTeam,
     GroupTeam,
+    StageTeam,
     Match,
     MatchCard,
     MatchGoal,
@@ -110,6 +111,13 @@ def main(apply: bool, allow_same_competition: bool = False) -> None:
                         (rows_dropped + 1, rows_moved) if twin else (rows_dropped, rows_moved + 1))
                     if apply:
                         db.session.delete(gt) if twin else setattr(gt, "team_id", keep.id)
+                for st in StageTeam.query.filter_by(team_id=d.id).all():
+                    twin = StageTeam.query.filter_by(
+                        stage_id=st.stage_id, team_id=keep.id).first()
+                    rows_dropped, rows_moved = (
+                        (rows_dropped + 1, rows_moved) if twin else (rows_dropped, rows_moved + 1))
+                    if apply:
+                        db.session.delete(st) if twin else setattr(st, "team_id", keep.id)
                 # Staff and roster: union, dropping exact repeats
                 for tc in TeamCoach.query.filter_by(team_id=d.id).all():
                     twin = TeamCoach.query.filter_by(

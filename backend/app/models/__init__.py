@@ -5,6 +5,7 @@ from app.models.competition import (
     Group,
     GroupTeam,
     Stage,
+    StageTeam,
 )
 from app.models.content import Ad, AdEvent, AppVersion, DeviceFollow, News, Venue
 from app.models.core import AgeGroup, Club, Coach, Player, Season
@@ -73,6 +74,7 @@ __all__ = [
     "Stage",
     "Group",
     "GroupTeam",
+    "StageTeam",
     # match
     "Match",
     "MatchPlayer",

@@ -575,6 +575,19 @@ class AdminApi {
   Future<void> removeGroupTeam(String token, int groupTeamId) =>
       _send(token, 'DELETE', '/api/admin/group-teams/$groupTeamId');
 
+  // The teams of a league / knockout stage without groups (none = every team).
+  Future<List<MTeam>> stageTeams(String token, int sid) async =>
+      ((await _get(token, '/api/admin/stages/$sid/teams'))['teams'] as List? ?? [])
+          .whereType<Map>()
+          .map((e) => MTeam.fromJson(e.cast<String, dynamic>()))
+          .toList();
+
+  Future<void> addStageTeams(String token, int sid, List<int> teamIds) =>
+      _send(token, 'POST', '/api/admin/stages/$sid/teams', {'team_ids': teamIds});
+
+  Future<void> removeStageTeam(String token, int sid, int teamId) =>
+      _send(token, 'DELETE', '/api/admin/stages/$sid/teams/$teamId');
+
   // ── Club staff (youth-sector managers) ──────────────────────────────────────
   Future<List<MClubStaff>> clubStaff(String token, int cid) async =>
       ((await _get(token, '/api/admin/clubs/$cid/staff'))['staff'] as List? ?? [])

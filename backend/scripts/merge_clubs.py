@@ -29,6 +29,7 @@ from app.models import (
     ClubStaff,
     CompetitionTeam,
     GroupTeam,
+    StageTeam,
     Match,
     MatchCard,
     MatchGoal,
@@ -81,6 +82,13 @@ def _merge_team_into(keep: Team, drop: Team, apply: bool, c: Counts) -> None:
         c.moved += twin is None
         if apply:
             db.session.delete(gt) if twin else setattr(gt, "team_id", keep.id)
+    for st in StageTeam.query.filter_by(team_id=drop.id).all():
+        twin = StageTeam.query.filter_by(
+            stage_id=st.stage_id, team_id=keep.id).first()
+        c.dropped += twin is not None
+        c.moved += twin is None
+        if apply:
+            db.session.delete(st) if twin else setattr(st, "team_id", keep.id)
     for tc in TeamCoach.query.filter_by(team_id=drop.id).all():
         twin = TeamCoach.query.filter_by(
             team_id=keep.id, coach_id=tc.coach_id, role_ar=tc.role_ar).first()

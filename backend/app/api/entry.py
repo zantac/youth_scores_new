@@ -38,6 +38,7 @@ from app.models import (
     Player,
     PlayerTeam,
     Stage,
+    StageTeam,
     Team,
     TeamCoach,
     Venue,
@@ -676,6 +677,10 @@ def create_match(cid: int):
     # A group must belong to this match's stage, else its standings are skewed.
     if req_group_id and not Group.query.filter_by(id=req_group_id, stage_id=stage.id).first():
         return jsonify({"error": "المجموعة لا تنتمي لهذا الدور"}), 400
+    # A stage that names its teams only plays those (no list: every team).
+    listed = {st.team_id for st in StageTeam.query.filter_by(stage_id=stage.id)}
+    if listed and not {home_id, away_id} <= listed:
+        return jsonify({"error": "أحد الفريقين ليس من فرق هذا الدور"}), 400
 
     # Prevent duplicate fixtures: same stage, same pair of teams. Ignore
     # soft-deleted matches so a deleted fixture can be re-created.
