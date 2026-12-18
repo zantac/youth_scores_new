@@ -771,6 +771,7 @@ class _CompStatsPageState extends State<_CompStatsPage> {
       goalRate: goalRate,
       decisive: wins,
       draws: draws,
+      goallessDraws: goallessDraws,
       bestAttackNames: bestAttackTeams.map((t) => _inlineName(t.nameLines(locale))).toList(),
       bestAttackCount: bestAttackTeams.isNotEmpty ? bestAttackTeams.first.goalsFor : 0,
       bestDefenseNames: bestDefenseTeams.map((t) => _inlineName(t.nameLines(locale))).toList(),
@@ -1782,7 +1783,7 @@ class _OverviewShareButtonState extends State<_OverviewShareButton> {
 class _OverviewShareCard extends StatelessWidget {
   final String competitionTitle;
   final L10n l10n;
-  final int decisive, draws;
+  final int decisive, draws, goallessDraws;
   final double goalRate;
   final List<String> bestAttackNames;
   final int bestAttackCount;
@@ -1795,6 +1796,7 @@ class _OverviewShareCard extends StatelessWidget {
     required this.goalRate,
     required this.decisive,
     required this.draws,
+    required this.goallessDraws,
     required this.bestAttackNames,
     required this.bestAttackCount,
     required this.bestDefenseNames,
@@ -1927,6 +1929,21 @@ class _OverviewShareCard extends StatelessWidget {
               _legend(ShareColors.green, l10n.decisiveMatches, decisive, total),
               const SizedBox(height: 14),
               _legend(ShareColors.yellow, l10n.drawMatchesLabel, draws, total),
+              // Split of the draws, as on the overview screen.
+              if (draws > 0) ...[
+                const SizedBox(height: 8),
+                _DrawSplitRow(
+                  label: l10n.scoreDrawsLabel,
+                  count: draws - goallessDraws,
+                  pct:   (draws - goallessDraws) / draws,
+                ),
+                const SizedBox(height: 4),
+                _DrawSplitRow(
+                  label: l10n.goallessDrawsLabel,
+                  count: goallessDraws,
+                  pct:   goallessDraws / draws,
+                ),
+              ],
             ],
           ),
         ),
