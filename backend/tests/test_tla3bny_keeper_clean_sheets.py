@@ -60,6 +60,33 @@ def _seed(db):
     return comp.id, age.id, hk.id, ak.id, benched.id
 
 
+def test_substitute_keeper_is_credited_too(client):
+    app, db = client
+    c = app.test_client()
+    comp_id, age_id, hk, ak, benched = _seed(db)
+    from app.models import Tla3bnyMatch, Tla3bnyMatchEvent, Tla3bnyPlayer
+
+    # In the 2-0 match the home keeper goes off at 60' for the bench keeper,
+    # while an outfield swap happens in the same minute (recorded first).
+    m = Tla3bnyMatch.query.filter_by(home_score=2, away_score=0).one()
+    outfield_in = Tla3bnyPlayer(name="OutfieldIn")
+    outfield_out = Tla3bnyPlayer(name="OutfieldOut")
+    db.session.add_all([outfield_in, outfield_out])
+    db.session.flush()
+    for etype, pid in (("substitution_out", outfield_out.id), ("substitution_in", outfield_in.id),
+                       ("substitution_out", hk), ("substitution_in", benched)):
+        db.session.add(Tla3bnyMatchEvent(match_id=m.id, team_id=m.home_team_id,
+                                         player_id=pid, event_type=etype, minute=60))
+    db.session.commit()
+
+    r = c.get(f"/api/tla3bny/analysis?competition_id={comp_id}&age_category_id={age_id}&fresh=1")
+    board = {row["player_name"]: row["count"] for row in r.get_json()["clean_sheets"]}
+    # Both keepers of that match are credited; the outfield sub isn't.
+    assert board == {"HomeKeeper": 2, "AwayKeeper": 2, "BenchKeeper": 1}
+    s = c.get(f"/api/tla3bny/players/{benched}/stats").get_json()
+    assert s["totals"]["clean_sheets"] == 1
+
+
 def test_clean_sheets_board_and_keeper_stats(client):
     app, db = client
     c = app.test_client()

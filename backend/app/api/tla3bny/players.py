@@ -240,14 +240,14 @@ def player_stats(player_id: int):
     for comp_id, cnt in appearance_rows:
         per_comp[comp_id]["appearances"] += cnt
 
-    # Clean sheets: finished matches he started in goal (GK slot) where his
-    # team conceded nothing — the same rule as the /analysis board.
+    # Clean sheets: finished matches where he kept goal (started in the GK
+    # slot, or came on for the keeper) and his team conceded nothing — the same
+    # rule as the /analysis board. Any lineup slot makes a match a candidate;
+    # _clean_sheet_keepers decides who kept goal.
     gk_match_ids = [
         mid for (mid,) in db.session.query(Tla3bnyLineup.match_id)
         .join(Tla3bnyLineupSlot, Tla3bnyLineupSlot.lineup_id == Tla3bnyLineup.id)
-        .filter(Tla3bnyLineupSlot.player_id == player_id,
-                Tla3bnyLineupSlot.is_substitute.is_(False),
-                sa.func.upper(Tla3bnyLineupSlot.position_slot) == "GK")
+        .filter(Tla3bnyLineupSlot.player_id == player_id)
         .distinct()
     ]
     if gk_match_ids:

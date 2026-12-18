@@ -1090,12 +1090,16 @@ def bracket():
 
 
 def _clean_sheet_keepers(matches) -> list[tuple["Tla3bnyMatch", int, int]]:
-    """(match, team_id, keeper player_id) for every clean sheet in `matches`.
+    """(match, team_id, keeper player_id) for every keeper credited with a
+    clean sheet in `matches` — one row per keeper, so a match can give two.
 
     The keeper is the team's starter in the GK slot of its lineup (every
-    tla3bny match has one). A clean sheet means the opponent scored nothing,
-    counting extra time when it was played; a shootout doesn't count. A team
-    with no GK starter in its lineup gets no keeper credited.
+    tla3bny match has one), and also whoever replaced him: the player who came
+    on in the same minute the keeper went off (paired like the match page
+    pairs substitutions), following the chain if that one is replaced too.
+    A clean sheet means the opponent scored nothing, counting extra time when
+    it was played; a shootout doesn't count. A team with no GK starter in its
+    lineup gets no keeper credited.
     """
     played = [m for m in matches
               if m.status in _FINISHED and m.home_score is not None and m.away_score is not None]
@@ -1113,14 +1117,45 @@ def _clean_sheet_keepers(matches) -> list[tuple["Tla3bnyMatch", int, int]]:
     ):
         if (slot or "").strip().upper() == "GK":
             keeper.setdefault((mid, tid), pid)
+
+    # Who replaced whom, per (match, team). Paired exactly as the match page
+    # pairs them: each "in", in the order recorded, takes the first unpaired
+    # "out" of the same team and minute.
+    subs = (
+        db.session.query(Tla3bnyMatchEvent)
+        .filter(Tla3bnyMatchEvent.match_id.in_([m.id for m in played]),
+                Tla3bnyMatchEvent.event_type.in_(["substitution_in", "substitution_out"]),
+                Tla3bnyMatchEvent.player_id.isnot(None))
+        .order_by(Tla3bnyMatchEvent.id)
+        .all()
+    )
+    replaced_by: dict[tuple[int, int], dict[int, int]] = defaultdict(dict)  # out pid -> in pid
+    used: set[int] = set()
+    for ev_in in (e for e in subs if e.event_type == "substitution_in"):
+        ev_out = next((o for o in subs if o.event_type == "substitution_out"
+                       and o.match_id == ev_in.match_id and o.team_id == ev_in.team_id
+                       and o.minute == ev_in.minute and o.id not in used), None)
+        if ev_out is not None:
+            used.add(ev_out.id)
+            replaced_by[(ev_in.match_id, ev_in.team_id)].setdefault(
+                ev_out.player_id, ev_in.player_id)
+
+    def keepers_of(key: tuple[int, int]) -> list[int]:
+        """The starting keeper, then each keeper who replaced the last one."""
+        current = keeper.get(key)
+        chain: list[int] = []
+        while current and current not in chain:
+            chain.append(current)
+            current = replaced_by.get(key, {}).get(current)
+        return chain
+
     out = []
     for m in played:
         home = m.home_score_et if m.home_score_et is not None else m.home_score
         away = m.away_score_et if m.away_score_et is not None else m.away_score
         for tid, conceded in ((m.home_team_id, away), (m.away_team_id, home)):
-            pid = keeper.get((m.id, tid))
-            if conceded == 0 and pid:
-                out.append((m, tid, pid))
+            if conceded == 0:
+                out.extend((m, tid, pid) for pid in keepers_of((m.id, tid)))
     return out
 
 
