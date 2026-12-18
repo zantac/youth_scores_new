@@ -2,6 +2,7 @@
 import { type ReactNode } from 'react';
 import { mediaUrl, type TCompetition } from '@/lib/tla3bnyApi';
 import { useTT, useName } from './kit';
+import { MascotBadge } from './CompetitionMascot';
 
 // The competition identity card: a top row with the logo, name, edition/age
 // chips and location, and — when there is one — a full-width blurb beneath it.
@@ -13,12 +14,14 @@ import { useTT, useName } from './kit';
 //   • description — override the blurb (pass null to hide it)
 //   • ageLabel    — names the open sub-competition (shown as a chip)
 //   • action      — an optional control at the top-end (e.g. the info toggle)
-export default function CompetitionHero({ comp, title, description, ageLabel, action }: {
+//   • mascot      — show the competition mascot (animated) at the row's end
+export default function CompetitionHero({ comp, title, description, ageLabel, action, mascot = false }: {
   comp: TCompetition;
   title?: string;
   description?: string | null;
   ageLabel?: string | null;
   action?: ReactNode;
+  mascot?: boolean;
 }) {
   const tt = useTT();
   const nm = useName();
@@ -58,6 +61,7 @@ export default function CompetitionHero({ comp, title, description, ageLabel, ac
             <p className="text-hint text-xs flex items-center gap-1"><span aria-hidden="true">📍</span>{comp.location}</p>
           )}
         </div>
+        {mascot && <MascotBadge comp={comp} />}
       </div>
 
       {/* Full-width blurb beneath, so it has room to read on a phone. */}

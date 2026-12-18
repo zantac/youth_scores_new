@@ -781,6 +781,10 @@ class Tla3bnyCompetition(TimestampMixin, db.Model):
     organizer_name: Mapped[str | None] = mapped_column(sa.String(255))
     # A photo of the competition's organizer, shown on the public info page. Public.
     organizer_photo_path: Mapped[str | None] = mapped_column(sa.String(512))
+    # The competition's mascot (تميمة البطولة): a full-figure image the organizer
+    # uploads, shown animated on the competition page, plus its optional name.
+    mascot_path: Mapped[str | None] = mapped_column(sa.String(512))
+    mascot_name: Mapped[str | None] = mapped_column(sa.String(255))
     contact_phone: Mapped[str | None] = mapped_column(sa.String(50))
     # Digits only, international form (e.g. 201234567890). The frontend turns it
     # into a wa.me link; storing the number rather than a URL keeps the two ways
@@ -872,6 +876,8 @@ class Tla3bnyCompetition(TimestampMixin, db.Model):
             "info": self.info,
             "organizer_name": self.organizer_name,
             "organizer_photo_path": self.organizer_photo_path,
+            "mascot_path": self.mascot_path,
+            "mascot_name": self.mascot_name,
             "contact_phone": self.contact_phone,
             "whatsapp_number": self.whatsapp_number,
             "whatsapp_group_url": self.whatsapp_group_url,

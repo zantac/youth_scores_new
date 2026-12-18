@@ -72,6 +72,7 @@ COMPETITION_TEXT_FIELDS = (
     "location",
     "info",
     "organizer_name",
+    "mascot_name",
     "contact_phone",
     "whatsapp_number",
     "whatsapp_group_url",
@@ -344,6 +345,8 @@ def clone_competition(comp_id: int):
         info=source.info,
         organizer_name=source.organizer_name,
         organizer_photo_path=source.organizer_photo_path,
+        mascot_path=source.mascot_path,
+        mascot_name=source.mascot_name,
         contact_phone=source.contact_phone,
         whatsapp_number=source.whatsapp_number,
         whatsapp_group_url=source.whatsapp_group_url,
@@ -539,11 +542,14 @@ def update_competition(comp_id: int):
     if present:
         comp.required_documents = docs
     old_logo = comp.logo_path
+    old_mascot = comp.mascot_path
     try:
         if files is not None and files.get("logo"):
             comp.logo_path = save_upload(files.get("logo"), kind="image")
         if files is not None and files.get("organizer_photo"):
             comp.organizer_photo_path = save_upload(files.get("organizer_photo"), kind="image")
+        if files is not None and files.get("mascot"):
+            comp.mascot_path = save_upload(files.get("mascot"), kind="image")
     except ValueError as e:
         return _err(str(e))
     # An explicit empty organizer_photo_path (with no new file) clears the photo.
@@ -551,11 +557,18 @@ def update_competition(comp_id: int):
             and not (data.get("organizer_photo_path") or "").strip()
             and not (files is not None and files.get("organizer_photo"))):
         comp.organizer_photo_path = None
+    # Same for the mascot.
+    if ("mascot_path" in data
+            and not (data.get("mascot_path") or "").strip()
+            and not (files is not None and files.get("mascot"))):
+        comp.mascot_path = None
     db.session.commit()
-    # A copied competition shares its source's logo file; the reference check
-    # keeps it while the other competition still uses it.
+    # A copied competition shares its source's logo / mascot file; the reference
+    # check keeps it while the other competition still uses it.
     if comp.logo_path != old_logo:
         upload_gc.delete_if_unused(old_logo)
+    if comp.mascot_path != old_mascot:
+        upload_gc.delete_if_unused(old_mascot)
     return jsonify(comp.to_dict())
 
 

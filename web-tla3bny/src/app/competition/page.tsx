@@ -83,7 +83,7 @@ function CompetitionContent() {
 
       {/* Blurb (description) is intentionally hidden in the hero — it shows in the
           About tab instead, so it doesn't crowd the hero on small screens. */}
-      <CompetitionHero comp={comp} description={null} action={<FollowButton competitionId={String(comp.id)} />} />
+      <CompetitionHero comp={comp} description={null} mascot action={<FollowButton competitionId={String(comp.id)} />} />
 
       <div className="flex items-center gap-1 border-b border-bdr overflow-x-auto no-scrollbar">
         {tabs.map(t => (

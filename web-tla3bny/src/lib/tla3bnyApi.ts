@@ -327,6 +327,9 @@ export interface TCompetition {
   organizer_name: string | null;
   /** Photo of the competition's organizer, shown on the public info page. */
   organizer_photo_path: string | null;
+  /** The competition mascot (تميمة البطولة), a full-figure image, and its name. */
+  mascot_path: string | null;
+  mascot_name: string | null;
   contact_phone: string | null;
   /** Digits only, international form — see whatsappLink(). */
   whatsapp_number: string | null;
@@ -1010,11 +1013,13 @@ export const tCompetition = (id: number, token?: string | null) =>
 function compBody(
   fd: Record<string, string | number | undefined>,
   logo?: File | null, documents?: string[], keepEmpty = false, organizerPhoto?: File | null,
+  mascot?: File | null,
 ) {
   const body = new FormData();
   Object.entries(fd).forEach(([k, v]) => { if (v != null && (keepEmpty || v !== '')) body.append(k, String(v)); });
   if (logo) body.append('logo', logo);
   if (organizerPhoto) body.append('organizer_photo', organizerPhoto);
+  if (mascot) body.append('mascot', mascot);
   // An empty entry still marks the field as sent, which resets the competition
   // to the default paper list rather than leaving the old one in place.
   if (documents) (documents.length ? documents : ['']).forEach(d => body.append('required_documents', d));
@@ -1028,9 +1033,9 @@ export function tCreateCompetition(
 }
 export function tUpdateCompetition(
   token: string, id: number, fd: Record<string, string | number | undefined>,
-  logo?: File | null, documents?: string[], organizerPhoto?: File | null,
+  logo?: File | null, documents?: string[], organizerPhoto?: File | null, mascot?: File | null,
 ) {
-  return sendForm<TCompetition>('PUT', `/competitions/${id}`, compBody(fd, logo, documents, true, organizerPhoto), token);
+  return sendForm<TCompetition>('PUT', `/competitions/${id}`, compBody(fd, logo, documents, true, organizerPhoto, mascot), token);
 }
 export const tDeleteCompetition = (token: string, id: number) =>
   send<{ message: string }>('DELETE', `/competitions/${id}`, undefined, token);

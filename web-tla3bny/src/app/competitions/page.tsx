@@ -135,6 +135,7 @@ function CompetitionsContent() {
           title={selectedAge?.name || undefined}
           ageLabel={selectedAge?.age_category ?? undefined}
           description={null}
+          mascot
           action={<FollowButton competitionId={String(comp.id)} />} />
 
         <div className="flex items-center gap-1 border-b border-bdr overflow-x-auto no-scrollbar">

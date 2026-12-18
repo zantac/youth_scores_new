@@ -1,6 +1,6 @@
 'use client';
 import { cropPicked } from '@/components/ui/cropImage';
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -2213,6 +2213,7 @@ function InfoTab({ token, comp, reload }: { token: string; comp: TCompetition; r
     location: comp.location ?? '',
     location_url: comp.location_url ?? '',
     organizer_name: comp.organizer_name ?? '',
+    mascot_name: comp.mascot_name ?? '',
     contact_phone: comp.contact_phone ?? '',
     whatsapp_number: comp.whatsapp_number ?? '',
     whatsapp_group_url: comp.whatsapp_group_url ?? '',
@@ -2225,6 +2226,11 @@ function InfoTab({ token, comp, reload }: { token: string; comp: TCompetition; r
   const [logo, setLogo] = useState<File | null>(null);
   const [organizerPhoto, setOrganizerPhoto] = useState<File | null>(null);
   const [organizerPhotoPath, setOrganizerPhotoPath] = useState(comp.organizer_photo_path ?? null);
+  const [mascot, setMascot] = useState<File | null>(null);
+  const [mascotPath, setMascotPath] = useState(comp.mascot_path ?? null);
+  // One object URL per picked file, revoked when it changes.
+  const mascotPreview = useMemo(() => (mascot ? URL.createObjectURL(mascot) : null), [mascot]);
+  useEffect(() => () => { if (mascotPreview) URL.revokeObjectURL(mascotPreview); }, [mascotPreview]);
   const [busy, setBusy] = useState(false);
   const [ok, setOk] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -2246,10 +2252,12 @@ function InfoTab({ token, comp, reload }: { token: string; comp: TCompetition; r
           registration_open: registrationOpen ? 'true' : 'false',
           // Empty clears a removed photo; undefined leaves the stored one as-is.
           organizer_photo_path: organizerPhotoPath ? undefined : '',
+          mascot_path: mascotPath ? undefined : '',
         },
-        logo, undefined, organizerPhoto,
+        logo, undefined, organizerPhoto, mascot,
       );
       setOrganizerPhotoPath(updated.organizer_photo_path); setOrganizerPhoto(null);
+      setMascotPath(updated.mascot_path); setMascot(null);
       setOk(true); setIsDirty(false); setLogo(null); reload();
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
@@ -2304,6 +2312,39 @@ function InfoTab({ token, comp, reload }: { token: string; comp: TCompetition; r
           <Field label={tt('النهاية', 'Ends')}><input type="date" value={f.end_date} onChange={set('end_date')} className={inputCls} /></Field>
           <Field label={tt('المكان', 'Location')}><input value={f.location} onChange={set('location')} className={inputCls} /></Field>
           <Field label={tt('رابط الخريطة', 'Map link')}><input value={f.location_url} dir="ltr" onChange={set('location_url')} className={inputCls} /></Field>
+        </div>
+      </Card>
+
+      {/* The mascot: uploaded as-is (no crop) — it's a full figure, often tall. */}
+      <Card className="p-4 space-y-3">
+        <h2 className="font-black text-text">{tt('تميمة البطولة', 'Competition mascot')}</h2>
+        <div className="flex items-start gap-3">
+          {(mascotPreview || mascotPath) ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={mascotPreview ?? mediaUrl(mascotPath)!} alt=""
+              className="w-20 h-28 object-contain rounded-xl bg-black border border-bdr shrink-0" />
+          ) : (
+            <div className="w-20 h-28 rounded-xl bg-darkBg border border-bdr flex items-center justify-center text-2xl shrink-0">🦁</div>
+          )}
+          <div className="flex-1 min-w-0 space-y-2">
+            <Field label={tt('اسم التميمة (اختياري)', 'Mascot name (optional)')}>
+              <input value={f.mascot_name} onChange={set('mascot_name')} className={inputCls} />
+            </Field>
+            <div className="flex items-center gap-2 flex-wrap">
+              <input type="file" accept="image/*"
+                onChange={e => { const file = e.target.files?.[0]; if (file) { setMascot(file); setIsDirty(true); } e.target.value = ''; }}
+                className="text-xs text-hint file:me-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:bg-cardBg2 file:text-teal" />
+              {(mascot || mascotPath) && (
+                <button type="button"
+                  onClick={() => { setMascot(null); setMascotPath(null); setIsDirty(true); }}
+                  className="text-[11px] font-bold text-hint hover:text-loss">{tt('إزالة', 'Remove')}</button>
+              )}
+            </div>
+            <p className="text-[10px] text-hint">
+              {tt('صورة التميمة كاملة بالطول. تظهر متحركة في صفحة البطولة.',
+                  'The full-length mascot image. It appears animated on the competition page.')}
+            </p>
+          </div>
         </div>
       </Card>
 
