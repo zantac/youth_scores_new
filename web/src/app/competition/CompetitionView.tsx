@@ -685,7 +685,7 @@ function StatsTab({ matches: allMatches, teams, locale, stickyTop, groupOrder, s
                     <div className="ps-5 space-y-1.5 border-s border-bdr ms-1.5">
                       {[
                         { label: isAr ? 'تعادل إيجابي' : 'Score draw',     count: draws - goallessDraws },
-                        { label: isAr ? 'تعادل سلبي 0-0' : 'Goalless 0-0', count: goallessDraws },
+                        { label: isAr ? 'تعادل سلبي' : 'Goalless draw', count: goallessDraws },
                       ].map(({ label, count }) => (
                         <div key={label} className="flex items-center gap-2">
                           <span className="flex-1 text-teal text-xs">{label}</span>
