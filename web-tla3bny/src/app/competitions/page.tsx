@@ -680,11 +680,18 @@ function StatsTab({ compId, ageId, cageId }: { compId: number; ageId: number; ca
       )}
 
       {/* Clean sheets */}
+      {/* Clean sheets by goalkeeper (with his academy beneath, like the scorers).
+          An older server without the keeper board falls back to teams. */}
       {sub === 3 && (
-        cleanSheets.length === 0
-          ? <EmptyState icon="🛡️" text={tt('لا شباك نظيفة بعد', 'No clean sheets yet')} />
-          : <TeamBoard icon="🛡️" title={tt('شباك نظيفة', 'Clean Sheets')}
-              rows={cleanSheets} unit={tt('نظيفة', 'CS')} unitClass="text-teal" />
+        a.clean_sheets
+          ? (a.clean_sheets.length === 0
+              ? <EmptyState icon="🛡️" text={tt('لا شباك نظيفة بعد', 'No clean sheets yet')} />
+              : <Board icon="🧤" title={tt('شباك نظيفة — الحراس', 'Clean sheets — goalkeepers')}
+                  rows={a.clean_sheets} unitClass="text-teal" />)
+          : cleanSheets.length === 0
+            ? <EmptyState icon="🛡️" text={tt('لا شباك نظيفة بعد', 'No clean sheets yet')} />
+            : <TeamBoard icon="🛡️" title={tt('شباك نظيفة', 'Clean Sheets')}
+                rows={cleanSheets} unit={tt('نظيفة', 'CS')} unitClass="text-teal" />
       )}
 
       {/* Cards */}

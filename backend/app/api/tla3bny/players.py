@@ -33,6 +33,7 @@ from app.services import tla3bny_auth as auth
 
 from . import tla3bny_bp
 from .audit import _log
+from .matches import _clean_sheet_keepers
 from ._helpers import (
     _clip,
     _err,
@@ -239,6 +240,22 @@ def player_stats(player_id: int):
     for comp_id, cnt in appearance_rows:
         per_comp[comp_id]["appearances"] += cnt
 
+    # Clean sheets: finished matches he started in goal (GK slot) where his
+    # team conceded nothing — the same rule as the /analysis board.
+    gk_match_ids = [
+        mid for (mid,) in db.session.query(Tla3bnyLineup.match_id)
+        .join(Tla3bnyLineupSlot, Tla3bnyLineupSlot.lineup_id == Tla3bnyLineup.id)
+        .filter(Tla3bnyLineupSlot.player_id == player_id,
+                Tla3bnyLineupSlot.is_substitute.is_(False),
+                sa.func.upper(Tla3bnyLineupSlot.position_slot) == "GK")
+        .distinct()
+    ]
+    if gk_match_ids:
+        gk_matches = Tla3bnyMatch.query.filter(Tla3bnyMatch.id.in_(gk_match_ids)).all()
+        for m, _tid, pid in _clean_sheet_keepers(gk_matches):
+            if pid == player_id:
+                per_comp[m.competition_id]["clean_sheets"] += 1
+
     # Fetch competition names in one query.
     comp_ids = list(per_comp)
     comp_map: dict[int, Tla3bnyCompetition] = {}
@@ -251,7 +268,8 @@ def player_stats(player_id: int):
         ):
             comp_map[c.id] = c
 
-    _zero = {"goals": 0, "assists": 0, "yellow_cards": 0, "red_cards": 0, "appearances": 0}
+    _zero = {"goals": 0, "assists": 0, "yellow_cards": 0, "red_cards": 0, "appearances": 0,
+             "clean_sheets": 0}
 
     by_competition = []
     for comp_id, stats in per_comp.items():

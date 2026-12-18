@@ -572,6 +572,8 @@ export interface TBoardRow {
   count: number;
 }
 export interface TAnalysis {
+  /** Goalkeepers by clean sheets (starter in the GK slot); older servers omit it. */
+  clean_sheets?: TBoardRow[];
   top_scorers: TBoardRow[];
   top_assisters: TBoardRow[];
   yellow_cards: TBoardRow[];
@@ -919,6 +921,8 @@ export interface TPlayerStatTotals {
   yellow_cards: number;
   red_cards: number;
   appearances: number;
+  /** Matches he started in goal and his team conceded nothing (older servers omit it). */
+  clean_sheets?: number;
 }
 export interface TPlayerStatRow extends TPlayerStatTotals {
   competition_id: number;

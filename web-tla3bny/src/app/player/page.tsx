@@ -150,12 +150,15 @@ function PlayerContent() {
     [tt('الرقم', 'Jersey'), p.jersey_number != null ? `#${p.jersey_number}` : null],
   ];
 
+  const isKeeper = (p.position ?? '').toUpperCase() === 'GK' || (stats?.clean_sheets ?? 0) > 0;
   const statCells: { label: string; value: number; color: string }[] = stats ? [
     { label: tt('مشاركات', 'Apps'),    value: stats.appearances,  color: 'text-aqua' },
     { label: tt('أهداف', 'Goals'),     value: stats.goals,        color: 'text-green-400' },
     { label: tt('صناعة', 'Assists'),   value: stats.assists,      color: 'text-teal' },
     { label: tt('ك. أصفر', 'Yellow'),  value: stats.yellow_cards, color: 'text-yellow-400' },
     { label: tt('ك. أحمر', 'Red'),     value: stats.red_cards,    color: 'text-loss' },
+    // Goalkeepers: matches he started in goal and his team conceded nothing.
+    ...(isKeeper ? [{ label: tt('شباك نظيفة', 'Clean sheets'), value: stats.clean_sheets ?? 0, color: 'text-green-400' }] : []),
   ] : [];
 
   return (
@@ -305,7 +308,7 @@ function PlayerContent() {
       )}
 
       {statCells.length > 0 && (
-        <div className="grid grid-cols-5 gap-2">
+        <div className={`grid ${statCells.length === 6 ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-5'} gap-2`}>
           {statCells.map(({ label, value, color }) => (
             <Card key={label} className="p-3 flex flex-col items-center gap-1">
               <span className={`text-2xl font-black ${color}`}>{value}</span>
@@ -330,6 +333,7 @@ function PlayerContent() {
                   <th className="px-2 py-2" title={tt('صناعة', 'Assists')}>🅰️</th>
                   <th className="px-2 py-2" title={tt('كروت صفراء', 'Yellow cards')}>🟨</th>
                   <th className="px-2 py-2" title={tt('كروت حمراء', 'Red cards')}>🟥</th>
+                  {isKeeper && <th className="px-2 py-2" title={tt('شباك نظيفة', 'Clean sheets')}>🧤</th>}
                 </tr>
               </thead>
               <tbody>
@@ -344,6 +348,7 @@ function PlayerContent() {
                     <td className="text-center px-2 py-2 font-black text-teal">{r.assists}</td>
                     <td className="text-center px-2 py-2 text-yellow-400">{r.yellow_cards}</td>
                     <td className="text-center px-2 py-2 text-loss">{r.red_cards}</td>
+                    {isKeeper && <td className="text-center px-2 py-2 font-black text-green-400">{r.clean_sheets ?? 0}</td>}
                   </tr>
                 ))}
               </tbody>
