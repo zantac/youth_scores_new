@@ -303,6 +303,77 @@ export function topAssisters(matches: Match[], teams: Team[]): PlayerStat[] {
   return [...map.values()].sort((a, b) => b.count - a.count);
 }
 
+// ── Penalties in play (shootout kicks are not counted) ───────────────────────
+
+export interface PenaltyStat {
+  name: string;
+  teamId: string;
+  teamName: string | Localized;
+  scored: number;
+  missed: number;
+}
+
+/** Each taker's scored / missed penalties: most scored first, then fewest
+ *  missed, then by name. */
+export function penaltyTakers(matches: Match[], teams: Team[]): PenaltyStat[] {
+  const map = new Map<string, PenaltyStat>();
+  const add = (names: string[] | undefined, teamId: string, key: 'scored' | 'missed') => {
+    const team = teams.find(t => t.id === teamId);
+    if (!team) return;
+    for (const raw of names ?? []) {
+      const name = raw.trim();
+      if (!name) continue;
+      const k = `${teamId}:${name}`;
+      let s = map.get(k);
+      if (!s) map.set(k, s = { name, teamId, teamName: team.name, scored: 0, missed: 0 });
+      s[key]++;
+    }
+  };
+  for (const m of matches) {
+    if (m.status.toLowerCase() !== 'completed') continue;
+    add(m.homePenScored, m.homeTeamId, 'scored');
+    add(m.awayPenScored, m.awayTeamId, 'scored');
+    add(m.homePenMissed, m.homeTeamId, 'missed');
+    add(m.awayPenMissed, m.awayTeamId, 'missed');
+  }
+  return [...map.values()].sort((a, b) =>
+    (b.scored - a.scored) || (a.missed - b.missed) || a.name.localeCompare(b.name, 'ar'));
+}
+
+/** Keepers by penalties saved in play. */
+export function penaltySaves(matches: Match[], teams: Team[]): PlayerStat[] {
+  const map = new Map<string, PlayerStat>();
+  const add = (names: string[] | undefined, teamId: string) => {
+    const team = teams.find(t => t.id === teamId);
+    if (!team) return;
+    for (const raw of names ?? []) {
+      const name = raw.trim();
+      if (!name) continue;
+      const k = `${teamId}:${name}`;
+      const e = map.get(k);
+      if (e) e.count++;
+      else map.set(k, { name, teamId, teamName: team.name, count: 1 });
+    }
+  };
+  for (const m of matches) {
+    if (m.status.toLowerCase() !== 'completed') continue;
+    add(m.homePenSaves, m.homeTeamId);
+    add(m.awayPenSaves, m.awayTeamId);
+  }
+  return [...map.values()].sort((a, b) => (b.count - a.count) || a.name.localeCompare(b.name, 'ar'));
+}
+
+/** All penalties in play in these matches, scored and missed. */
+export function penaltyTotals(matches: Match[]): { scored: number; missed: number } {
+  let scored = 0, missed = 0;
+  for (const m of matches) {
+    if (m.status.toLowerCase() !== 'completed') continue;
+    scored += (m.homePenScored?.length ?? 0) + (m.awayPenScored?.length ?? 0);
+    missed += (m.homePenMissed?.length ?? 0) + (m.awayPenMissed?.length ?? 0);
+  }
+  return { scored, missed };
+}
+
 export function cleanSheets(matches: Match[], teams: Team[]): PlayerStat[] {
   const map = new Map<string, PlayerStat>();
   for (const m of matches) {

@@ -2,7 +2,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 
 from flask import jsonify, request
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.extensions import db
@@ -371,15 +371,35 @@ def enter_result(match_id: int):
     # otherwise an admin could attribute goals/cards to any player in the system,
     # polluting that player's cross-competition stats (see /analysis, player stats).
     referenced_pids = {_int(ev.get("player_id")) for ev in events} - {None}
-    if referenced_pids:
+    # A missed penalty: who took it is required, how it was missed must be a
+    # known outcome, and a keeper (optional) only goes with a save. He is
+    # checked against the other side below.
+    for ev in events:
+        if ev.get("event_type") != "missed_penalty":
+            continue
+        if _int(ev.get("player_id")) is None:
+            return _err("حدد اللاعب الذي أهدر ضربة الجزاء", 400)
+        if ev.get("penalty_outcome") not in codes.MISSED_PENALTY_OUTCOME:
+            return _err("طريقة إهدار ضربة الجزاء غير صحيحة", 400)
+        if ev.get("penalty_outcome") != "saved":
+            ev["keeper_id"] = None
+    keeper_evs = [ev for ev in events if ev.get("event_type") == "missed_penalty"
+                  and _int(ev.get("keeper_id")) is not None]
+    if referenced_pids or keeper_evs:
         eligible_pids: set[int] = set()
+        eligible_by_team: dict[int, set[int]] = {}
         for tid in valid_team_ids:
             # Exclude hard-blocked players (unserved ban / disqualification): they
             # can't take the pitch, so a goal or card can't be attributed to them.
-            eligible_pids |= {
+            eligible_by_team[tid] = {
                 p["player_id"] for p in _lineup_eligible_players(match, tid)
                 if not p["banned"]
             }
+            eligible_pids |= eligible_by_team[tid]
+        for ev in keeper_evs:
+            other = next((t for t in valid_team_ids if t != _int(ev.get("team_id"))), None)
+            if _int(ev.get("keeper_id")) not in eligible_by_team.get(other, set()):
+                return _err("الحارس ليس من لاعبي الفريق المنافس", 400)
         bad = referenced_pids - eligible_pids
         if bad:
             return _err(
@@ -508,6 +528,10 @@ def enter_result(match_id: int):
                 is_penalty=bool(ev.get("is_penalty", False)),
                 kick_order=_int(ev.get("kick_order")),
                 is_winning_kick=bool(ev.get("is_winning_kick", False)),
+                penalty_outcome=(ev.get("penalty_outcome")
+                                 if etype == "missed_penalty" else None),
+                keeper_id=(_int(ev.get("keeper_id"))
+                           if etype == "missed_penalty" else None),
             )
             db.session.add(obj)
             db.session.flush()
@@ -1170,8 +1194,37 @@ def _compute_analysis(comp_id: int, age_id: int | None, cage_id: int | None) -> 
             appearances[pid] += 1
             played[pid].add(mid)
 
+    # Penalties in play: scored ones are goals flagged is_penalty, the rest are
+    # missed_penalty events (shootout kicks have their own types and stay out).
+    pen_scored: dict[int, int] = defaultdict(int)
+    pen_missed: dict[int, int] = defaultdict(int)
+    pen_saves: dict[int, int] = defaultdict(int)
+    if match_ids:
+        for pid, etype, keeper_id in db.session.query(
+            Tla3bnyMatchEvent.player_id,
+            Tla3bnyMatchEvent.event_type,
+            Tla3bnyMatchEvent.keeper_id,
+        ).filter(
+            Tla3bnyMatchEvent.match_id.in_(match_ids),
+            or_(
+                and_(Tla3bnyMatchEvent.event_type == "goal",
+                        Tla3bnyMatchEvent.is_penalty.is_(True),
+                        Tla3bnyMatchEvent.is_own_goal.is_(False)),
+                Tla3bnyMatchEvent.event_type == "missed_penalty",
+            ),
+        ).all():
+            if etype == "goal":
+                if pid:
+                    pen_scored[pid] += 1
+                continue
+            if pid:
+                pen_missed[pid] += 1
+            if keeper_id:
+                pen_saves[keeper_id] += 1
+
     # Batch-load all referenced players in one query.
     all_pids = set(goals) | set(assists) | set(yellows) | set(reds) | set(appearances)
+    all_pids |= set(pen_scored) | set(pen_missed) | set(pen_saves)
     players: dict[int, Tla3bnyPlayer] = {}
     if all_pids:
         for p in (
@@ -1230,4 +1283,15 @@ def _compute_analysis(comp_id: int, age_id: int | None, cage_id: int | None) -> 
         "yellow_cards": board(yellows),
         "red_cards": board(reds),
         "appearances": appearances_board(),
+        # Each taker's scored / missed penalties: most scored first, then
+        # fewest missed. `count` is the scored number, like the other boards.
+        "penalties": sorted(
+            ({**_row(pid, pen_scored.get(pid, 0)),
+              "scored": pen_scored.get(pid, 0), "missed": pen_missed.get(pid, 0)}
+             for pid in set(pen_scored) | set(pen_missed) if pid in players),
+            key=lambda x: (-x["scored"], x["missed"], (x["player_name"] or "").lower()),
+        ),
+        "penalty_saves": board(pen_saves),
+        "penalty_totals": {"scored": sum(pen_scored.values()),
+                           "missed": sum(pen_missed.values())},
     }

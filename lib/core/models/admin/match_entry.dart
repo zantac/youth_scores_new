@@ -201,6 +201,37 @@ class EntryCard {
       );
 }
 
+/// A penalty in play that did not go in (a scored one is an [EntryGoal] with
+/// isPenalty). [keeper] is the opposing keeper who saved it, when known.
+class EntryMissedPen {
+  final int id;
+  final int teamId;
+  final String side;
+  final String player;
+  final int? minute;
+  final String outcome; // 'saved' | 'off_target'
+  final String? keeper;
+  const EntryMissedPen({
+    required this.id,
+    required this.teamId,
+    required this.side,
+    required this.player,
+    this.minute,
+    this.outcome = 'saved',
+    this.keeper,
+  });
+
+  factory EntryMissedPen.fromJson(Map<String, dynamic> j) => EntryMissedPen(
+        id: _i(j['id']) ?? 0,
+        teamId: _i(j['team_id']) ?? 0,
+        side: j['side']?.toString() ?? 'home',
+        player: j['player']?.toString() ?? '',
+        minute: _i(j['minute']),
+        outcome: j['outcome']?.toString() ?? 'saved',
+        keeper: _s(j['keeper']),
+      );
+}
+
 class EntrySub {
   final int id;
   final int teamId;
@@ -297,6 +328,7 @@ class EntryMatch {
   final List<EntryCard> cards;
   final List<EntrySub> subs;
   final List<EntryShootoutKick> shootout;
+  final List<EntryMissedPen> missedPenalties;
   final EntrySide lineupHome;
   final EntrySide lineupAway;
 
@@ -311,6 +343,7 @@ class EntryMatch {
     this.cards = const [],
     this.subs = const [],
     this.shootout = const [],
+    this.missedPenalties = const [],
     required this.lineupHome,
     required this.lineupAway,
   });
@@ -335,6 +368,7 @@ class EntryMatch {
       cards: list('cards', EntryCard.fromJson),
       subs: list('subs', EntrySub.fromJson),
       shootout: list('shootout', EntryShootoutKick.fromJson),
+      missedPenalties: list('missed_penalties', EntryMissedPen.fromJson),
       lineupHome: EntrySide.fromJson(
           (lineup['home'] as Map?)?.cast<String, dynamic>() ?? const {}),
       lineupAway: EntrySide.fromJson(

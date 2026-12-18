@@ -100,6 +100,9 @@ class Match(TimestampMixin, db.Model):
         cascade="all, delete-orphan",
         order_by="MatchPenaltyShootout.kick_order",
     )
+    missed_penalties: Mapped[list["MatchMissedPenalty"]] = relationship(
+        back_populates="match", cascade="all, delete-orphan"
+    )
 
     __table_args__ = (
         sa.CheckConstraint("home_team_id <> away_team_id", name="ck_match_teams_differ"),
@@ -284,6 +287,51 @@ class MatchSubstitution(TimestampMixin, db.Model):
             "player_out_id <> player_in_id", name="ck_sub_players_differ"
         ),
         sa.Index("ix_match_subs_match", "match_id"),
+    )
+
+
+class MatchMissedPenalty(TimestampMixin, db.Model):
+    """A penalty awarded during play that did not go in.
+
+    A scored one is a MatchGoal with is_penalty, so the two together give a
+    player's penalty record. Shootout kicks are MatchPenaltyShootout and are
+    kept out of these stats on purpose.
+    """
+
+    __tablename__ = "match_missed_penalties"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    match_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("matches.id", ondelete="CASCADE"), nullable=False
+    )
+    # The taker's team.
+    team_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("teams.id", ondelete="RESTRICT"), nullable=False
+    )
+    player_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("players.id", ondelete="RESTRICT"), nullable=False
+    )
+    minute: Mapped[int | None] = mapped_column(sa.SmallInteger)  # see MatchGoal.minute
+    is_extra_time: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=False)
+    outcome: Mapped[str] = mapped_column(
+        code_enum(*codes.MISSED_PENALTY_OUTCOME), nullable=False, default="saved"
+    )
+    # The opposing keeper, when it was saved and he is known. Optional: the
+    # result is often entered without it.
+    keeper_id: Mapped[int | None] = mapped_column(
+        sa.ForeignKey("players.id", ondelete="SET NULL")
+    )
+
+    match: Mapped["Match"] = relationship(back_populates="missed_penalties")
+    team: Mapped["Team"] = relationship()
+    player: Mapped["Player"] = relationship(foreign_keys=[player_id])
+    keeper: Mapped["Player"] = relationship(foreign_keys=[keeper_id])
+
+    __table_args__ = (
+        sa.Index("ix_match_missed_pens_match", "match_id"),
+        sa.Index("ix_match_missed_pens_player", "player_id"),
+        sa.Index("ix_match_missed_pens_keeper", "keeper_id"),
     )
 
 

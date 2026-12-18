@@ -39,8 +39,9 @@ _SHARE_STAT_AR = {
     "assists":     "قائمة صنّاع الأهداف",
     "cleansheets": "الشباك النظيفة",
     "cards":       "البطاقات",
+    "penalties":   "ضربات الجزاء",
 }
-_SHARE_STAT_ORDER = ["overview", "scorers", "assists", "cleansheets", "cards"]
+_SHARE_STAT_ORDER = ["overview", "scorers", "assists", "cleansheets", "cards", "penalties"]
 
 
 def _competition_share_meta(competition_id: int, tab: str | None,

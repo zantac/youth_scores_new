@@ -20,6 +20,10 @@ CARD_TYPE = ("yellow", "second_yellow", "red")
 # MatchPenaltyShootout.result
 PENALTY_RESULT = ("scored", "missed", "saved", "off_target")
 
+# How a penalty in play was missed (MatchMissedPenalty.outcome and tla3bny's
+# missed_penalty event): kept out by the keeper, or wide / over / off the post.
+MISSED_PENALTY_OUTCOME = ("saved", "off_target")
+
 # Player.preferred_foot
 PREFERRED_FOOT = ("left", "right", "both")
 
@@ -103,6 +107,9 @@ TLA3BNY_EVENT_TYPE = (
     # awarded during play — those are normal "goal" events).
     "penalty_scored",
     "penalty_missed",
+    # A penalty in play that did not go in (a scored one is a "goal" with
+    # is_penalty). penalty_outcome says how; keeper_id who saved it, if known.
+    "missed_penalty",
 )
 
 # Honours a competition's organizer can award. Team titles go to a team; the

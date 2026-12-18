@@ -249,6 +249,14 @@ class AdminApi {
   Future<EntryMatch> deleteCard(String token, int cid) async =>
       EntryMatch.fromJson(await _send(token, 'DELETE', '/api/admin/cards/$cid'));
 
+  // Penalties in play that did not go in.
+  Future<EntryMatch> addMissedPen(String token, int mid, Map<String, dynamic> b) async =>
+      EntryMatch.fromJson(await _send(token, 'POST', '/api/admin/matches/$mid/missed-penalties', b));
+  Future<EntryMatch> updateMissedPen(String token, int pid, Map<String, dynamic> b) async =>
+      EntryMatch.fromJson(await _send(token, 'PATCH', '/api/admin/missed-penalties/$pid', b));
+  Future<EntryMatch> deleteMissedPen(String token, int pid) async =>
+      EntryMatch.fromJson(await _send(token, 'DELETE', '/api/admin/missed-penalties/$pid'));
+
   Future<EntryMatch> addSub(String token, int mid, Map<String, dynamic> b) async =>
       EntryMatch.fromJson(await _send(token, 'POST', '/api/admin/matches/$mid/subs', b));
   Future<EntryMatch> updateSub(String token, int sid, Map<String, dynamic> b) async =>

@@ -113,6 +113,16 @@ export default function MatchView({ id }: { id: string }) {
       sub: s.out ? `🔻 ${s.out}` : undefined,
       icon: '🔁', cls: 'bg-win/15 text-win',
     })),
+    ...(m.missed_penalties ?? []).map(p => ({
+      minute: p.minute, side: p.side, main: p.player || '—',
+      sub: [
+        isAr ? 'ضربة جزاء ضائعة' : 'missed pen',
+        p.outcome === 'saved'
+          ? (p.keeper ? `🧤 ${p.keeper}` : (isAr ? 'تصدّى لها الحارس' : 'saved'))
+          : (isAr ? 'خارج المرمى' : 'off target'),
+      ].join(' · '),
+      icon: '❌', cls: 'bg-loss/15 text-loss',
+    })),
   ].sort((a, b) => (b.minute ?? -1) - (a.minute ?? -1));
 
   const hasEvents = events.length > 0;

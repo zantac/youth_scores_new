@@ -30,6 +30,7 @@ from app.models import (
     Group,
     MatchCard,
     MatchGoal,
+    MatchMissedPenalty,
     MatchPenaltyShootout,
     MatchPlayer,
     MatchSubstitution,
@@ -743,6 +744,11 @@ def _match_detail(m: Match) -> dict:
         "kick_order": k.kick_order, "result": k.result,
         "is_winning_kick": k.is_winning_kick,
     } for k in m.shootout]
+    missed_penalties = [{
+        "id": p.id, "team_id": p.team_id, "side": _side(m, p.team_id),
+        "player": label(p.player), "minute": p.minute, "outcome": p.outcome,
+        "keeper": label(p.keeper) or None,
+    } for p in sorted(m.missed_penalties, key=lambda x: (x.minute or 999))]
     row = _match_row(m)
     row.update({
         "home_penalty_score": m.home_penalty_score,
@@ -753,7 +759,7 @@ def _match_detail(m: Match) -> dict:
         # on site, the ground taken by another match, and so on.
         "note": m.note_ar or m.note_en or "",
         "goals": goals, "cards": cards, "subs": subs, "lineup": lineup,
-        "shootout": shootout,
+        "shootout": shootout, "missed_penalties": missed_penalties,
     })
     return row
 
@@ -885,6 +891,7 @@ def update_match(mid: int):
         # out would orphan those, so only allow this while none exist yet.
         has_events = bool(
             m.goals or m.cards or m.substitutions or m.shootout
+            or m.missed_penalties
             or MatchPlayer.query.filter_by(match_id=m.id).first()
         )
         if has_events:
@@ -1277,6 +1284,82 @@ def delete_card(card_id: int):
         return jsonify({"error": "غير موجود"}), 404
     mid = c.match_id
     db.session.delete(c)
+    db.session.commit()
+    return jsonify(_match_detail(db.session.get(Match, mid)))
+
+
+# ── missed penalties (in play) ───────────────────────────────────────────────
+# A scored penalty is a goal with is_penalty; these are the ones that did not go
+# in, so a player's penalty record is the two together.
+
+
+def _missed_pen_fields(m: Match, j: dict, mp: "MatchMissedPenalty | None"):
+    """Validate a missed-penalty body against match m. A key left out keeps the
+    current value of mp (when editing). Returns (fields, None) or (None, error)."""
+    team_id = j.get("team_id", mp.team_id if mp else None)
+    if team_id not in (m.home_team_id, m.away_team_id):
+        return None, "الفريق ليس في هذه المباراة"
+    outcome = j.get("outcome", mp.outcome if mp else "saved")
+    if outcome not in codes.MISSED_PENALTY_OUTCOME:
+        return None, "طريقة إهدار الضربة غير صحيحة"
+    same_side = mp is not None and team_id == mp.team_id
+    if "player" in j or not same_side:
+        player = _resolve_player(j.get("player", ""), db.session.get(Team, team_id))
+    else:
+        player = mp.player
+    if player is None:
+        return None, "اسم اللاعب مطلوب"
+    # The keeper is on the other side, and only a saved kick has one.
+    keeper = None
+    if outcome == "saved":
+        if "keeper" in j:
+            other_id = m.away_team_id if team_id == m.home_team_id else m.home_team_id
+            keeper = _resolve_player(j.get("keeper") or "", db.session.get(Team, other_id))
+        elif same_side:
+            keeper = mp.keeper
+    minute = _clamp_int(j["minute"], 0, 130) if "minute" in j else (mp.minute if mp else None)
+    return {"team_id": team_id, "player_id": player.id, "outcome": outcome,
+            "keeper_id": keeper.id if keeper else None, "minute": minute}, None
+
+
+@entry_bp.post("/api/admin/matches/<int:mid>/missed-penalties")
+@auth.login_required
+def add_missed_penalty(mid: int):
+    m = db.session.get(Match, mid)
+    if m is None:
+        return jsonify({"error": "المباراة غير موجودة"}), 404
+    fields, err = _missed_pen_fields(m, request.get_json(silent=True) or {}, None)
+    if err:
+        return jsonify({"error": err}), 400
+    db.session.add(MatchMissedPenalty(match_id=m.id, **fields))
+    db.session.commit()
+    return jsonify(_match_detail(m)), 201
+
+
+@entry_bp.patch("/api/admin/missed-penalties/<int:pid>")
+@auth.login_required
+def update_missed_penalty(pid: int):
+    mp = db.session.get(MatchMissedPenalty, pid)
+    if mp is None:
+        return jsonify({"error": "غير موجود"}), 404
+    m = db.session.get(Match, mp.match_id)
+    fields, err = _missed_pen_fields(m, request.get_json(silent=True) or {}, mp)
+    if err:
+        return jsonify({"error": err}), 400
+    for k, v in fields.items():
+        setattr(mp, k, v)
+    db.session.commit()
+    return jsonify(_match_detail(m))
+
+
+@entry_bp.delete("/api/admin/missed-penalties/<int:pid>")
+@auth.login_required
+def delete_missed_penalty(pid: int):
+    mp = db.session.get(MatchMissedPenalty, pid)
+    if mp is None:
+        return jsonify({"error": "غير موجود"}), 404
+    mid = mp.match_id
+    db.session.delete(mp)
     db.session.commit()
     return jsonify(_match_detail(db.session.get(Match, mid)))
 
@@ -1700,6 +1783,10 @@ def merge_players(source_id: int, target_id: int):
         {"player_id": target_id}, synchronize_session=False)
     MatchPenaltyShootout.query.filter_by(player_id=source_id).update(
         {"player_id": target_id}, synchronize_session=False)
+    MatchMissedPenalty.query.filter_by(player_id=source_id).update(
+        {"player_id": target_id}, synchronize_session=False)
+    MatchMissedPenalty.query.filter_by(keeper_id=source_id).update(
+        {"keeper_id": target_id}, synchronize_session=False)
 
     # Substitutions: re-point row by row to catch self-sub violations.
     for sub in MatchSubstitution.query.filter_by(player_out_id=source_id).all():

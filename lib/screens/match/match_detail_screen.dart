@@ -493,6 +493,20 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
           main: s.playerIn.isNotEmpty ? s.playerIn : '—',
           sub: s.playerOut.isNotEmpty ? '🔻 ${s.playerOut}' : '',
         ),
+      for (final p in m.missedPenalties)
+        _Ev(
+          minute: p.minute,
+          side: p.side,
+          icon: '❌',
+          color: AppColors.red,
+          main: p.player.isNotEmpty ? p.player : '—',
+          sub: [
+            isAr ? 'ضربة جزاء ضائعة' : 'missed pen',
+            p.outcome == 'saved'
+                ? (p.keeper != null ? '🧤 ${p.keeper}' : (isAr ? 'تصدّى لها الحارس' : 'saved'))
+                : (isAr ? 'خارج المرمى' : 'off target'),
+          ].join(' · '),
+        ),
     ]..sort((a, b) => (b.minute ?? -1).compareTo(a.minute ?? -1));
 
     return Padding(

@@ -23,7 +23,8 @@ import '../../../widgets/stats/player_stat_item.dart';
 
 class StatsTab extends StatefulWidget {
   // Which sub-tab to open on (0=overview, 1=scorers, 2=assists, 3=cleansheets,
-  // 4=cards) — set from a shared website link's ?stat=. Defaults to overview.
+  // 4=cards, 5=penalties) — set from a shared website link's ?stat=. Defaults
+  // to overview.
   final int initialStat;
   const StatsTab({super.key, this.initialStat = 0});
 
@@ -43,7 +44,7 @@ class _StatsTabState extends State<StatsTab> with AutomaticKeepAliveClientMixin 
   @override
   void initState() {
     super.initState();
-    _page = widget.initialStat.clamp(0, 4);
+    _page = widget.initialStat.clamp(0, 5);
     _pageCtrl = PageController(initialPage: _page);
   }
 
@@ -57,6 +58,8 @@ class _StatsTabState extends State<StatsTab> with AutomaticKeepAliveClientMixin 
   List<PlayerStat> _cachedSheets    = [];
   List<PlayerStat> _cachedYellow    = [];
   List<PlayerStat> _cachedRed       = [];
+  List<PenaltyStat> _cachedPenTakers = [];
+  List<PlayerStat> _cachedPenSaves   = [];
 
   @override
   void dispose() {
@@ -228,6 +231,11 @@ class _StatsTabState extends State<StatsTab> with AutomaticKeepAliveClientMixin 
       _cachedSheets    = byGroup(StatsCalculator.cleanSheets(matches, comp.teams));
       _cachedYellow    = byGroup(StatsCalculator.yellowCards(matches, comp.teams)).take(30).toList();
       _cachedRed       = byGroup(StatsCalculator.redCards(matches, comp.teams)).take(20).toList();
+      _cachedPenTakers = StatsCalculator.penaltyTakers(matches, comp.teams)
+          .where((s) => groupTeamIds == null || groupTeamIds.contains(s.teamId))
+          .take(30)
+          .toList();
+      _cachedPenSaves  = byGroup(StatsCalculator.penaltySaves(matches, comp.teams)).take(30).toList();
     }
 
     final scorers   = _cachedScorers;
@@ -251,6 +259,7 @@ class _StatsTabState extends State<StatsTab> with AutomaticKeepAliveClientMixin 
       ('🎯', l10n.assists),
       ('🛡️', l10n.cleanSheets),
       ('🟨', l10n.cards),
+      ('🎯', l10n.isAr ? 'الجزاء' : 'Penalties'),
     ];
 
     return Column(
@@ -365,6 +374,11 @@ class _StatsTabState extends State<StatsTab> with AutomaticKeepAliveClientMixin 
                 red: red,
                 l10n: l10n,
               ),
+              _PenaltiesPage(
+                takers: _cachedPenTakers,
+                saves: _cachedPenSaves,
+                l10n: l10n,
+              ),
             ],
           ),
         ),
@@ -475,6 +489,106 @@ class _CardsPage extends StatelessWidget {
               PlayerStatItem(rank: e.key + 1, stat: e.value, unit: l10n.redCardUnit)),
         ],
       ],
+    );
+  }
+}
+
+// ── Penalties in play (shootout kicks not counted) ───────────────────────────
+
+class _PenaltiesPage extends StatelessWidget {
+  final List<PenaltyStat> takers;
+  final List<PlayerStat> saves;
+  final L10n l10n;
+
+  const _PenaltiesPage({required this.takers, required this.saves, required this.l10n});
+
+  @override
+  Widget build(BuildContext context) {
+    final isAr = l10n.isAr;
+    if (takers.isEmpty && saves.isEmpty) {
+      return Center(
+          child: Text(isAr ? 'لا توجد ضربات جزاء بعد' : 'No penalties yet',
+              style: TextStyle(color: AppColors.teal)));
+    }
+    return ListView(
+      primary: false,
+      padding: const EdgeInsets.only(bottom: 16),
+      children: [
+        for (final e in takers.asMap().entries)
+          _PenaltyRow(rank: e.key + 1, stat: e.value, locale: l10n.locale),
+        if (saves.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          _CardSectionHeader(
+              label: '🧤  ${isAr ? 'حراس تصدّوا لضربات جزاء' : 'Penalty saves'}',
+              color: AppColors.aqua),
+          ...saves.asMap().entries.map((e) => PlayerStatItem(
+              rank: e.key + 1, stat: e.value, unit: isAr ? 'تصدٍّ' : 'saved')),
+        ],
+      ],
+    );
+  }
+}
+
+class _PenaltyRow extends StatelessWidget {
+  final int rank;
+  final PenaltyStat stat;
+  final String locale;
+  const _PenaltyRow({required this.rank, required this.stat, required this.locale});
+
+  Widget _chip(String text, Color color) => Container(
+        margin: const EdgeInsetsDirectional.only(start: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(text,
+            style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 12)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = stat.nameLines(locale);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.cardBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(children: [
+        SizedBox(
+          width: 26,
+          child: Text('$rank',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.hint, fontWeight: FontWeight.bold)),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(stat.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: AppColors.white, fontSize: 14)),
+              if (lines.primary.isNotEmpty)
+                Text(lines.primary,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: AppColors.teal, fontSize: 12)),
+              if (lines.alias != null)
+                Text(lines.alias!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: AppColors.hint, fontSize: 11)),
+            ],
+          ),
+        ),
+        _chip('✓ ${stat.scored}', AppColors.green),
+        _chip('✗ ${stat.missed}', AppColors.red),
+      ]),
     );
   }
 }
@@ -632,6 +746,7 @@ class _CompStatsPageState extends State<_CompStatsPage> {
     final wins       = completed.length - draws;
     final goalRate   =
         completed.isEmpty ? 0.0 : totalGoals / completed.length;
+    final pens       = StatsCalculator.penaltyTotals(completed);
 
     final byAttack   = [...teamStats]
       ..sort((a, b) => b.goalsFor.compareTo(a.goalsFor));
@@ -731,6 +846,37 @@ class _CompStatsPageState extends State<_CompStatsPage> {
             ),
           ),
           const SizedBox(height: 10),
+
+          // ── Penalties in play ────────────────────────────────────────
+          if (pens.scored + pens.missed > 0) ...[
+            _Card(
+              title: '🎯  ${l10n.isAr ? 'ضربات الجزاء' : 'Penalties'}',
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _StatPill(
+                    emoji: '🎯',
+                    value: '${pens.scored + pens.missed}',
+                    label: l10n.isAr ? 'احتُسبت' : 'Awarded',
+                  ),
+                  Container(width: 1, height: 44, color: AppColors.border),
+                  _StatPill(
+                    emoji: '✅',
+                    value: '${pens.scored}',
+                    label: l10n.isAr ? 'سُجّلت' : 'Scored',
+                    highlight: true,
+                  ),
+                  Container(width: 1, height: 44, color: AppColors.border),
+                  _StatPill(
+                    emoji: '❌',
+                    value: '${pens.missed}',
+                    label: l10n.isAr ? 'ضاعت' : 'Missed',
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
         ],
 
         // ── Attack rankings ──────────────────────────────────────────────

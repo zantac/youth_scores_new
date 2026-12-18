@@ -178,6 +178,14 @@ class Match {
   final List<String> awayYc;
   final List<String> homeRc;
   final List<String> awayRc;
+  /// Penalties in play, one name per kick (shootouts excluded): scored and
+  /// missed by this side's takers, saved by this side's keeper.
+  final List<String> homePenScored;
+  final List<String> awayPenScored;
+  final List<String> homePenMissed;
+  final List<String> awayPenMissed;
+  final List<String> homePenSaves;
+  final List<String> awayPenSaves;
   final List<String> homeSub;
   final List<String> awaySub;
   final List<String> homeSquad;
@@ -212,6 +220,12 @@ class Match {
     required this.awayYc,
     required this.homeRc,
     required this.awayRc,
+    this.homePenScored = const [],
+    this.awayPenScored = const [],
+    this.homePenMissed = const [],
+    this.awayPenMissed = const [],
+    this.homePenSaves = const [],
+    this.awayPenSaves = const [],
     required this.homeSub,
     required this.awaySub,
     required this.homeSquad,
@@ -260,6 +274,12 @@ class Match {
     awayYc:      _parseList(json['away_yc']),
     homeRc:      _parseList(json['home_rc']),
     awayRc:      _parseList(json['away_rc']),
+    homePenScored: _parseList(json['home_pen_scored']),
+    awayPenScored: _parseList(json['away_pen_scored']),
+    homePenMissed: _parseList(json['home_pen_missed']),
+    awayPenMissed: _parseList(json['away_pen_missed']),
+    homePenSaves:  _parseList(json['home_pen_saves']),
+    awayPenSaves:  _parseList(json['away_pen_saves']),
     homeSub:     _parseList(json['home_sub']),
     awaySub:     _parseList(json['away_sub']),
     homeSquad:   _parseList(json['home_squade']),

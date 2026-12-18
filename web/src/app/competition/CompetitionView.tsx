@@ -14,6 +14,7 @@ import {
   stageTabs, currentStageId, stageLabel,
   standingsByGroup, topScorers, topAssisters, cleanSheets,
   yellowCards, redCards, teamGoalStats, splitScorers,
+  penaltyTakers, penaltySaves, penaltyTotals, type PenaltyStat,
   formatMatchDate, todayStr, localize, groupKey, groupLabel, matchesByGroup, sortGroups, teamNameLines, teamNameInline, groupRosterByPosition, safeUrl, cloudinaryUrl,
 } from '@/lib/utils';
 import { competitionDataUrl } from '@/lib/api';
@@ -598,6 +599,8 @@ function StatsTab({ matches: allMatches, teams, locale, stickyTop, groupOrder, s
   const sheets    = useMemo(() => byGroup(cleanSheets(matches, teams)), [matches, teams, groupTeamIds]);
   const yc        = useMemo(() => byGroup(yellowCards(matches, teams)), [matches, teams, groupTeamIds]);
   const rc        = useMemo(() => byGroup(redCards(matches, teams)), [matches, teams, groupTeamIds]);
+  const penTakers = useMemo(() => byGroup(penaltyTakers(matches, teams)), [matches, teams, groupTeamIds]);
+  const penSaves  = useMemo(() => byGroup(penaltySaves(matches, teams)), [matches, teams, groupTeamIds]);
 
   // Overview stats
   const completed     = useMemo(() => filteredMatches.filter(m => m.status.toLowerCase() === 'completed'), [filteredMatches]);
@@ -606,6 +609,7 @@ function StatsTab({ matches: allMatches, teams, locale, stickyTop, groupOrder, s
   const awayWins      = useMemo(() => completed.filter(m => m.awayScore != null && m.awayScore  > m.homeScore!).length, [completed]);
   const draws         = useMemo(() => completed.filter(m => m.homeScore === m.awayScore).length, [completed]);
   const goalRate      = completed.length ? (totalGoals / completed.length).toFixed(1) : '0.0';
+  const penTotals     = useMemo(() => penaltyTotals(completed), [completed]);
   const goalStats     = useMemo(() => teamGoalStats(completed, teams), [completed, teams]);
   const bestAttackTeams   = useMemo(() => { const s = [...goalStats].sort((a, b) => b.goalsFor      - a.goalsFor);      if (!s.length) return []; return s.filter(t => t.goalsFor      === s[0].goalsFor);      }, [goalStats]);
   const worstAttackTeams  = useMemo(() => { const s = [...goalStats].sort((a, b) => a.goalsFor      - b.goalsFor);      if (!s.length) return []; return s.filter(t => t.goalsFor      === s[0].goalsFor);      }, [goalStats]);
@@ -618,6 +622,7 @@ function StatsTab({ matches: allMatches, teams, locale, stickyTop, groupOrder, s
     { label: isAr ? 'صناعة'   : 'Assists',    icon: '🎯' },
     { label: isAr ? 'نظيفة'   : 'Clean',      icon: '🛡️' },
     { label: isAr ? 'بطاقات'  : 'Cards',      icon: '🟨' },
+    { label: isAr ? 'ضربات الجزاء' : 'Penalties', icon: '🎯' },
   ];
 
   return (
@@ -680,6 +685,23 @@ function StatsTab({ matches: allMatches, teams, locale, stickyTop, groupOrder, s
                 <span className="text-aqua font-bold text-2xl">{goalRate} ⚽</span>
               </div>
             </div>
+            {penTotals.scored + penTotals.missed > 0 && (
+              <div className="bg-cardBg border border-bdr rounded-xl p-4 space-y-2">
+                <p className="text-aqua font-bold text-sm">🎯 {isAr ? 'ضربات الجزاء' : 'Penalties'}</p>
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  {[
+                    { v: penTotals.scored + penTotals.missed, l: isAr ? 'احتُسبت' : 'Awarded', c: 'text-aqua' },
+                    { v: penTotals.scored, l: isAr ? 'سُجّلت' : 'Scored', c: 'text-win' },
+                    { v: penTotals.missed, l: isAr ? 'ضاعت' : 'Missed', c: 'text-loss' },
+                  ].map(({ v, l, c }) => (
+                    <div key={l}>
+                      <p className={`font-extrabold text-xl tnum ${c}`}>{v}</p>
+                      <p className="text-hint text-[11px]">{l}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             {bestAttackTeams.length > 0 && (
               <div className="bg-cardBg border border-bdr rounded-xl p-4 space-y-3">
                 <p className="text-aqua font-bold text-sm">⚔️ {isAr ? 'الهجوم' : 'Attack'}</p>
@@ -764,6 +786,42 @@ function StatsTab({ matches: allMatches, teams, locale, stickyTop, groupOrder, s
           </>}
         </div>
       )}
+      {sub === 5 && (
+        <div className="p-3 space-y-4">
+          <PenaltyList stats={penTakers} teams={teams} locale={locale} />
+          {penSaves.length > 0 && <>
+            <div className="bg-aqua/10 border border-aqua/30 rounded-xl px-4 py-2.5">
+              <span className="text-aqua font-bold text-sm">🧤 {isAr ? 'حراس تصدّوا لضربات جزاء' : 'Penalty saves'}</span>
+            </div>
+            <PlayerList stats={penSaves} unit={isAr ? 'تصدٍّ' : 'Saved'} locale={locale} teams={teams} />
+          </>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Each taker's penalties in play: scored and missed side by side. */
+function PenaltyList({ stats, teams, locale }: { stats: PenaltyStat[]; teams: Team[]; locale: string }) {
+  const isAr = locale === 'ar';
+  if (!stats.length) return <p className="text-center text-hint py-8">{isAr ? 'لا توجد ضربات جزاء بعد' : 'No penalties yet'}</p>;
+  return (
+    <div className="space-y-2">
+      {stats.slice(0, 30).map((s, i) => {
+        const { primary, alias } = teamNameLines(teams.find(t => t.id === s.teamId), locale, localize(s.teamName, locale));
+        return (
+          <div key={`${s.teamId}:${s.name}`} className="bg-gradient-to-b from-cardBg to-cardBg2 border border-bdr rounded-xl px-3 py-2.5 flex items-center gap-3">
+            <span className="w-7 text-center font-extrabold tnum text-hint text-sm">{i + 1}</span>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm truncate text-text font-medium">{s.name}</p>
+              {primary && <p className="text-teal text-xs truncate">{primary}</p>}
+              {alias && <p className="text-hint text-[11px] truncate">{alias}</p>}
+            </div>
+            <span className="bg-win/10 text-win text-xs font-extrabold px-2 py-1 rounded-lg tnum flex-shrink-0">✓ {s.scored}</span>
+            <span className="bg-loss/10 text-loss text-xs font-extrabold px-2 py-1 rounded-lg tnum flex-shrink-0">✗ {s.missed}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -1396,7 +1454,7 @@ function tabIndexFromParam(raw: string | null): number {
 
 // The stats tab's sub-tabs, serialized to ?stat= so a scorers/assists view is
 // itself shareable (and gets its own social card). Order matches StatsTab.
-const STAT_SLUGS = ['overview', 'scorers', 'assists', 'cleansheets', 'cards'] as const;
+const STAT_SLUGS = ['overview', 'scorers', 'assists', 'cleansheets', 'cards', 'penalties'] as const;
 function statIndexFromParam(raw: string | null): number {
   if (!raw) return 0;
   const named = (STAT_SLUGS as readonly string[]).indexOf(raw.toLowerCase());
