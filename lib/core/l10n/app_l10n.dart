@@ -127,6 +127,8 @@ class L10n {
   String get goalRateLabel     => isAr ? 'معدل الأهداف'      : 'Goals/Match';
   String get decisiveMatches   => isAr ? 'مباريات حسم'       : 'Decisive';
   String get drawMatchesLabel  => isAr ? 'مباريات تعادل'     : 'Draws';
+  String get scoreDrawsLabel   => isAr ? 'تعادل إيجابي'      : 'Score draw';
+  String get goallessDrawsLabel => isAr ? 'تعادل سلبي 0-0'   : 'Goalless 0-0';
   String get attackRankings    => isAr ? 'الهجوم'            : 'Attack';
   String get defenseRankings   => isAr ? 'الدفاع'            : 'Defense';
   String get bestAttackLabel   => isAr ? 'أقوى هجوم'         : 'Best Attack';
