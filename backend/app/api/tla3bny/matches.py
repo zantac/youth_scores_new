@@ -1241,7 +1241,8 @@ def _compute_analysis(comp_id: int, age_id: int | None, cage_id: int | None) -> 
     pen_missed: dict[int, int] = defaultdict(int)
     pen_saves: dict[int, int] = defaultdict(int)
     if match_ids:
-        for pid, etype, keeper_id in db.session.query(
+        for mid, pid, etype, keeper_id in db.session.query(
+            Tla3bnyMatchEvent.match_id,
             Tla3bnyMatchEvent.player_id,
             Tla3bnyMatchEvent.event_type,
             Tla3bnyMatchEvent.keeper_id,
@@ -1258,10 +1259,14 @@ def _compute_analysis(comp_id: int, age_id: int | None, cage_id: int | None) -> 
                 if pid:
                     pen_scored[pid] += 1
                 continue
+            # A missed penalty puts both the taker and the keeper in the match,
+            # for the scorers' tie-break (matches played).
             if pid:
                 pen_missed[pid] += 1
+                played[pid].add(mid)
             if keeper_id:
                 pen_saves[keeper_id] += 1
+                played[keeper_id].add(mid)
 
     # Batch-load all referenced players in one query.
     all_pids = set(goals) | set(assists) | set(yellows) | set(reds) | set(appearances)

@@ -628,9 +628,10 @@ def _feed_played(m: Match, team_id: int, other_id: int) -> list[str]:
     """Names of the team's players who took part in the match.
 
     The same rule as a player's own appearance count: a starter or substitute
-    in the lineup (not one only called up), or anyone with a goal, assist or
-    card, since many matches are entered without a lineup. An own goal is
-    filed under the team it helped, so its scorer belongs to the other side.
+    in the lineup (not one only called up), or anyone with a goal, assist,
+    card or missed penalty (taker or keeper), since many matches are entered
+    without a lineup. An own goal is filed under the team it helped, so its
+    scorer belongs to the other side.
     """
     people = [r.player for r in m.lineup
               if r.team_id == team_id and r.role != "called"]
@@ -642,6 +643,13 @@ def _feed_played(m: Match, team_id: int, other_id: int) -> list[str]:
         elif g.team_id == team_id:
             people += [g.scorer, g.assist]
     people += [c.player for c in m.cards if c.team_id == team_id]
+    # A missed penalty: the taker is on its team_id side, the keeper who saved
+    # it on the other.
+    for p in m.missed_penalties:
+        if p.team_id == team_id:
+            people.append(p.player)
+        elif p.team_id == other_id:
+            people.append(p.keeper)
     return sorted({_name(p) for p in people if p} - {""})
 
 
@@ -965,6 +973,27 @@ def player_full(p) -> dict:
         .all()
     ):
         appeared[(tid, cid)].add(mid)
+    # 5) missed a penalty (team_id is his team), or saved one as the keeper
+    #    (team_id is the taker's, so credit the other side).
+    for taker_id, keeper_id, tid, cid, mid, home_id, away_id in (
+        MatchMissedPenalty.query
+        .join(Match, Match.id == MatchMissedPenalty.match_id)
+        .join(Stage, Stage.id == Match.stage_id)
+        .filter(
+            sa.or_(MatchMissedPenalty.player_id == p.id,
+                   MatchMissedPenalty.keeper_id == p.id),
+            Match.deleted_at.is_(None),
+            Match.status == codes.MATCH_STATUS_COMPLETED,
+        )
+        .with_entities(MatchMissedPenalty.player_id, MatchMissedPenalty.keeper_id,
+                       MatchMissedPenalty.team_id, Stage.competition_id,
+                       MatchMissedPenalty.match_id, Match.home_team_id, Match.away_team_id)
+        .all()
+    ):
+        if taker_id == p.id:
+            appeared[(tid, cid)].add(mid)
+        if keeper_id == p.id:
+            appeared[(away_id if tid == home_id else home_id, cid)].add(mid)
     # Clean sheets: appearances where the player's team conceded nothing — the
     # opponent's score is 0 for the side he played on. Meaningful for keepers.
     cs_rows = (
@@ -1232,8 +1261,9 @@ def _player_matches(p) -> list[dict]:
     goals / assists / cards in that match and the result.
 
     A match counts if he was named in the lineup (starter/sub) OR was credited
-    with a goal, assist, or card in it — many matches are recorded via events
-    only, with no lineup entered, so an event is itself proof he was on the pitch.
+    with a goal, assist, card or missed penalty (taker or keeper) in it — many
+    matches are recorded via events only, with no lineup entered, so an event
+    is itself proof he was on the pitch.
     """
     from app.models import MatchCard, MatchGoal, MatchPlayer
 
@@ -1269,6 +1299,19 @@ def _player_matches(p) -> list[dict]:
                                            MatchCard.card_type)):
         (yellow_m if ctype == "yellow" else red_m)[mid] += 1
         team_by_match.setdefault(mid, tid)
+    # A missed penalty also puts him in the match: as the taker, team_id is his
+    # side; as the keeper who saved it, team_id is the opponent's, so it is
+    # flipped below just like an own goal's.
+    for mid, tid, taker_id in (MatchMissedPenalty.query
+                               .filter(sa.or_(MatchMissedPenalty.player_id == p.id,
+                                              MatchMissedPenalty.keeper_id == p.id))
+                               .with_entities(MatchMissedPenalty.match_id,
+                                              MatchMissedPenalty.team_id,
+                                              MatchMissedPenalty.player_id)):
+        if taker_id == p.id:
+            team_by_match.setdefault(mid, tid)
+        else:
+            own_goal_benef.setdefault(mid, tid)
     lineup_team: dict[int, int] = {}        # authoritative side, and lineup-only matches
     for mid, tid in (MatchPlayer.query
                      .filter(MatchPlayer.player_id == p.id,
