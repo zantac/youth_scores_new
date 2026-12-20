@@ -1,5 +1,5 @@
 """The tla3bny /home landing feed (today's matches + recent news) is served from
-a short in-process TTL cache, with a no-store request bypassing it — so repeat
+a short in-process TTL cache, with an organizer's no-store request bypassing it — so repeat
 hits skip the DB while an admin's live refresh still sees fresh data."""
 
 import os
@@ -36,6 +36,26 @@ def app_db():
             os.unlink(tmp.name)
         except OSError:
             pass
+
+
+def _staff_no_store(db):
+    """Headers for an organizer's live refresh: no-store plus their token. Only
+    staff may skip the cache (audit T-2); a visitor's no-store is cached.
+
+    This test holds one app context open across requests, so the signed-in
+    user cached on g by an earlier request is dropped first."""
+    from flask import g
+    from app.models import Tla3bnyUser
+    from app.services import tla3bny_auth
+
+    u = Tla3bnyUser(username="organizer", role="competition_admin", status="active")
+    u.set_password("1234")
+    db.session.add(u)
+    db.session.commit()
+    g.pop("tla3bny_user", None)
+    g.pop("tla3bny_impersonator", None)
+    return {"Cache-Control": "no-store",
+            "Authorization": f"Bearer {tla3bny_auth.generate_token(u)}"}
 
 
 def _seed_today_match(db):
@@ -83,6 +103,9 @@ def test_home_is_cached_and_no_store_bypasses(app_db):
     cached = c.get("/api/tla3bny/home").get_json()
     assert len(cached["today_matches"]) == 1  # stale-but-fresh-enough, from cache
 
-    # A no-store refresh bypasses the cache and recomputes from the DB.
-    fresh = c.get("/api/tla3bny/home", headers={"Cache-Control": "no-store"}).get_json()
+    # A visitor's no-store is still served from the cache…
+    anon = c.get("/api/tla3bny/home", headers={"Cache-Control": "no-store"}).get_json()
+    assert len(anon["today_matches"]) == 1
+    # …while an organizer's no-store refresh recomputes from the DB.
+    fresh = c.get("/api/tla3bny/home", headers=_staff_no_store(db)).get_json()
     assert len(fresh["today_matches"]) == 0
