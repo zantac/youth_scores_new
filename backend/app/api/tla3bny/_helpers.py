@@ -3,6 +3,7 @@ import os
 import uuid
 from datetime import datetime, timezone
 
+import sqlalchemy as sa
 from PIL import Image
 from flask import current_app, jsonify, request
 from werkzeug.utils import secure_filename
@@ -507,11 +508,18 @@ def _credentials(data):
 
 
 def _claim_login(username: str | None, email: str | None, exclude_id: int | None = None):
-    """Check a username/email pair is free. Returns an error response or None."""
+    """Check a username/email pair is free. Returns an error response or None.
+
+    Each value is checked against *both* columns: sign-in looks a login up in
+    either one, so a username equal to someone else's email (or the reverse)
+    would make the two accounts collide and could lock the owner out.
+    """
     for field, value in (("username", username), ("email", email)):
         if not value:
             continue
-        q = Tla3bnyUser.query.filter(getattr(Tla3bnyUser, field) == value)
+        q = Tla3bnyUser.query.filter(
+            sa.or_(Tla3bnyUser.username == value, Tla3bnyUser.email == value)
+        )
         if exclude_id is not None:
             q = q.filter(Tla3bnyUser.id != exclude_id)
         if q.first():
