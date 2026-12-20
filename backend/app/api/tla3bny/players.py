@@ -50,11 +50,16 @@ from ._helpers import (
 )
 
 
-def _can_view_player_files(player: Tla3bnyPlayer) -> bool:
-    """Registration papers are private: the owning academy/team login, or an
-    admin of a competition this player's team plays in.
+def _visible_player_files(player: Tla3bnyPlayer):
+    """The registration papers this caller may see, or None for no access (the
+    public shape, without papers or national ID).
 
-    Team membership — not roster entry — is what grants the organiser access.
+    The owning academy/team login and the super admin see every paper. An
+    admin of a competition this player's team plays in sees the player's
+    global identity papers plus the ones uploaded for *their* competition, not
+    those uploaded for someone else's.
+
+    Team membership, not roster entry, is what grants the organiser access.
     They have to check a player's papers *before* deciding whether to approve
     the entry, and they are often the one adding players to the roster in the
     first place, so gating on an approved entry would lock them out of exactly
@@ -62,14 +67,14 @@ def _can_view_player_files(player: Tla3bnyPlayer) -> bool:
     """
     user = auth.current_user()
     if user is None:
-        return False
+        return None
     if user.role == "super_admin":
-        return True
+        return list(player.files)
     team_id = _player_team_id(player)
     if team_id is None:
-        return False
+        return None
     if auth.can_manage_team(user, team_id):
-        return True
+        return list(player.files)
     # An organizer's invitation the academy hasn't accepted grants nothing:
     # otherwise adding any team to your own competition would open its papers.
     comp_ids = (
@@ -80,7 +85,31 @@ def _can_view_player_files(player: Tla3bnyPlayer) -> bool:
         )
         .distinct()
     )
-    return any(auth.is_competition_admin(user, cid) for (cid,) in comp_ids)
+    mine = {cid for (cid,) in comp_ids if auth.is_competition_admin(user, cid)}
+    if not mine:
+        return None
+    # This player's registrations in those competitions; papers tied to any
+    # other registration belong to another organizer's competition.
+    reg_ids = {
+        rid for (rid,) in db.session.query(Tla3bnyCompetitionPlayer.id)
+        .join(Tla3bnyCompetitionTeam,
+              Tla3bnyCompetitionTeam.id == Tla3bnyCompetitionPlayer.competition_team_id)
+        .filter(
+            Tla3bnyCompetitionPlayer.player_id == player.id,
+            Tla3bnyCompetitionTeam.competition_id.in_(mine),
+            Tla3bnyCompetitionTeam.status != "invited",
+        )
+    }
+    return [
+        f for f in player.files
+        if f.competition_player_id is None or f.competition_player_id in reg_ids
+    ]
+
+
+def _player_dict(player: Tla3bnyPlayer) -> dict:
+    """The player in the shape this caller may see (see _visible_player_files)."""
+    files = _visible_player_files(player)
+    return player.to_dict(with_files=files is not None, files=files)
 
 
 @tla3bny_bp.get("/players/<int:player_id>")
@@ -94,7 +123,7 @@ def get_player(player_id: int):
     # history (anti-impostor) stays visible.
     if player.is_orphan():
         return _err("اللاعب غير موجود", 404)
-    data = player.to_dict(with_files=_can_view_player_files(player))
+    data = _player_dict(player)
     # Whether THIS viewer may replace/rotate the identity photo. Computed on the
     # same rule as the photo endpoints (any organizer of a competition the player
     # is in), so the control shows for data-entry organizers too — they don't
@@ -109,7 +138,7 @@ def serve_player_file(file_id: int):
 
     No login decorator on purpose: the ``sig`` query param IS the authorisation —
     a signed, ~30-minute token that is only ever minted inside an authorised
-    ``with_files=True`` serialization (see ``_can_view_player_files``). This lets
+    ``with_files=True`` serialization (see ``_visible_player_files``). This lets
     a plain <img>/download tag load the file, which a Bearer-token header cannot,
     while an unauthorised caller never receives a working link.
     """
@@ -1000,7 +1029,7 @@ def organizer_update_player(player_id: int):
     db.session.commit()
     # The organizer may see the private shape (papers/national id) — same rule as
     # the profile fetch.
-    return jsonify(player.to_dict(with_files=_can_view_player_files(player)))
+    return jsonify(_player_dict(player))
 
 
 @tla3bny_bp.post("/players/<int:player_id>/move")
