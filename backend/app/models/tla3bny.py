@@ -138,9 +138,19 @@ class Tla3bnyUser(TimestampMixin, db.Model):
         value = cls.normalize_login(raw)
         if not value:
             return None
-        return cls.query.filter(
+        matches = cls.query.filter(
             sa.or_(cls.username == value, cls.email == value)
-        ).first()
+        ).all()
+        if len(matches) <= 1:
+            return matches[0] if matches else None
+        # Signup refuses collisions now, but older rows may still have one
+        # account's username equal to another's email. Let the column the
+        # typed text looks like win, so the real owner is never locked out.
+        if "@" in value:
+            preferred = [u for u in matches if u.email == value]
+        else:
+            preferred = [u for u in matches if u.username == value]
+        return min(preferred or matches, key=lambda u: u.id)
 
     def set_password(self, raw: str) -> None:
         self.password_hash = generate_password_hash(raw)
