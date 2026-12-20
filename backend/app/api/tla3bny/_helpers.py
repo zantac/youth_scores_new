@@ -11,6 +11,7 @@ from werkzeug.utils import secure_filename
 from app.extensions import db
 from app.models import Tla3bnyPlayerFile, Tla3bnyUser
 from app.services import storage
+from app.services import tla3bny_auth as auth
 from app.services import tla3bny_reminders
 
 # Images are resized / recompressed to stay within this budget.
@@ -430,11 +431,20 @@ def _clip(value, maxlen: int):
 
 
 def _fresh_requested() -> bool:
-    """True when the client asked to bypass caches (an admin's live refresh sends
-    fetch(cache:'no-store'), which adds Cache-Control: no-store). The server compute
-    cache must honour it so a just-made edit shows on a deliberate refresh."""
+    """True when an organizer or the super admin asked to bypass caches, so
+    their own edit shows on the refresh right after it (the site sends their
+    token with fetch(cache:'no-store') after an edit).
+
+    Only them: any client can send Cache-Control: no-store, and honouring it
+    for everyone let a visitor rebuild standings/analysis on every hit to load
+    the server. Academy accounts are excluded too, since anyone can register
+    one. Everyone else gets the cache, which lives only seconds. Mirrors the
+    youthscores rule in app.api._fresh_requested."""
     cc = request.cache_control
-    return bool(cc.no_cache or cc.no_store)
+    if not (cc.no_cache or cc.no_store):
+        return False
+    user = auth.current_user()
+    return user is not None and user.role in ("super_admin", "competition_admin")
 
 
 def _int(value, default=None):

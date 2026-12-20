@@ -1,6 +1,6 @@
 """The tla3bny read endpoints memoise their build in the in-process compute cache;
-a client that asks to bypass (Cache-Control: no-store, what an authed refresh sends)
-always recomputes. Verified on get_competition."""
+an organizer's no-store refresh (what the site sends after an edit) always
+recomputes; a visitor's no-store does not. Verified on get_competition."""
 
 import os
 import tempfile
@@ -34,6 +34,26 @@ def client():
             pass
 
 
+def _staff_no_store(db):
+    """Headers for an organizer's live refresh: no-store plus their token. Only
+    staff may skip the cache (audit T-2); a visitor's no-store is cached.
+
+    This test holds one app context open across requests, so the signed-in
+    user cached on g by an earlier request is dropped first."""
+    from flask import g
+    from app.models import Tla3bnyUser
+    from app.services import tla3bny_auth
+
+    u = Tla3bnyUser(username="organizer", role="competition_admin", status="active")
+    u.set_password("1234")
+    db.session.add(u)
+    db.session.commit()
+    g.pop("tla3bny_user", None)
+    g.pop("tla3bny_impersonator", None)
+    return {"Cache-Control": "no-store",
+            "Authorization": f"Bearer {tla3bny_auth.generate_token(u)}"}
+
+
 def _seed(db):
     from app.models import Tla3bnyCompetition, Tla3bnySeason
     season = Tla3bnySeason(name="2026-2027")
@@ -60,7 +80,11 @@ def test_get_competition_is_cached_and_no_store_bypasses(client):
 
     # A normal public read is still served the cached (old) value…
     assert c.get(f"/api/tla3bny/competitions/{comp_id}").get_json()["name"] == "Old Name"
-    # …while a no-store request (an admin's live refresh) recomputes.
+    # …and so is a visitor's no-store…
+    anon = c.get(f"/api/tla3bny/competitions/{comp_id}",
+                 headers={"Cache-Control": "no-store"}).get_json()
+    assert anon["name"] == "Old Name"
+    # …while an organizer's no-store refresh recomputes.
     fresh = c.get(f"/api/tla3bny/competitions/{comp_id}",
-                  headers={"Cache-Control": "no-store"}).get_json()
+                  headers=_staff_no_store(db)).get_json()
     assert fresh["name"] == "New Name"
