@@ -1926,6 +1926,19 @@ def _safe_segment(value: str | None, fallback: str) -> str:
     return cleaned or fallback
 
 
+# Excel and Sheets treat a cell starting with one of these as a formula.
+_FORMULA_START = ("=", "+", "-", "@", chr(9), chr(13))
+
+
+def _csv_cell(value):
+    """Neutralise a manifest cell an academy typed (paper label, file name), so
+    an organizer opening the manifest can't trigger a formula, link or command
+    an academy planted. A leading apostrophe makes it plain text."""
+    if isinstance(value, str) and value.startswith(_FORMULA_START):
+        return "'" + value
+    return value
+
+
 def _build_documents_zip(regs) -> tuple[str, int, int]:
     """Write every distinct player's papers in ``regs`` to a temp ZIP, organised
     academy/team/player, plus a manifest.csv. Returns (temp_path, files, players).
@@ -1978,7 +1991,9 @@ def _build_documents_zip(regs) -> tuple[str, int, int]:
                     file_count += 1
 
             buf = io.StringIO()
-            csv.writer(buf).writerows(manifest)
+            csv.writer(buf).writerows(
+                [tuple(_csv_cell(v) for v in row) for row in manifest]
+            )
             # utf-8-sig so Excel opens the Arabic labels correctly.
             zf.writestr("manifest.csv", buf.getvalue().encode("utf-8-sig"))
     except Exception:
