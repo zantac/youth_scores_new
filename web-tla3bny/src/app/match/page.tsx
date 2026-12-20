@@ -85,7 +85,43 @@ function matchScoreLabel(m: TMatch) {
 }
 
 const goals      = (evs: TMatchEvent[]) => evs.filter(e => e.event_type === 'goal');
-const assists    = (evs: TMatchEvent[]) => evs.filter(e => e.event_type === 'assist');
+
+/**
+ * Pair each goal with its assist (goal id → assist).
+ *
+ * An assist saved with its goal's id (`related_event_id`) belongs to that goal.
+ * Older assists were saved without it; each of those goes to the closest goal
+ * of the same team entered before it (the form always saves an assist right
+ * after its goal), and failing that to a goal with the same minute. Every
+ * assist is used once — matching on team + minute alone gave every goal with
+ * no minute (or the same minute) the first assist.
+ */
+function pairAssists(evs: TMatchEvent[]): Map<number, TMatchEvent> {
+  const out = new Map<number, TMatchEvent>();
+  const byId = [...evs].sort((a, b) => a.id - b.id);
+  const goalList = byId.filter(e => e.event_type === 'goal');
+  const goalIds = new Set(goalList.map(g => g.id));
+  const loose: TMatchEvent[] = [];
+  for (const a of byId) {
+    if (a.event_type !== 'assist') continue;
+    const gid = a.related_event_id;
+    if (gid != null && goalIds.has(gid) && !out.has(gid)) out.set(gid, a);
+    else loose.push(a);
+  }
+  const fits = (g: TMatchEvent, a: TMatchEvent) =>
+    !out.has(g.id) && !g.is_own_goal && g.team_id === a.team_id;
+  const unplaced: TMatchEvent[] = [];
+  for (const a of loose) {
+    const before = goalList.filter(g => g.id < a.id && fits(g, a));
+    const g = before[before.length - 1];
+    if (g) out.set(g.id, a); else unplaced.push(a);
+  }
+  for (const a of unplaced) {
+    const g = goalList.find(x => fits(x, a) && x.minute === a.minute && x.is_extra_time === a.is_extra_time);
+    if (g) out.set(g.id, a);
+  }
+  return out;
+}
 
 function teamLabel(
   m: TMatch, teamId: number,
@@ -442,14 +478,11 @@ function EventsTab({ m }: { m: TMatch }) {
   // pairing is independent of the order events arrive in — otherwise a sub-out
   // seen before its sub-in would be dropped and only one name would show.
   const consumed = new Set<number>();
-  const assistFor = new Map<number, typeof evs[number]>();
+  const assistFor = pairAssists(evs);
+  assistFor.forEach(a => consumed.add(a.id));
   const outFor = new Map<number, typeof evs[number]>();
   for (const e of evs) {
-    if (e.event_type === 'goal') {
-      const a = evs.find(x => x.event_type === 'assist' && x.team_id === e.team_id
-        && x.minute === e.minute && x.is_extra_time === e.is_extra_time && !consumed.has(x.id));
-      if (a) { assistFor.set(e.id, a); consumed.add(a.id); }
-    } else if (e.event_type === 'substitution_in') {
+    if (e.event_type === 'substitution_in') {
       const o = evs.find(x => x.event_type === 'substitution_out' && x.id !== e.id
         && (x.id === e.related_event_id || (x.team_id === e.team_id && x.minute === e.minute))
         && !consumed.has(x.id));
@@ -780,7 +813,12 @@ function AdminPanel({ token, m, lineups, onUpdate, onLineupsUpdate, onTimerSync 
   };
 
   // Serialize an events list for the /result endpoint.
-  const eventsPayload = (list: TMatchEvent[] = events) => list.filter(e => e.player_id != null || e.coach_id != null).map(e => ({
+  const eventsPayload = (list: TMatchEvent[] = events) => {
+    // goal id for each assist — also links older assists saved without one, so
+    // the next save of an old match stores the link.
+    const goalOf = new Map<number, number>();
+    pairAssists(list).forEach((a, gid) => goalOf.set(a.id, gid));
+    return list.filter(e => e.player_id != null || e.coach_id != null).map(e => ({
     event_type: e.event_type, team_id: e.team_id,
     player_id: e.player_id, coach_id: e.coach_id ?? undefined, minute: e.minute ?? undefined,
     is_extra_time: e.is_extra_time, is_own_goal: e.is_own_goal,
@@ -788,7 +826,12 @@ function AdminPanel({ token, m, lineups, onUpdate, onLineupsUpdate, onTimerSync 
     is_winning_kick: e.is_winning_kick,
     penalty_outcome: e.event_type === 'missed_penalty' ? (e.penalty_outcome ?? 'saved') : undefined,
     keeper_id: e.event_type === 'missed_penalty' ? (e.keeper_id ?? undefined) : undefined,
+    // Ties an assist to its goal: the server gives the goal a new id and points
+    // the assist's related_event_id at it (see pairAssists).
+    temp_id: e.event_type === 'goal' ? e.id : undefined,
+    related_temp_id: e.event_type === 'assist' ? goalOf.get(e.id) : undefined,
   }));
+  };
 
   // Count regular-time goals for `tid`. team_id is always the benefiting team —
   // GoalSection already flips it to the opposing team for own goals — so a plain
@@ -845,8 +888,12 @@ function AdminPanel({ token, m, lineups, onUpdate, onLineupsUpdate, onTimerSync 
   // Append the given (unsaved) events to the current list and persist in one go —
   // what the event sections' single Save button does.
   const addAndSaveEvents = (bare: Omit<TMatchEvent, 'id' | 'match_id' | 'related_event_id'>[]) => {
+    const base = Date.now();
+    // An assist always comes right after its goal in `bare`; link the two.
     const stamped = bare.map((ev, i) => ({
-      ...ev, id: Date.now() + i, match_id: m.id, related_event_id: null as number | null,
+      ...ev, id: base + i, match_id: m.id,
+      related_event_id: (ev.event_type === 'assist' && bare[i - 1]?.event_type === 'goal'
+        ? base + i - 1 : null) as number | null,
     }));
     return persistEvents([...events, ...stamped], stamped);
   };
@@ -1376,7 +1423,7 @@ function GoalSection({ events, m, rosters, lineups, onRemove, onReplace, onSave,
   const homeName = nm(m.home_team_name, m.home_team_name_en);
   const awayName = nm(m.away_team_name, m.away_team_name_en);
   const goalEvs  = events.filter(e => e.event_type === 'goal');
-  const assistEvs = events.filter(e => e.event_type === 'assist');
+  const assistOf = pairAssists(events);
 
   // The lineup (or, if none, the approved roster) for a given team — used by both
   // the add form and the inline edit picker.
@@ -1455,7 +1502,7 @@ function GoalSection({ events, m, rosters, lineups, onRemove, onReplace, onSave,
       };
       const list = [...base, goal];
       if (assister) list.push({
-        id: editAssistId ?? Date.now(), match_id: m.id, related_event_id: null,
+        id: editAssistId ?? Date.now(), match_id: m.id, related_event_id: editId,
         event_type: 'assist', team_id: Number(evTeam),
         player_id: assister.player_id, player_name: assister.player_name ?? '',
         player_name_en: null, coach_id: null, coach_name: null, coach_name_en: null, minute,
@@ -1491,7 +1538,7 @@ function GoalSection({ events, m, rosters, lineups, onRemove, onReplace, onSave,
       {goalEvs.length > 0 && (
         <div className="space-y-1">
           {goalEvs.map(g => {
-            const assist = assistEvs.find(a => a.team_id === g.team_id && a.minute === g.minute);
+            const assist = assistOf.get(g.id);
             return (
               <div key={g.id} className={`border rounded-lg px-3 py-1.5 ${editId === g.id ? 'bg-aqua/10 border-aqua/50' : 'bg-darkBg/60 border-bdr'}`}>
                 <div className="flex items-center gap-2">
