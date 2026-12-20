@@ -375,7 +375,8 @@ def _team_required_documents(team: Tla3bnyTeam) -> tuple[list[str], list[dict]]:
 @tla3bny_bp.get("/teams/<int:team_id>/competition-entries")
 @auth.login_required
 def team_competition_entries(team_id: int):
-    """The competitions this team is registered in (active + pending requests).
+    """The competitions this team is registered in (active + pending requests),
+    plus organizers' invitations still waiting for the academy's answer.
 
     Used by the academy dashboard to gate and display player registration.
     Only the owning academy / team login (or super admin) may call this.
@@ -384,7 +385,7 @@ def team_competition_entries(team_id: int):
         return _forbid()
     entries = Tla3bnyCompetitionTeam.query.filter(
         Tla3bnyCompetitionTeam.team_id == team_id,
-        Tla3bnyCompetitionTeam.status.in_(("active", "pending")),
+        Tla3bnyCompetitionTeam.status.in_(("active", "pending", "invited")),
     ).all()
     result = []
     for entry in entries:

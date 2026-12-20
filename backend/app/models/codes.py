@@ -67,7 +67,10 @@ TLA3BNY_COMPETITION_STATUS = ("draft", "active", "finished")
 TLA3BNY_STAGE_TYPE = ("group", "league", "knockout")
 TLA3BNY_STAGE_TYPE_KNOCKOUT = "knockout"
 # Tla3bnyCompetitionTeam.status — a team's registration in a competition.
-TLA3BNY_ENTRY_STATUS = ("active", "withdrawn", "pending")
+# "pending": the academy asked to join, the organizer decides.
+# "invited": an organizer added the team, the academy decides. Until the academy
+# accepts, the entry gives the organizer no access to the team's players' papers.
+TLA3BNY_ENTRY_STATUS = ("active", "withdrawn", "pending", "invited")
 # Tla3bnyCompetitionAdmin.role — a co-organizer's capability level.
 # "collaborator" has every organizer permission except managing the roster
 # (owner-only); "data_entry" may only enter match data (fixtures/results/lineups)
