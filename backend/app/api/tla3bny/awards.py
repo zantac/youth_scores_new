@@ -297,6 +297,7 @@ def competition_coaches(comp_id: int):
         .join(Tla3bnyCompetitionTeam, Tla3bnyCompetitionTeam.team_id == Tla3bnyTeam.id)
         .filter(
             Tla3bnyCompetitionTeam.competition_id == comp_id,
+            Tla3bnyCompetitionTeam.status != "invited",  # not in the comp yet
             Tla3bnyCoach.end_date.is_(None),  # current staff only
         )
     )

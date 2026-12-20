@@ -1255,8 +1255,17 @@ def list_competition_teams(comp_id: int):
 @tla3bny_bp.post("/competitions/<int:comp_id>/teams")
 @auth.login_required
 def register_team(comp_id: int):
-    """A competition admin registers a team (its age must run in this comp)."""
-    if not auth.is_competition_admin(auth.current_user(), comp_id):
+    """A competition admin adds a team (its age must run in this comp).
+
+    An organizer's add is only an invitation ("invited"): the team's academy
+    accepts or declines it. Until it accepts, the entry gives the organizer no
+    access to the players' national IDs or papers — otherwise any organizer could
+    add any academy's team to their own competition and read every child's ID
+    documents. The site super admin, who can see all papers anyway, still adds
+    the team directly.
+    """
+    user = auth.current_user()
+    if not auth.is_competition_admin(user, comp_id):
         return _forbid()
     comp = Tla3bnyCompetition.query.get_or_404(comp_id)
     data = request.get_json(silent=True) or {}
@@ -1284,29 +1293,97 @@ def register_team(comp_id: int):
         competition_id=comp_id, team_id=team_id
     ).first():
         return _err("Team already registered", 409)
+    direct = user.role == "super_admin"
     entry = Tla3bnyCompetitionTeam(
         competition_id=comp_id, team_id=team_id,
         age_category_id=team.age_category_id,
         competition_age_id=cage.id,
+        status="active" if direct else "invited",
     )
     db.session.add(entry)
     db.session.flush()  # get entry.id before auto-enqueue
-    # Auto-enqueue all existing active players as pending for the organiser to approve.
-    if comp.registration_open:
-        cap = cage.max_players_per_team if cage else None
-        count = 0
-        for mem in Tla3bnyPlayerTeam.query.filter_by(
-            team_id=team_id, end_date=None, status="active"
-        ):
-            if cap is not None and count >= cap:
-                break
-            db.session.add(Tla3bnyCompetitionPlayer(
-                competition_team_id=entry.id, player_id=mem.player_id, status="pending"
-            ))
-            count += 1
+    if direct:
+        _enqueue_squad(entry, comp, cage)
+        _log("team_registered", "competition_team", entry.id, {
+            "team_id": team.id, "team_name": team.display_name(),
+        }, competition_id=comp_id)
+    else:
+        _log("team_invited", "competition_team", entry.id, {
+            "team_id": team.id, "team_name": team.display_name(),
+            "academy_name": team.academy.name if team.academy else None,
+        }, competition_id=comp_id)
+    db.session.commit()
+    if direct:
+        notifications.notify_tla3bny_team_registered(entry)
+    else:
+        notifications.notify_tla3bny_team_invited(entry)
+    return jsonify(entry.to_dict()), 201
+
+
+def _enqueue_squad(entry, comp, cage) -> None:
+    """Put the team's current squad on the entry as pending players (up to the
+    per-team cap), for the organizer to approve. Only while registration is open."""
+    if not comp.registration_open:
+        return
+    cap = cage.max_players_per_team if cage else None
+    count = 0
+    for mem in Tla3bnyPlayerTeam.query.filter_by(
+        team_id=entry.team_id, end_date=None, status="active"
+    ):
+        if cap is not None and count >= cap:
+            break
+        db.session.add(Tla3bnyCompetitionPlayer(
+            competition_team_id=entry.id, player_id=mem.player_id, status="pending"
+        ))
+        count += 1
+
+
+def _invited_entry_for_academy(entry_id: int):
+    """(entry, None) when the caller's academy may answer this invitation, else
+    (None, error response). The academy decides, not the team's coach login."""
+    entry = Tla3bnyCompetitionTeam.query.get_or_404(entry_id)
+    team = entry.team
+    if team is None or not auth.can_manage_academy(auth.current_user(), team.academy_id):
+        return None, _forbid()
+    if entry.status != "invited":
+        return None, _err("لا توجد دعوة معلّقة لهذا الفريق", 409)
+    return entry, None
+
+
+@tla3bny_bp.post("/competition-teams/<int:entry_id>/accept")
+@auth.login_required
+def accept_team_invite(entry_id: int):
+    """The academy accepts an organizer's invitation: the team joins the
+    competition and its squad is queued for the organizer's approval."""
+    entry, err = _invited_entry_for_academy(entry_id)
+    if err:
+        return err
+    entry.status = "active"
+    comp = entry.competition
+    cage = entry.competition_age
+    if comp is not None:
+        _enqueue_squad(entry, comp, cage)
+    _log("team_invite_accepted", "competition_team", entry.id, {
+        "team_id": entry.team_id, "team_name": entry.team.display_name(),
+    }, competition_id=entry.competition_id)
     db.session.commit()
     notifications.notify_tla3bny_team_registered(entry)
-    return jsonify(entry.to_dict()), 201
+    return jsonify(entry.to_dict())
+
+
+@tla3bny_bp.post("/competition-teams/<int:entry_id>/decline")
+@auth.login_required
+def decline_team_invite(entry_id: int):
+    """The academy declines an organizer's invitation; the entry is removed."""
+    entry, err = _invited_entry_for_academy(entry_id)
+    if err:
+        return err
+    _log("team_invite_declined", "competition_team", entry.id, {
+        "team_id": entry.team_id, "team_name": entry.team.display_name(),
+    }, competition_id=entry.competition_id)
+    db.session.delete(entry)
+    db.session.commit()
+    return jsonify({"message": "declined"})
 
 
 @tla3bny_bp.delete("/competition-teams/<int:entry_id>")

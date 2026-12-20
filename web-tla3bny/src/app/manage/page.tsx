@@ -897,7 +897,10 @@ function TeamsTab({ token, comp }: { token: string; comp: TCompetition }) {
   };
 
   const pending = entries.filter(e => e.status === 'pending');
-  const activeAll = entries.filter(e => e.status !== 'pending');
+  // Teams an organizer added that the academy hasn't accepted yet: not part of
+  // the competition (and no access to their papers) until it does.
+  const invited = entries.filter(e => e.status === 'invited');
+  const activeAll = entries.filter(e => e.status !== 'pending' && e.status !== 'invited');
   const active  = activeAll.filter(e =>
     (!filterSubComp || String(e.competition_age_id) === filterSubComp) &&
     (!filterTeamAcad || e.academy_name?.toLowerCase().includes(filterTeamAcad.toLowerCase()))
@@ -913,14 +916,14 @@ function TeamsTab({ token, comp }: { token: string; comp: TCompetition }) {
 
   // Build sub-competition options for the filter (from active entries)
   const subCompOptions = Array.from(
-    new Map(entries.filter(e => e.status !== 'pending' && e.competition_age_id != null)
+    new Map(activeAll.filter(e => e.competition_age_id != null)
       .map(e => [e.competition_age_id!, ages.find(a => a.id === e.competition_age_id)])).entries()
   ).filter(([, a]) => a != null);
 
   return (
     <div className="space-y-3">
       {/* Filters */}
-      {entries.filter(e => e.status !== 'pending').length > 0 && (
+      {activeAll.length > 0 && (
         <div className="flex items-center gap-2 flex-wrap">
           <select value={filterSubComp} onChange={e => setFilterSubComp(e.target.value)} className={inputCls + ' text-sm flex-1'}>
             <option value="">{tt('كل البطولات الفرعية', 'All sub-competitions')}</option>
@@ -978,7 +981,31 @@ function TeamsTab({ token, comp }: { token: string; comp: TCompetition }) {
         </div>
       )}
 
-      {active.length === 0 && pending.length === 0 && <EmptyState icon="⚽" text={tt('لا فرق مسجلة', 'No teams registered')} />}
+      {/* Invitations awaiting the academy */}
+      {invited.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs font-bold text-aqua">{tt('دعوات بانتظار رد الأكاديمية', 'Invitations awaiting the academy')} · {invited.length}</p>
+          {invited.map(e => (
+            <Card key={e.id} className="p-3 border-aqua/30">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-bold text-text text-sm">{nm(e.team_name, e.team_name_en)}</div>
+                  <div className="text-[11px] text-hint">
+                    {nm(e.academy_name, e.academy_name_en)}
+                    {e.sub_competition_name && <span className="ms-1 text-teal font-bold">· {e.sub_competition_name}</span>}
+                  </div>
+                </div>
+                <button onClick={async () => { if (confirm(tt('إلغاء الدعوة؟', 'Cancel the invitation?'))) { await tUnregisterTeam(token, e.id); reload(); } }}
+                  className="text-xs font-bold text-hint border border-bdr rounded-lg px-3 py-1.5 hover:text-loss shrink-0">
+                  {tt('إلغاء الدعوة', 'Cancel')}
+                </button>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {active.length === 0 && pending.length === 0 && invited.length === 0 && <EmptyState icon="⚽" text={tt('لا فرق مسجلة', 'No teams registered')} />}
       {active.map(e => (
         <Card key={e.id} className="p-3">
           <div className="flex items-center justify-between gap-2">

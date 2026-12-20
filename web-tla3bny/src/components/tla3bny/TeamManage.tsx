@@ -3,7 +3,7 @@ import { cropPicked } from '@/components/ui/cropImage';
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import {
-  tTeam, tTeamCompetitionEntries,
+  tTeam, tTeamCompetitionEntries, tAcceptTeamInvite, tDeclineTeamInvite,
   tCreatePlayer, tUpdatePlayer, tDeletePlayer, tAddCoach, tUpdateCoach, tDeleteCoach,
   type TTeam, type TCoach, type TMembership, type TTeamCompEntry,
 } from '@/lib/tla3bnyApi';
@@ -11,6 +11,7 @@ import Spinner from '@/components/ui/Spinner';
 import CompetitionRegistration from './CompetitionRegistration';
 import ChatThread from './ChatThread';
 import { Card, Field, inputCls, PrimaryButton, ErrorNote, EmptyState, LogoAvatar, useTT, useName, usePositionLabel } from './kit';
+import { useTla3bnyAuth } from '@/context/Tla3bnyAuthContext';
 import { PLAYER_POSITIONS } from '@/lib/tla3bnyFormations';
 
 /** Fixed-list position picker. Stores the canonical code (e.g. "CB"/"ST") so
@@ -94,6 +95,21 @@ export default function TeamManage({
 
   const activeEntries = compEntries.filter(e => e.status === 'active');
   const pendingEntries = compEntries.filter(e => e.status === 'pending');
+  // An organizer added the team: only the academy (not the coach's team login)
+  // decides whether it joins — until then the organizer can't see the papers.
+  const invitedEntries = compEntries.filter(e => e.status === 'invited');
+  const { user } = useTla3bnyAuth();
+  const canAnswerInvite = user?.role === 'academy' || user?.role === 'super_admin';
+  const [inviteBusy, setInviteBusy] = useState<number | null>(null);
+  const answerInvite = async (entryId: number, accept: boolean) => {
+    if (!accept && !confirm(tt('رفض الدعوة؟', 'Decline the invitation?'))) return;
+    setErr(null); setInviteBusy(entryId);
+    try {
+      if (accept) await tAcceptTeamInvite(token, entryId);
+      else await tDeclineTeamInvite(token, entryId);
+      refreshEntries();
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setInviteBusy(null); }
+  };
   // Past the player-registration deadline the academy can no longer add or edit
   // players (the organizer still can, from their own panel).
   const editLocked = activeEntries.some(e => e.registration_deadline_passed);
@@ -344,6 +360,9 @@ export default function TeamManage({
               {compEntries.length === 0
                 ? tt('لإضافة اللاعبين، اشترك بفريقك في بطولة أولًا: افتح صفحة البطولة واطلب الاشتراك في بطولة فرعية بعمر فريقك. بعد موافقة المنظّم يظهر زر «إضافة لاعب» هنا.',
                       'To add players, first subscribe this team to a competition: open a competition and request to join a sub-competition for your team\'s age. Once the organiser approves, the "Add player" button appears here.')
+                : pendingEntries.length === 0 && invitedEntries.length > 0
+                ? tt('لديك دعوة من منظّم بطولة: اقبلها من تبويب البطولات ليظهر زر «إضافة لاعب» هنا.',
+                      'An organiser invited your team: accept it in the competitions tab and the "Add player" button appears here.')
                 : tt('بانتظار موافقة المنظّم على اشتراك فريقك في البطولة؛ بعد الموافقة يظهر زر «إضافة لاعب» هنا.',
                       'Waiting for the organiser to approve your team\'s entry; once approved, the "Add player" button appears here.')}
             </p>
@@ -366,6 +385,34 @@ export default function TeamManage({
             </p>
           </Card>
         )}
+
+        {invitedEntries.map(e => (
+          <Card key={e.entry_id} className="p-3 mb-2 border-aqua/30">
+            <div className="font-bold text-text text-sm truncate">
+              {e.sub_competition_name ? `${e.competition_name} · ${e.sub_competition_name}` : e.competition_name}
+            </div>
+            <div className="text-[11px] text-hint mt-0.5 leading-relaxed">
+              {tt('دعاك المنظّم لإضافة فريقك لهذه البطولة. بعد القبول يرى المنظّم بيانات اللاعبين وأوراقهم لمراجعتها.',
+                  'The organiser invited your team to this competition. Once you accept, the organiser can see your players\' details and papers to review them.')}
+            </div>
+            {canAnswerInvite ? (
+              <div className="flex items-center gap-2 mt-2">
+                <button disabled={inviteBusy === e.entry_id} onClick={() => answerInvite(e.entry_id, true)}
+                  className="text-xs font-bold text-win border border-win/40 rounded-lg px-3 py-1.5 hover:bg-win/10 disabled:opacity-50">
+                  {tt('قبول', 'Accept')}
+                </button>
+                <button disabled={inviteBusy === e.entry_id} onClick={() => answerInvite(e.entry_id, false)}
+                  className="text-xs font-bold text-loss border border-loss/40 rounded-lg px-3 py-1.5 hover:bg-loss/10 disabled:opacity-50">
+                  {tt('رفض', 'Decline')}
+                </button>
+              </div>
+            ) : (
+              <div className="text-[11px] text-gold font-bold mt-1">
+                {tt('بانتظار رد الأكاديمية على الدعوة', 'Waiting for the academy to answer the invitation')}
+              </div>
+            )}
+          </Card>
+        ))}
 
         {pendingEntries.map(e => (
           <Card key={e.entry_id} className="p-3 mb-2 flex items-center justify-between gap-2">

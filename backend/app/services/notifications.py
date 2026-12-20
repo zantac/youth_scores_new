@@ -698,6 +698,21 @@ def notify_tla3bny_team_registered(entry) -> dict:
     )
 
 
+def notify_tla3bny_team_invited(entry) -> dict:
+    """To the academy: an organizer invited its team into a competition — accept
+    or decline it from the team's competitions tab."""
+    academy_id = entry.team.academy_id if entry.team else None
+    if not academy_id:
+        return {"status": "skipped"}
+    team_name = entry.team.display_name() if entry.team else "فريقك"
+    return send_to_topic(
+        tla3bny_academy_topic(academy_id),
+        "دعوة للمشاركة في بطولة",
+        f"{team_name} — {_t3_comp_name(entry.competition)}",
+        data={"type": "t3_team_invited", "competition_id": entry.competition_id, "url": "/dashboard"},
+    )
+
+
 def notify_tla3bny_player_pending(cp) -> dict:
     """To the competition's admins: a player is awaiting their approval."""
     entry = cp.entry

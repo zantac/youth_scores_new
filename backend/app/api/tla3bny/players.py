@@ -70,9 +70,14 @@ def _can_view_player_files(player: Tla3bnyPlayer) -> bool:
         return False
     if auth.can_manage_team(user, team_id):
         return True
+    # An organizer's invitation the academy hasn't accepted grants nothing:
+    # otherwise adding any team to your own competition would open its papers.
     comp_ids = (
         db.session.query(Tla3bnyCompetitionTeam.competition_id)
-        .filter(Tla3bnyCompetitionTeam.team_id == team_id)
+        .filter(
+            Tla3bnyCompetitionTeam.team_id == team_id,
+            Tla3bnyCompetitionTeam.status != "invited",
+        )
         .distinct()
     )
     return any(auth.is_competition_admin(user, cid) for (cid,) in comp_ids)

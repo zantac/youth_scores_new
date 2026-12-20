@@ -67,7 +67,11 @@ def age_teams(
     q = Tla3bnyTeam.query.join(
         Tla3bnyCompetitionTeam,
         Tla3bnyCompetitionTeam.team_id == Tla3bnyTeam.id,
-    ).filter(Tla3bnyCompetitionTeam.competition_id == competition_id)
+    ).filter(
+        Tla3bnyCompetitionTeam.competition_id == competition_id,
+        # An invitation the academy hasn't accepted isn't a team in the table.
+        Tla3bnyCompetitionTeam.status != "invited",
+    )
     if cage_id:
         q = q.filter(Tla3bnyCompetitionTeam.competition_age_id == cage_id)
     else:

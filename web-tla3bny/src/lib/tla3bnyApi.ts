@@ -886,7 +886,8 @@ export interface TTeamCompEntry {
   /** Players still awaiting the organizer's approval (newly added or edited). */
   pending_players: { player_id: number; player_name: string | null }[];
 }
-/** Competitions this team is registered in (active + pending), with player quota — for the academy dashboard. */
+/** Competitions this team is registered in (active + pending, plus organizers'
+ *  unanswered invitations), with player quota — for the academy dashboard. */
 export const tTeamCompetitionEntries = (token: string, teamId: number) =>
   get<TTeamCompEntry[]>(`/teams/${teamId}/competition-entries`, token);
 /** Sub-competitions the team can request to join (registration open, matching age). */
@@ -901,6 +902,12 @@ export const tApproveTeamJoin = (token: string, entryId: number) =>
 /** Competition admin rejects a pending team join request. */
 export const tRejectTeamJoin = (token: string, entryId: number) =>
   send<{ message: string }>('POST', `/competition-teams/${entryId}/reject`, undefined, token);
+/** The academy accepts an organizer's invitation (status "invited"). */
+export const tAcceptTeamInvite = (token: string, entryId: number) =>
+  send<TCompTeam>('POST', `/competition-teams/${entryId}/accept`, undefined, token);
+/** The academy declines an organizer's invitation; the entry is removed. */
+export const tDeclineTeamInvite = (token: string, entryId: number) =>
+  send<{ message: string }>('POST', `/competition-teams/${entryId}/decline`, undefined, token);
 
 // ── coaches ─────────────────────────────────────────────────────────────────
 export function tAddCoach(token: string, teamId: number, fd: Record<string, string | undefined>, photo?: File | null) {
