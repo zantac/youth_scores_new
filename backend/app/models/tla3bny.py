@@ -583,10 +583,12 @@ class Tla3bnyPlayer(TimestampMixin, db.Model):
             .first()
         ) is None
 
-    def to_dict(self, with_files: bool = False) -> dict:
+    def to_dict(self, with_files: bool = False, files=None) -> dict:
         """Public shape by default. The registration papers are private — pass
         ``with_files=True`` only for a caller the API has authorised (the owning
-        academy/team, or an admin of a competition the player is entered in)."""
+        academy/team, or an admin of a competition the player is entered in).
+        ``files`` narrows which papers are listed (an organizer sees only their
+        own competition's); None lists them all."""
         cur = self.current_membership()
         team = cur.team if cur else None
         academy = team.academy if team else None
@@ -613,8 +615,9 @@ class Tla3bnyPlayer(TimestampMixin, db.Model):
             # papers_path (a legacy raw path) is intentionally not emitted: it now
             # points into the private upload dir and is superseded by files[], each
             # of which carries its own signed URL.
-            data["files"] = [f.to_dict() for f in self.files]
-            data["file_count"] = len(self.files)
+            shown = self.files if files is None else files
+            data["files"] = [f.to_dict() for f in shown]
+            data["file_count"] = len(shown)
             # The national ID is PII, so it rides only on this authorised shape
             # (owning academy/team or a competition/super admin) — never the public
             # profile.
