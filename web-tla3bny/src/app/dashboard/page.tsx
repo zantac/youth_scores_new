@@ -322,14 +322,19 @@ function ProfileEditor({ token, refresh }: { token: string; refresh: () => Promi
  *  an organiser, an academy owner or a team manager logs in with. */
 function CredentialsEditor({ token, refresh }: { token: string; refresh: () => Promise<void> }) {
   const tt = useTT();
-  const { user, updateToken } = useTla3bnyAuth();
+  const { user, updateToken, impersonating } = useTla3bnyAuth();
   const [username, setUsername] = useState(user?.username ?? '');
   const [password, setPassword] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const changed = username.trim().toLowerCase() !== (user?.username ?? '') || password.length > 0;
+  // The server asks for the current password before changing the login or the
+  // password, so a stolen session can't take the account. A super admin inside
+  // "login as" is exempt (they reset forgotten passwords).
+  const needsCurrent = changed && !impersonating;
 
   const save = async () => {
     setBusy(true); setErr(null); setMsg(null);
@@ -337,8 +342,10 @@ function CredentialsEditor({ token, refresh }: { token: string; refresh: () => P
       const res = await tUpdateCredentials(token, {
         username: username.trim().toLowerCase(),
         ...(password ? { password } : {}),
+        ...(needsCurrent ? { current_password: currentPassword } : {}),
       });
       setPassword('');
+      setCurrentPassword('');
       setMsg(tt('تم الحفظ', 'Saved'));
       // A password change invalidates the old token; swap in the fresh one so
       // this session survives. Otherwise just re-hydrate.
@@ -363,10 +370,16 @@ function CredentialsEditor({ token, refresh }: { token: string; refresh: () => P
                 'At least 4 characters — numbers, letters, or both (like a simple PIN).')}
           </p>
         </Field>
+        {needsCurrent && (
+          <Field label={tt('كلمة المرور الحالية', 'Current password')}>
+            <input type="password" value={currentPassword} autoComplete="current-password"
+              onChange={e => setCurrentPassword(e.target.value)} className={inputCls} />
+          </Field>
+        )}
       </div>
       <ErrorNote>{err}</ErrorNote>
       <div className="flex items-center gap-3">
-        <PrimaryButton onClick={save} disabled={busy || !changed || !username.trim()} className="text-sm">
+        <PrimaryButton onClick={save} disabled={busy || !changed || !username.trim() || (needsCurrent && !currentPassword)} className="text-sm">
           {busy ? tt('…', '…') : tt('حفظ', 'Save')}
         </PrimaryButton>
         {msg && <span className="text-win text-sm font-bold">✓ {msg}</span>}

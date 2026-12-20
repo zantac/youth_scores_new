@@ -99,7 +99,7 @@ def test_renaming_your_username_to_another_accounts_email_is_refused(app):
     assert _register(c, "victim", "victim@example.com", "victim1").status_code == 201
     assert _register(c, "attacker", password="attack1").status_code == 201
     token = _login(c, "attacker", "attack1").get_json()["token"]
-    r = c.put("/api/tla3bny/auth/credentials", json={"username": "victim@example.com"},
+    r = c.put("/api/tla3bny/auth/credentials", json={"username": "victim@example.com", "current_password": "attack1"},
               headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 409
     assert _login(c, "victim@example.com", "victim1").status_code == 200

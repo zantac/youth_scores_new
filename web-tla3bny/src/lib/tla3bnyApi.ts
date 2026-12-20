@@ -752,11 +752,12 @@ export const tImpersonate = (token: string, userId: number) =>
 export const tImpersonateAcademy = (token: string, academyId: number) =>
   send<{ token: string; user: TUser }>('POST', `/auth/impersonate/academy/${academyId}`, undefined, token);
 
-/** Change your own username / email / password. Returns the updated user plus,
+/** Change your own username / email / password (needs current_password, except
+ *  inside a super admin's "login as" session). Returns the updated user plus,
  *  when the password changed, a fresh token (the old one is now invalidated). */
 export const tUpdateCredentials = (
   token: string,
-  b: { username?: string; email?: string; password?: string },
+  b: { username?: string; email?: string; password?: string; current_password?: string },
 ) => send<{ user: TUser; token?: string }>('PUT', '/auth/credentials', b, token);
 
 /** Upload one image and get back the path to put in a gallery. */

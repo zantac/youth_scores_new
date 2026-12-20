@@ -1,5 +1,6 @@
 from flask import jsonify, request
 from sqlalchemy.exc import IntegrityError
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.extensions import db, limiter
 from app.models import Tla3bnyAcademy, Tla3bnyCompetitionAdmin, Tla3bnyUser
@@ -102,14 +103,39 @@ def register():
     )
 
 
+def _login_key() -> str:
+    """Rate-limit key for one account: the typed login, normalised. Passwords may
+    be 4-digit PINs, so the per-IP limit alone lets an attacker who spreads over
+    many addresses try every PIN on one account."""
+    data = request.get_json(silent=True) or {}
+    login_id, _ = _credentials(data)
+    return f"tla3bny-login:{login_id or ''}"
+
+
+# Hashed once at import; checked against when the login doesn't exist so an
+# unknown account takes as long to refuse as a wrong password (no timing tell).
+_DUMMY_HASH = generate_password_hash("not-a-real-password")
+
+
 @tla3bny_bp.post("/auth/login")
 @limiter.limit("10 per minute; 50 per hour")
+# Only failures count, so the owner signing in normally is never slowed. Someone
+# hammering an account can lock its owner out for a while; that is the price of
+# stopping PIN guessing. (Per worker until RATELIMIT_STORAGE_URI points at Redis.)
+@limiter.limit(
+    "10 per 15 minutes; 30 per day",
+    key_func=_login_key,
+    deduct_when=lambda response: response.status_code == 401,
+)
 def login():
     data = request.get_json(silent=True) or {}
     login_id, password = _credentials(data)
 
     user = Tla3bnyUser.by_login(login_id)
-    if not user or not user.check_password(password):
+    if not user:
+        check_password_hash(_DUMMY_HASH, password)
+        return _err("Invalid username or password", 401)
+    if not user.check_password(password):
         return _err("Invalid username or password", 401)
     if user.status == "suspended":
         return _err("This account is suspended", 403)
@@ -179,6 +205,18 @@ def update_own_credentials():
 
     new_username = Tla3bnyUser.normalize_login(data.get("username"))
     new_email = Tla3bnyUser.normalize_login(data.get("email"))
+
+    # A stolen token alone must not be enough to take the account over: changing
+    # the password or the login needs the current password. A super admin in a
+    # "login as" session is exempt; resetting a forgotten password is why they
+    # step in.
+    changes_login = ("username" in data and new_username != user.username) or (
+        "email" in data and new_email != user.email
+    )
+    if (data.get("password") or changes_login) and not auth.current_impersonator():
+        if not user.check_password(data.get("current_password") or ""):
+            return _err("كلمة المرور الحالية غير صحيحة", 403)
+
     taken = _claim_login(
         new_username if "username" in data else None,
         new_email if "email" in data else None,
