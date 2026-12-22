@@ -13,7 +13,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 
@@ -32,6 +34,35 @@ _TOPIC_RE = re.compile(r"^[a-zA-Z0-9\-_.~%]+$")
 # the gunicorn request timeout. Threads spawn lazily on first submit (after
 # gunicorn forks under --preload), so creating this at import is fork-safe.
 _executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="fcm")
+
+# Web-client topic (un)subscribes (/push/follow etc.) also run off the request
+# thread, on their own small pool so they never delay a round fan-out. Each is a
+# blocking Google IID call; done inline, a slow/unreachable iid.googleapis.com
+# once tied up every gunicorn thread and took the whole site down (Dec 2026).
+# The pending cap keeps a Google outage from growing an unbounded backlog.
+#
+# Jobs are sharded by token onto single-thread executors, so one device's
+# subscribe/unsubscribe calls reach Google in the order they were made (a fast
+# follow -> unfollow must not end up subscribed).
+_SUB_SHARDS = 4
+_sub_executors = [
+    ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"fcm-sub{i}")
+    for i in range(_SUB_SHARDS)
+]
+_SUB_PENDING_MAX = 500
+_sub_lock = threading.Lock()
+_sub_pending = 0
+# (token, topic) -> [last queued action, how many of its jobs are still pending].
+# Lets a repeat of the last queued action be dropped as a no-op.
+_sub_queued: dict[tuple[str, str], list] = {}
+
+
+def sub_jobs_pending() -> int:
+    """Topic (un)subscribe jobs queued or running in this process."""
+    return _sub_pending
+
+# Cap the OAuth token refresh too (google-auth's own default is 120s).
+_HTTP_TIMEOUT = 10
 IID_BATCH_REMOVE_URL = "https://iid.googleapis.com/iid/v1:batchRemove"
 SCOPES = ["https://www.googleapis.com/auth/firebase.messaging"]
 
@@ -180,7 +211,13 @@ def _access_token() -> tuple[str, str]:
         creds = service_account.Credentials.from_service_account_file(
             _credentials_path(), scopes=SCOPES
         )
-    creds.refresh(Request())
+    request = Request()
+
+    def _bounded_request(*args, **kwargs):
+        kwargs["timeout"] = _HTTP_TIMEOUT
+        return request(*args, **kwargs)
+
+    creds.refresh(_bounded_request)
     project_id = current_app.config.get("FIREBASE_PROJECT_ID") or creds.project_id
     _token_cache.update(
         access_token=creds.token,
@@ -272,17 +309,78 @@ def _send_in_background(topic: str, title: str, body: str, data: dict | None = N
     return {"status": "queued", "topic": topic}
 
 
+def _queue_topic_job(job, token: str, topic: str, action: str) -> dict:
+    """Validate, then run one IID (un)subscribe on the background pool.
+
+    Returns at once with status "queued"; the outcome is only logged. Dry-run and
+    validation errors still answer synchronously since they need no network."""
+    global _sub_pending
+    if not _TOPIC_RE.match(topic or ""):
+        return {"status": "error", "error": "invalid topic"}
+    if not is_configured():
+        current_app.logger.info("[notifications:dry-run] %s token->%s", action, topic)
+        return {"status": "dry_run", "topic": topic}
+
+    key = (token, topic)
+    with _sub_lock:
+        entry = _sub_queued.get(key)
+        if entry and entry[0] == action:
+            # The same action is already waiting for this token/topic and will run
+            # after anything queued before it: this one would change nothing.
+            return {"status": "queued", "topic": topic}
+        if _sub_pending >= _SUB_PENDING_MAX:
+            current_app.logger.warning(
+                "IID %s dropped: %d jobs already pending", action, _sub_pending
+            )
+            return {"status": "error", "error": "busy"}
+        _sub_pending += 1
+        if entry:
+            entry[0] = action
+            entry[1] += 1
+        else:
+            _sub_queued[key] = [action, 1]
+
+    app = current_app._get_current_object()
+
+    def _run():
+        global _sub_pending
+        try:
+            with app.app_context():
+                job(token, topic)
+        except Exception:  # noqa: BLE001 - a background job must never crash a thread
+            app.logger.exception("background IID %s failed", action)
+        finally:
+            with _sub_lock:
+                _sub_pending -= 1
+                e = _sub_queued.get(key)
+                if e is not None:
+                    e[1] -= 1
+                    if e[1] <= 0:
+                        del _sub_queued[key]
+
+    shard = zlib.crc32(token.encode()) % _SUB_SHARDS
+    _sub_executors[shard].submit(_run)
+    return {"status": "queued", "topic": topic}
+
+
 def subscribe_token_to_topic(token: str, topic: str) -> dict:
     """Subscribe one registration token to a topic (used by web clients).
 
     Android subscribes to topics itself via the FCM SDK. Web has no client-side
     topic API, so the browser sends its token here and the server subscribes it.
+    The Google call runs in the background; see _queue_topic_job.
     """
-    if not _TOPIC_RE.match(topic or ""):
-        return {"status": "error", "error": "invalid topic"}
-    if not is_configured():
-        current_app.logger.info("[notifications:dry-run] subscribe token->%s", topic)
-        return {"status": "dry_run", "topic": topic}
+    return _queue_topic_job(_subscribe_now, token, topic, "subscribe")
+
+
+def unsubscribe_token_from_topic(token: str, topic: str) -> dict:
+    """Unsubscribe one registration token from a topic (used when a web client
+    unfollows a competition). Runs in the background like subscribe_token_to_topic."""
+    return _queue_topic_job(_unsubscribe_now, token, topic, "unsubscribe")
+
+
+def _subscribe_now(token: str, topic: str) -> dict:
+    """The blocking IID subscribe call. Background pool only."""
     try:
         access_token, _ = _access_token()
         resp = requests.post(
@@ -299,14 +397,8 @@ def subscribe_token_to_topic(token: str, topic: str) -> dict:
         return {"status": "error", "error": str(exc)}
 
 
-def unsubscribe_token_from_topic(token: str, topic: str) -> dict:
-    """Unsubscribe one registration token from a topic (used when a web client
-    unfollows a competition). Mirrors subscribe_token_to_topic via the IID API."""
-    if not _TOPIC_RE.match(topic or ""):
-        return {"status": "error", "error": "invalid topic"}
-    if not is_configured():
-        current_app.logger.info("[notifications:dry-run] unsubscribe token->%s", topic)
-        return {"status": "dry_run", "topic": topic}
+def _unsubscribe_now(token: str, topic: str) -> dict:
+    """The blocking IID batchRemove call. Background pool only."""
     try:
         access_token, _ = _access_token()
         resp = requests.post(

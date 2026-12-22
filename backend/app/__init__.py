@@ -1684,4 +1684,9 @@ def create_app(config_name: str | None = None) -> Flask:
             abort(404)
         return _serve_frontend(path)
 
+    # Last, so the hung-request tracker is the outermost WSGI layer and sees every
+    # request from the start, before ProxyFix and any before_request hook.
+    from .watchdog import init_app as _init_watchdog
+    _init_watchdog(app)
+
     return app
