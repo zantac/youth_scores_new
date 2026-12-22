@@ -38,18 +38,71 @@ def _hang_seconds() -> float:
         return 120.0
 
 
+def _safe(value, limit: int) -> str:
+    """Client-controlled text made safe for a log line: truncated, and control
+    characters / non-ASCII escaped so it can't forge extra log lines."""
+    return str(value)[:limit].encode("unicode_escape").decode("ascii")
+
+
+def _touch(key: int) -> None:
+    """Mark the request on thread `key` as making progress."""
+    with _lock:
+        entry = _inflight.get(key)
+        if entry is not None:
+            _inflight[key] = (time.monotonic(), entry[1])
+
+
+class _ProgressInput:
+    """Wraps wsgi.input so every chunk of request body received counts as
+    progress. A big upload on a slow link (or a client trickling a body on
+    purpose) is then never mistaken for a stuck handler."""
+
+    def __init__(self, stream, key: int):
+        self._stream = stream
+        self._key = key
+
+    def read(self, *args):
+        data = self._stream.read(*args)
+        _touch(self._key)
+        return data
+
+    def readline(self, *args):
+        data = self._stream.readline(*args)
+        _touch(self._key)
+        return data
+
+    def readlines(self, *args):
+        data = self._stream.readlines(*args)
+        _touch(self._key)
+        return data
+
+    def __iter__(self):
+        for line in self._stream:
+            _touch(self._key)
+            yield line
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
 class _RequestTracker:
     """WSGI middleware: note when each request starts and when the app returns.
 
     The response body is streamed after the app returns, so a slow *client* does
-    not count as a stuck request; a stuck *handler* does."""
+    not count as a stuck request; a stuck *handler* does. Reading the request
+    body refreshes the timestamp (see _ProgressInput)."""
 
     def __init__(self, wsgi_app):
         self.wsgi_app = wsgi_app
 
     def __call__(self, environ, start_response):
         key = threading.get_ident()
-        label = f"{environ.get('REQUEST_METHOD', '?')} {environ.get('PATH_INFO', '')}"
+        label = (
+            f"{_safe(environ.get('REQUEST_METHOD', '?'), 10)} "
+            f"{_safe(environ.get('PATH_INFO', ''), 200)}"
+        )
+        if environ.get("wsgi.input") is not None:
+            environ["wsgi.input"] = _ProgressInput(environ["wsgi.input"], key)
         with _lock:
             _inflight[key] = (time.monotonic(), label)
         try:

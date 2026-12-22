@@ -163,6 +163,42 @@ def test_watchdog_tracks_at_the_outermost_wsgi_layer(app):
     assert isinstance(app.wsgi_app, watchdog._RequestTracker)
 
 
+def test_bad_token_is_rejected_without_leaking_a_pending_slot(app, monkeypatch):
+    from app.services import notifications as n
+
+    monkeypatch.setattr(n, "is_configured", lambda: True)
+    before = n.sub_jobs_pending()
+    for bad in ("\ud800" * 120, "tok en", "tok/../x"):
+        assert n.subscribe_token_to_topic(bad, "news") == {
+            "status": "error", "error": "invalid token"}
+    assert n.sub_jobs_pending() == before
+
+
+def test_reading_the_request_body_counts_as_progress():
+    import io
+
+    from app import watchdog
+
+    key = -777
+    with watchdog._lock:
+        watchdog._inflight[key] = (time.monotonic() - 500, "POST /upload")
+    try:
+        body = watchdog._ProgressInput(io.BytesIO(b"chunk"), key)
+        assert body.read(2) == b"ch"
+        assert watchdog.stuck_requests(time.monotonic(), 120) == []
+    finally:
+        with watchdog._lock:
+            watchdog._inflight.pop(key, None)
+
+
+def test_logged_path_cannot_forge_log_lines():
+    from app import watchdog
+
+    safe = watchdog._safe("/x\n[watchdog] CRITICAL fake\r" + "a" * 500, 200)
+    assert "\n" not in safe and "\r" not in safe
+    assert len(safe) <= 200 * 4
+
+
 def test_watchdog_restarts_only_when_every_thread_is_stuck():
     from app import watchdog
 

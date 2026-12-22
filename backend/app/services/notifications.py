@@ -28,6 +28,8 @@ IID_TOPIC_URL = "https://iid.googleapis.com/iid/v1/{token}/rel/topics/{topic}"
 # FCM topic names are restricted to this charset; validating before use keeps a
 # malformed value from altering the IID request path or the /topics/ body.
 _TOPIC_RE = re.compile(r"^[a-zA-Z0-9\-_.~%]+$")
+# FCM registration tokens: URL-safe base64 plus ':' (e.g. "abc123:APA91b...").
+_TOKEN_RE = re.compile(r"^[A-Za-z0-9_:\-]+$")
 
 # Round-result fan-out is dozens of blocking FCM round-trips; run it off the
 # request thread so an admin's match save returns immediately instead of risking
@@ -321,6 +323,13 @@ def _queue_topic_job(job, token: str, topic: str, action: str) -> dict:
         current_app.logger.info("[notifications:dry-run] %s token->%s", action, topic)
         return {"status": "dry_run", "topic": topic}
 
+    # FCM tokens are URL-safe ASCII. Check before touching any shared state, so a
+    # junk token (e.g. a lone surrogate from JSON) can't fail mid-way and leak a
+    # pending-count slot.
+    if not _TOKEN_RE.match(token or ""):
+        return {"status": "error", "error": "invalid token"}
+    shard = zlib.crc32(token.encode("ascii")) % _SUB_SHARDS
+
     key = (token, topic)
     with _sub_lock:
         entry = _sub_queued.get(key)
@@ -342,24 +351,31 @@ def _queue_topic_job(job, token: str, topic: str, action: str) -> dict:
 
     app = current_app._get_current_object()
 
-    def _run():
+    def _release():
         global _sub_pending
+        with _sub_lock:
+            _sub_pending -= 1
+            e = _sub_queued.get(key)
+            if e is not None:
+                e[1] -= 1
+                if e[1] <= 0:
+                    del _sub_queued[key]
+
+    def _run():
         try:
             with app.app_context():
                 job(token, topic)
         except Exception:  # noqa: BLE001 - a background job must never crash a thread
             app.logger.exception("background IID %s failed", action)
         finally:
-            with _sub_lock:
-                _sub_pending -= 1
-                e = _sub_queued.get(key)
-                if e is not None:
-                    e[1] -= 1
-                    if e[1] <= 0:
-                        del _sub_queued[key]
+            _release()
 
-    shard = zlib.crc32(token.encode()) % _SUB_SHARDS
-    _sub_executors[shard].submit(_run)
+    try:
+        _sub_executors[shard].submit(_run)
+    except Exception:  # noqa: BLE001 - e.g. interpreter shutting down
+        _release()
+        current_app.logger.exception("IID %s could not be queued", action)
+        return {"status": "error", "error": "busy"}
     return {"status": "queued", "topic": topic}
 
 
