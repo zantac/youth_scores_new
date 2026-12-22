@@ -191,6 +191,36 @@ def test_reading_the_request_body_counts_as_progress():
             watchdog._inflight.pop(key, None)
 
 
+def test_trickled_body_past_the_deadline_fails_only_that_request(monkeypatch):
+    import io
+
+    from werkzeug.exceptions import RequestTimeout
+
+    from app import watchdog
+
+    monkeypatch.setenv("REQUEST_BODY_DEADLINE_SECONDS", "300")
+    body = watchdog._ProgressInput(io.BytesIO(b"x" * 10), key=-778)
+    assert body.read(1) == b"x"
+    body._started -= 301  # the client has been trickling for over 5 minutes
+    with pytest.raises(RequestTimeout):
+        body.read(1)
+
+
+def test_slow_upload_over_http_gets_408(app, monkeypatch):
+    from app import watchdog
+
+    monkeypatch.setenv("REQUEST_BODY_DEADLINE_SECONDS", "300")
+    real_init = watchdog._ProgressInput.__init__
+
+    def aged_init(self, stream, key):
+        real_init(self, stream, key)
+        self._started -= 301
+
+    monkeypatch.setattr(watchdog._ProgressInput, "__init__", aged_init)
+    r = app.test_client().post("/api/push/subscribe", json={"token": "t" * 150})
+    assert r.status_code == 408
+
+
 def test_logged_path_cannot_forge_log_lines():
     from app import watchdog
 

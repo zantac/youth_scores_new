@@ -52,33 +52,58 @@ def _touch(key: int) -> None:
             _inflight[key] = (time.monotonic(), entry[1])
 
 
+def _body_deadline() -> float:
+    try:
+        return float(os.environ.get("REQUEST_BODY_DEADLINE_SECONDS", "300"))
+    except ValueError:
+        return 300.0
+
+
 class _ProgressInput:
     """Wraps wsgi.input so every chunk of request body received counts as
-    progress. A big upload on a slow link (or a client trickling a body on
-    purpose) is then never mistaken for a stuck handler."""
+    progress: a big upload on a slow link is not mistaken for a stuck handler,
+    so it can't get the whole worker restarted.
+
+    So a client trickling bytes on purpose can't hold a thread forever either,
+    the body has a total deadline (REQUEST_BODY_DEADLINE_SECONDS, default 300).
+    Past it, the read raises 408 and only that one request fails."""
 
     def __init__(self, stream, key: int):
         self._stream = stream
         self._key = key
+        self._started = time.monotonic()
+        self._deadline = _body_deadline()
+
+    def _progress(self) -> None:
+        if self._deadline > 0 and time.monotonic() - self._started > self._deadline:
+            from werkzeug.exceptions import RequestTimeout
+            raise RequestTimeout()
+        _touch(self._key)
 
     def read(self, *args):
         data = self._stream.read(*args)
-        _touch(self._key)
+        self._progress()
         return data
+
+    def readinto(self, buffer):
+        # Werkzeug's LimitedStream reads the body through readinto when present.
+        n = self._stream.readinto(buffer)
+        self._progress()
+        return n
 
     def readline(self, *args):
         data = self._stream.readline(*args)
-        _touch(self._key)
+        self._progress()
         return data
 
     def readlines(self, *args):
         data = self._stream.readlines(*args)
-        _touch(self._key)
+        self._progress()
         return data
 
     def __iter__(self):
         for line in self._stream:
-            _touch(self._key)
+            self._progress()
             yield line
 
     def __getattr__(self, name):
