@@ -30,7 +30,13 @@ class _AdminMatchesScreenState extends State<AdminMatchesScreen> {
   List<MStage> _stages = const [];
   String _filter = '';
   String _week = '';
+  // null = every stage. Each stage numbers its rounds from 1, so with two or
+  // more stages the round filter only makes sense inside one of them.
+  int? _stage;
   String _date = '';
+  // Bumped by "clear filters": the dropdowns and the search box read their
+  // initial value only once, so they're rebuilt to show the cleared state.
+  int _filterGen = 0;
   String _status = '';
 
   // Bulk mode: tick several shown matches (e.g. a whole round) and edit their
@@ -121,8 +127,20 @@ class _AdminMatchesScreenState extends State<AdminMatchesScreen> {
 
     final active = _matches.where((m) => !m.isDeleted).toList();
     final q = _filter.trim().toLowerCase();
+    // Stages that have matches, in stage order; the filter shows only with 2+.
+    final stageNames = <int, String>{
+      for (final m in active)
+        if (m.stageId != null) m.stageId!: m.stageName ?? '#${m.stageId}',
+    };
+    final stageOrder = {for (var i = 0; i < _stages.length; i++) _stages[i].id: i};
+    final stageIds = stageNames.keys.toList()
+      ..sort((a, b) => (stageOrder[a] ?? 1 << 30).compareTo(stageOrder[b] ?? 1 << 30));
+    // The chosen stage's matches: the round options come from these, so stage
+    // 2's list doesn't offer stage 1's rounds.
+    final inStage =
+        _stage == null ? active : active.where((m) => m.stageId == _stage).toList();
     // Distinct rounds present, sorted numerically then lexically.
-    final weeks = {for (final m in active) m.week}.where((w) => w.isNotEmpty).toList()
+    final weeks = {for (final m in inStage) m.week}.where((w) => w.isNotEmpty).toList()
       ..sort((a, b) =>
           (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0) == 0
               ? a.compareTo(b)
@@ -134,7 +152,7 @@ class _AdminMatchesScreenState extends State<AdminMatchesScreen> {
     final presentStatuses = {for (final m in active) m.status};
     final statuses =
         MatchStatus.all.where((s) => presentStatuses.contains(s.value)).toList();
-    final shown = active.where((m) {
+    final shown = inStage.where((m) {
       final matchesQ = q.isEmpty ||
           m.home.label(locale).toLowerCase().contains(q) ||
           m.away.label(locale).toLowerCase().contains(q);
@@ -145,6 +163,7 @@ class _AdminMatchesScreenState extends State<AdminMatchesScreen> {
     }).toList();
     final filtering = _filter.isNotEmpty ||
         _week.isNotEmpty ||
+        _stage != null ||
         _date.isNotEmpty ||
         _status.isNotEmpty;
     // Result count, mirroring the website: "X of Y" while filtering, else "Y".
@@ -217,6 +236,7 @@ class _AdminMatchesScreenState extends State<AdminMatchesScreen> {
                       padding: const EdgeInsets.all(10),
                       child: Column(children: [
                         TextField(
+                          key: ValueKey('q-$_filterGen'),
                           onChanged: (v) => setState(() => _filter = v),
                           style: TextStyle(color: AppColors.white, fontSize: 14),
                           decoration: _filterDec(
@@ -224,10 +244,42 @@ class _AdminMatchesScreenState extends State<AdminMatchesScreen> {
                             prefix: Icons.search,
                           ),
                         ),
+                        if (stageIds.length > 1) ...[
+                          const SizedBox(height: 8),
+                          DropdownButtonFormField<int?>(
+                            key: ValueKey('stage-$_filterGen'),
+                            initialValue: _stage,
+                            isExpanded: true,
+                            dropdownColor: AppColors.cardBg,
+                            style: TextStyle(color: AppColors.white, fontSize: 13),
+                            hint: Text(isAr ? 'كل الأدوار' : 'All stages',
+                                style: TextStyle(color: AppColors.hint, fontSize: 13)),
+                            decoration: _filterDec(),
+                            items: [
+                              DropdownMenuItem<int?>(
+                                  value: null,
+                                  child: Text(isAr ? 'كل الأدوار' : 'All stages')),
+                              for (final id in stageIds)
+                                DropdownMenuItem<int?>(value: id, child: Text(stageNames[id]!)),
+                            ],
+                            onChanged: (v) => setState(() {
+                              _stage = v;
+                              // Drop a round the new stage doesn't have, instead
+                              // of leaving the list silently empty.
+                              if (_week.isNotEmpty &&
+                                  !active.any((m) =>
+                                      (v == null || m.stageId == v) && m.week == _week)) {
+                                _week = '';
+                              }
+                            }),
+                          ),
+                        ],
                         const SizedBox(height: 8),
                         Row(children: [
                           Expanded(
                             child: DropdownButtonFormField<String>(
+                              // Rebuilt per stage: the round list changes with it.
+                              key: ValueKey('week-$_stage-$_filterGen'),
                               initialValue: _week.isEmpty ? null : _week,
                               isExpanded: true,
                               dropdownColor: AppColors.cardBg,
@@ -281,6 +333,7 @@ class _AdminMatchesScreenState extends State<AdminMatchesScreen> {
                         if (statuses.length > 1) ...[
                           const SizedBox(height: 8),
                           DropdownButtonFormField<String>(
+                            key: ValueKey('status-$_filterGen'),
                             initialValue: _status.isEmpty ? null : _status,
                             isExpanded: true,
                             dropdownColor: AppColors.cardBg,
@@ -313,7 +366,9 @@ class _AdminMatchesScreenState extends State<AdminMatchesScreen> {
                                 onPressed: () => setState(() {
                                   _filter = '';
                                   _week = '';
+                                  _stage = null;
                                   _date = '';
+                                  _filterGen++;
                                   _status = '';
                                 }),
                                 style: TextButton.styleFrom(

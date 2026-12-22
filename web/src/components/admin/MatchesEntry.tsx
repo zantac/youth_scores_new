@@ -73,6 +73,7 @@ export default function MatchesEntry() {
   const [err, setErr] = useState<string | null>(null);
   const [fTeam, setFTeam] = useState('');
   const [fWeek, setFWeek] = useState('');
+  const [fStage, setFStage] = useState('');
   const [fGroup, setFGroup] = useState('');
   const [fDate, setFDate] = useState('');
   const [fStatus, setFStatus] = useState('');
@@ -124,7 +125,7 @@ export default function MatchesEntry() {
     // silently hide the new competition's matches. Also drop any bulk selection:
     // its match ids are from the OLD competition, and Apply is by id, so a stale
     // selection would silently edit the previous competition's matches.
-    setFTeam(''); setFWeek(''); setFGroup(''); setFDate('');
+    setFTeam(''); setFWeek(''); setFStage(''); setFGroup(''); setFDate(''); setFStatus('');
     setBulkMode(false); setSelected(new Set()); setConfirmBulkDel(false);
     setBDate(''); setBTime(''); setBVenue(''); setBStage(''); setBGroup('');
     setBulkMsg(null); setBulkErr(null);
@@ -149,21 +150,41 @@ export default function MatchesEntry() {
 
   const openMatch = (mid: number) => token && apiGetMatch(token, mid).then(setEditing).catch(e => setErr(e.message));
 
+  const active = useMemo(() => matches.filter(m => !m.deleted_at), [matches]);
+  const recentlyDeleted = useMemo(() => matches.filter(m => m.deleted_at), [matches]);
+
+  // Stage filter options — the stages that actually have matches, in stage
+  // order. Every stage numbers its rounds from 1, so with two or more stages the
+  // round list below means nothing until a stage is picked; with one it's hidden.
+  const stageOpts = useMemo(() => {
+    const seen = new Map<number, string>();
+    for (const m of active) {
+      if (m.stage_id != null && !seen.has(m.stage_id))
+        seen.set(m.stage_id, m.stage_name || `#${m.stage_id}`);
+    }
+    const order = new Map(stages.map((s, i) => [s.id, i]));
+    return [...seen.entries()]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => (order.get(a.id) ?? 1e9) - (order.get(b.id) ?? 1e9));
+  }, [active, stages]);
+  // The matches of the chosen stage: the round and group options come from
+  // these, so stage 2's list doesn't offer stage 1's rounds or groups.
+  const inStage = useMemo(
+    () => (fStage ? active.filter(m => String(m.stage_id) === fStage) : active),
+    [active, fStage]);
+
   // A competition can hold a few hundred matches, so the list is filtered here
   // rather than scrolled. Everything is already loaded, so this stays instant.
   const weeks = useMemo(() => {
-    const seen = [...new Set(matches.map(m => m.week).filter(Boolean))];
+    const seen = [...new Set(inStage.map(m => m.week).filter(Boolean))];
     return seen.sort((a, b) => (Number(a) || 0) - (Number(b) || 0) || a.localeCompare(b));
-  }, [matches]);
-
-  const active = useMemo(() => matches.filter(m => !m.deleted_at), [matches]);
-  const recentlyDeleted = useMemo(() => matches.filter(m => m.deleted_at), [matches]);
+  }, [inStage]);
 
   // Group filter options — the groups that actually have matches, in stage/group
   // order. Empty (and the dropdown hidden) for a flat competition with no groups.
   const groups = useMemo(() => {
     const seen = new Map<number, string>();
-    for (const m of active) {
+    for (const m of inStage) {
       if (m.group_id != null && !seen.has(m.group_id))
         seen.set(m.group_id, m.group_name || `#${m.group_id}`);
     }
@@ -174,7 +195,16 @@ export default function MatchesEntry() {
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => (order.get(a.id) ?? 1e9) - (order.get(b.id) ?? 1e9)
         || a.name.localeCompare(b.name, 'ar'));
-  }, [active, stages]);
+  }, [inStage, stages]);
+
+  // Picking another stage drops a round or group that the new stage doesn't
+  // have, instead of leaving the list silently empty.
+  const pickStage = (v: string) => {
+    setFStage(v);
+    const ms = v ? active.filter(m => String(m.stage_id) === v) : active;
+    if (fWeek && !ms.some(m => m.week === fWeek)) setFWeek('');
+    if (fGroup && !ms.some(m => String(m.group_id) === fGroup)) setFGroup('');
+  };
 
   // Status filter options — only the statuses that actually occur in this
   // competition's matches, in the canonical STATUS order (so a flat list with no
@@ -186,25 +216,27 @@ export default function MatchesEntry() {
 
   const shown = useMemo(() => {
     const q = fold(fTeam);
-    return active.filter(m =>
+    return inStage.filter(m =>
       (!q || fold(teamLabel(m.home)).includes(q) || fold(teamLabel(m.away)).includes(q))
       && (!fWeek || m.week === fWeek)
       && (!fGroup || String(m.group_id) === fGroup)
       && (!fStatus || m.status === fStatus)
       && (!fDate || m.date === fDate));
-  }, [active, fTeam, fWeek, fGroup, fStatus, fDate]);
+  }, [inStage, fTeam, fWeek, fGroup, fStatus, fDate]);
 
-  const filtering = Boolean(fTeam || fWeek || fGroup || fDate || fStatus);
-  const clear = () => { setFTeam(''); setFWeek(''); setFGroup(''); setFDate(''); setFStatus(''); };
+  const filtering = Boolean(fTeam || fWeek || fStage || fGroup || fDate || fStatus);
+  const clear = () => { setFTeam(''); setFWeek(''); setFStage(''); setFGroup(''); setFDate(''); setFStatus(''); };
 
-  // The second-half generator is scoped to the selected group only (not the
-  // other transient filters): in a grouped competition each group has its own
-  // rounds and its own teams, so mirroring must stay within the chosen group —
-  // otherwise two groups' "round 1" merge and every group's teams show up.
+  // The second-half generator is scoped to the selected stage and group only
+  // (not the other transient filters): each stage and each group has its own
+  // rounds and its own teams, so mirroring must stay within them — otherwise two
+  // groups' (or stages') "round 1" merge and every group's teams show up.
   const secondHalfMatches = useMemo(
-    () => (fGroup ? active.filter(m => String(m.group_id) === fGroup) : active),
-    [active, fGroup]);
-  const secondHalfScope = fGroup ? (groups.find(g => String(g.id) === fGroup)?.name ?? null) : null;
+    () => (fGroup ? inStage.filter(m => String(m.group_id) === fGroup) : inStage),
+    [inStage, fGroup]);
+  const secondHalfScope = fGroup
+    ? `مجموعة «${groups.find(g => String(g.id) === fGroup)?.name ?? ''}»`
+    : fStage ? `«${stageOpts.find(s => String(s.id) === fStage)?.name ?? ''}»` : null;
 
   // Bulk selection works on the currently-shown (filtered) matches: filter to a
   // round or a team, tick them, then change date/time/venue together.
@@ -298,6 +330,12 @@ export default function MatchesEntry() {
           <div className="bg-cardBg border border-bdr rounded-xl p-3 space-y-2">
             <input value={fTeam} onChange={e => setFTeam(e.target.value)}
               placeholder="ابحث باسم فريق…" className={inputCls} />
+            {stageOpts.length > 1 && (
+              <select value={fStage} onChange={e => pickStage(e.target.value)} className={inputCls}>
+                <option value="">كل الأدوار</option>
+                {stageOpts.map(s => <option key={s.id} value={String(s.id)}>{s.name}</option>)}
+              </select>
+            )}
             {groups.length > 0 && (
               <select value={fGroup} onChange={e => setFGroup(e.target.value)} className={inputCls}>
                 <option value="">كل المجموعات</option>
@@ -795,9 +833,9 @@ function SecondHalfGenerator({ token, cid, matches, venues, scopeLabel, hasGroup
         (من «ملاعب الفرق» أدناه، ويبقى فارغًا إن لم يُحدَّد)، والحالة «مجدولة»،
         ولا تتغيّر مباريات الذهاب. المباريات المُنشأة مسبقًا تُتخطّى تلقائيًا.
       </p>
-      {hasGroups && groupSelected && scopeLabel && (
+      {scopeLabel && (
         <p className="text-aqua text-[11px] bg-aqua/10 border border-aqua/30 rounded-lg px-3 py-2">
-          النطاق: مجموعة «{scopeLabel}» فقط — الجولات والفرق أدناه تخصّها.
+          النطاق: {scopeLabel} فقط — الجولات والفرق أدناه تخصّها.
         </p>
       )}
       {hasGroups && !groupSelected && (
