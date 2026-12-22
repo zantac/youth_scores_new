@@ -150,19 +150,6 @@ def test_repeat_of_pending_action_is_dropped_but_a_flip_is_not(app, monkeypatch)
     assert n.sub_jobs_pending() == 0
 
 
-def test_watchdog_clears_finished_requests(app):
-    from app import watchdog
-
-    assert app.test_client().get("/health").status_code == 200
-    assert watchdog.stuck_requests(time.monotonic() + 10_000, 0) == []
-
-
-def test_watchdog_tracks_at_the_outermost_wsgi_layer(app):
-    from app import watchdog
-
-    assert isinstance(app.wsgi_app, watchdog._RequestTracker)
-
-
 def test_bad_token_is_rejected_without_leaking_a_pending_slot(app, monkeypatch):
     from app.services import notifications as n
 
@@ -174,51 +161,154 @@ def test_bad_token_is_rejected_without_leaking_a_pending_slot(app, monkeypatch):
     assert n.sub_jobs_pending() == before
 
 
-def test_reading_the_request_body_counts_as_progress():
-    import io
 
+# ── watchdog ────────────────────────────────────────────────────────────────
+
+class _ReadOnlyBody:
+    """Like gunicorn's request Body: read/readline/readlines/iter, no readinto."""
+
+    def __init__(self, data: bytes):
+        import io
+        self._buf = io.BytesIO(data)
+
+    def read(self, size=None):
+        return self._buf.read() if size is None else self._buf.read(size)
+
+    def readline(self, size=None):
+        return self._buf.readline() if size is None else self._buf.readline(size)
+
+    def readlines(self, size=None):
+        return self._buf.readlines()
+
+    def __iter__(self):
+        return iter(self._buf)
+
+
+class _FakeSock:
+    def __init__(self):
+        self.shut = []
+
+    def shutdown(self, how):
+        self.shut.append(how)
+
+
+@pytest.fixture()
+def inflight():
+    """Register fake in-flight requests; removes them afterwards."""
     from app import watchdog
 
-    key = -777
-    with watchdog._lock:
-        watchdog._inflight[key] = (time.monotonic() - 500, "POST /upload")
-    try:
-        body = watchdog._ProgressInput(io.BytesIO(b"chunk"), key)
-        assert body.read(2) == b"ch"
-        assert watchdog.stuck_requests(time.monotonic(), 120) == []
-    finally:
+    keys = []
+
+    def add(label, age, reading=False, body_age=None, sock=None):
+        now = time.monotonic()
+        req = watchdog._Req(label, now - age, sock)
+        req.reading = reading
+        if body_age is not None:
+            req.body_started = now - body_age
+        key = -100000 - len(keys)
         with watchdog._lock:
-            watchdog._inflight.pop(key, None)
+            watchdog._inflight[key] = req
+        keys.append(key)
+        return req
+
+    yield add
+    with watchdog._lock:
+        for k in keys:
+            watchdog._inflight.pop(k, None)
 
 
-def test_trickled_body_past_the_deadline_fails_only_that_request(monkeypatch):
+def test_watchdog_tracks_at_the_outermost_wsgi_layer(app):
+    from app import watchdog
+
+    assert isinstance(app.wsgi_app, watchdog._RequestTracker)
+
+
+def test_finished_requests_are_forgotten(app):
+    from app import watchdog
+
+    assert app.test_client().get("/health").status_code == 200
+    _, stuck = watchdog.check(time.monotonic() + 10_000, 1, 1)
+    assert stuck == []
+
+
+def test_post_body_works_through_a_stream_without_readinto(app):
+    """gunicorn's Body has no readinto; wrapping must not make Werkzeug call one
+    (that broke every POST body in an earlier version of this change)."""
+    from app import watchdog
+
+    body = watchdog._ProgressInput(_ReadOnlyBody(b'{"a": 1}\nline2\n'), watchdog._Req("x", 0))
+    assert not hasattr(body._stream, "readinto")
+    buf = bytearray(4)
+    assert body.readinto(buf) == 4 and bytes(buf) == b'{"a"'
+    assert body.readline() == b": 1}\n"
+    assert list(body) == [b"line2\n"]
+
+    # End to end: a JSON POST through a read-only stream, as under gunicorn.
     import io
+    raw = b'{"token": "' + b"t" * 150 + b'"}'
+    environ_overrides = {"wsgi.input": _ReadOnlyBody(raw)}
+    r = app.test_client().post(
+        "/api/push/subscribe",
+        data=io.BytesIO(raw),
+        content_type="application/json",
+        environ_overrides=environ_overrides,
+    )
+    assert r.status_code == 200
+    assert r.get_json()["subscribed"]["news"]["status"] == "dry_run"
 
+
+def test_a_stuck_handler_counts(inflight):
+    from app import watchdog
+
+    inflight("GET /api/matches", age=200)
+    _, stuck = watchdog.check(time.monotonic(), 120, 300)
+    assert [label for _, label in stuck] == ["GET /api/matches"]
+    _, stuck = watchdog.check(time.monotonic(), 300, 300)
+    assert stuck == []
+
+
+def test_a_slow_body_is_cut_and_never_counts_toward_a_restart(inflight):
+    from app import watchdog
+
+    quiet = _FakeSock()
+    trickler = _FakeSock()
+    fine = _FakeSock()
+    # Client gone quiet for 200s mid-body.
+    inflight("POST /upload", age=200, reading=True, body_age=200, sock=quiet)
+    # Client sending a byte now and then (recent progress), but 400s in total.
+    inflight("POST /upload", age=1, reading=True, body_age=400, sock=trickler)
+    # A normal upload in progress.
+    inflight("POST /upload", age=1, reading=True, body_age=20, sock=fine)
+
+    to_cut, stuck = watchdog.check(time.monotonic(), 120, 300)
+    assert stuck == []
+    assert set(map(id, to_cut)) == {id(quiet), id(trickler)}
+    for s in to_cut:
+        watchdog._cut(s)
+    assert quiet.shut and trickler.shut and not fine.shut
+    # Each socket is cut once only.
+    assert watchdog.check(time.monotonic(), 120, 300)[0] == []
+
+
+def test_a_cut_body_fails_only_that_request():
     from werkzeug.exceptions import RequestTimeout
 
     from app import watchdog
 
-    monkeypatch.setenv("REQUEST_BODY_DEADLINE_SECONDS", "300")
-    body = watchdog._ProgressInput(io.BytesIO(b"x" * 10), key=-778)
-    assert body.read(1) == b"x"
-    body._started -= 301  # the client has been trickling for over 5 minutes
+    req = watchdog._Req("POST /upload", time.monotonic())
+    body = watchdog._ProgressInput(_ReadOnlyBody(b"abc"), req)
+    assert body.read(1) == b"a"
+    req.cut = True  # the watchdog shut the socket's read side
     with pytest.raises(RequestTimeout):
         body.read(1)
 
 
-def test_slow_upload_over_http_gets_408(app, monkeypatch):
+def test_restart_only_when_every_thread_is_stuck():
     from app import watchdog
 
-    monkeypatch.setenv("REQUEST_BODY_DEADLINE_SECONDS", "300")
-    real_init = watchdog._ProgressInput.__init__
-
-    def aged_init(self, stream, key):
-        real_init(self, stream, key)
-        self._started -= 301
-
-    monkeypatch.setattr(watchdog._ProgressInput, "__init__", aged_init)
-    r = app.test_client().post("/api/push/subscribe", json={"token": "t" * 150})
-    assert r.status_code == 408
+    assert not watchdog.should_restart(stuck_count=1, threads=4)
+    assert not watchdog.should_restart(stuck_count=3, threads=4)
+    assert watchdog.should_restart(stuck_count=4, threads=4)
 
 
 def test_logged_path_cannot_forge_log_lines():
@@ -229,24 +319,45 @@ def test_logged_path_cannot_forge_log_lines():
     assert len(safe) <= 200 * 4
 
 
-def test_watchdog_restarts_only_when_every_thread_is_stuck():
-    from app import watchdog
+# ── database timeouts ───────────────────────────────────────────────────────
 
-    assert not watchdog.should_restart(stuck_count=1, threads=4)  # one slow upload
-    assert not watchdog.should_restart(stuck_count=3, threads=4)
-    assert watchdog.should_restart(stuck_count=4, threads=4)
+def _flask_with(uri):
+    from flask import Flask
+    f = Flask("t")
+    f.config["SQLALCHEMY_DATABASE_URI"] = uri
+    f.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True}
+    return f
 
 
-def test_watchdog_reports_requests_past_the_limit():
-    from app import watchdog
+def test_mysql_gets_connect_read_write_timeouts(monkeypatch):
+    from app import _apply_db_timeouts
 
-    key = -12345  # not a real thread id
-    with watchdog._lock:
-        watchdog._inflight[key] = (time.monotonic() - 200, "GET /api/matches")
-    try:
-        stuck = watchdog.stuck_requests(time.monotonic(), 120)
-        assert [label for _, label in stuck] == ["GET /api/matches"]
-        assert watchdog.stuck_requests(time.monotonic(), 300) == []
-    finally:
-        with watchdog._lock:
-            watchdog._inflight.pop(key, None)
+    for env in ("DB_CONNECT_TIMEOUT", "DB_READ_TIMEOUT", "DB_WRITE_TIMEOUT"):
+        monkeypatch.delenv(env, raising=False)
+    shared = {"pool_pre_ping": True}
+    f = _flask_with("mysql+pymysql://u:p@h/db")
+    f.config["SQLALCHEMY_ENGINE_OPTIONS"] = shared
+    _apply_db_timeouts(f)
+    opts = f.config["SQLALCHEMY_ENGINE_OPTIONS"]
+    assert opts["connect_args"] == {
+        "connect_timeout": 10, "read_timeout": 60, "write_timeout": 60}
+    assert opts["pool_pre_ping"] is True
+    assert "connect_args" not in shared  # the Config class's dict is untouched
+
+
+def test_zero_turns_a_db_timeout_off_for_migrations(monkeypatch):
+    from app import _apply_db_timeouts
+
+    monkeypatch.setenv("DB_READ_TIMEOUT", "0")
+    monkeypatch.setenv("DB_WRITE_TIMEOUT", "0")
+    f = _flask_with("mysql+pymysql://u:p@h/db")
+    _apply_db_timeouts(f)
+    assert f.config["SQLALCHEMY_ENGINE_OPTIONS"]["connect_args"] == {"connect_timeout": 10}
+
+
+def test_sqlite_is_left_alone():
+    from app import _apply_db_timeouts
+
+    f = _flask_with("sqlite:///x.db")
+    _apply_db_timeouts(f)
+    assert "connect_args" not in f.config["SQLALCHEMY_ENGINE_OPTIONS"]

@@ -7,35 +7,67 @@ request while Railway still reports the service "Online". That happened in Dec
 2026. Railway's healthcheck only runs during a deploy, so it can't catch it.
 
 A WSGI middleware (outermost, so before_request hooks are covered too) records
-when each in-flight request started. A daemon thread, started in each worker by
-gunicorn's post_fork hook (backend/gunicorn.conf.py), checks them every few
-seconds. When EVERY request thread of the worker has been busy on one request
-for longer than WATCHDOG_HANG_SECONDS (default 120; 0 disables), the worker can
-serve nothing, so it writes a line to stderr and exits, and the gunicorn master
-starts a fresh one. One slow request (a big upload on a weak connection) never
-triggers it while other threads still serve.
+each in-flight request. A daemon thread, started in each worker by gunicorn's
+post_fork hook (backend/gunicorn.conf.py), checks them every few seconds and
+tells two cases apart:
 
-Outside gunicorn (tests, flask run) the thread is never started, so only the
-cheap bookkeeping runs.
+* A request still **reading its body** is waiting on the client, not stuck. If
+  the client goes quiet for WATCHDOG_HANG_SECONDS, or the body takes longer than
+  REQUEST_BODY_DEADLINE_SECONDS in total (default 300), the watchdog shuts the
+  read side of that one client's socket. The blocked read returns, only that
+  request fails, and the thread is free again. A client trickling bytes on
+  purpose can't hold a thread, and can't get the worker restarted either.
+* A request **in its handler** with no progress for WATCHDOG_HANG_SECONDS
+  (default 120) is stuck. When EVERY request thread of the worker is stuck, the
+  worker can serve nothing, so it writes a line to stderr and exits, and the
+  gunicorn master starts a fresh one. One slow handler never triggers it.
+
+Either setting at 0 turns that check off. Outside gunicorn (tests, flask run)
+the thread is never started, so only the cheap bookkeeping runs.
 """
 from __future__ import annotations
 
 import os
+import socket
 import threading
 import time
 
 from flask import Flask
 
-_inflight: dict[int, tuple[float, str]] = {}
 _lock = threading.Lock()
 _started = False
 
 
-def _hang_seconds() -> float:
+class _Req:
+    """One in-flight request. Fields are changed under _lock."""
+
+    __slots__ = ("label", "last", "reading", "body_started", "sock", "cut")
+
+    def __init__(self, label: str, now: float, sock=None):
+        self.label = label
+        self.last = now            # last sign of progress
+        self.reading = False       # blocked reading the request body right now
+        self.body_started: float | None = None  # when the first body read began
+        self.sock = sock           # client socket (gunicorn only), to cut a slow body
+        self.cut = False           # the watchdog shut its read side
+
+
+_inflight: dict[int, _Req] = {}
+
+
+def _env_seconds(name: str, default: float) -> float:
     try:
-        return float(os.environ.get("WATCHDOG_HANG_SECONDS", "120"))
+        return float(os.environ.get(name, str(default)))
     except ValueError:
-        return 120.0
+        return default
+
+
+def _hang_seconds() -> float:
+    return _env_seconds("WATCHDOG_HANG_SECONDS", 120.0)
+
+
+def _body_deadline() -> float:
+    return _env_seconds("REQUEST_BODY_DEADLINE_SECONDS", 300.0)
 
 
 def _safe(value, limit: int) -> str:
@@ -44,78 +76,64 @@ def _safe(value, limit: int) -> str:
     return str(value)[:limit].encode("unicode_escape").decode("ascii")
 
 
-def _touch(key: int) -> None:
-    """Mark the request on thread `key` as making progress."""
-    with _lock:
-        entry = _inflight.get(key)
-        if entry is not None:
-            _inflight[key] = (time.monotonic(), entry[1])
-
-
-def _body_deadline() -> float:
-    try:
-        return float(os.environ.get("REQUEST_BODY_DEADLINE_SECONDS", "300"))
-    except ValueError:
-        return 300.0
-
-
 class _ProgressInput:
-    """Wraps wsgi.input so every chunk of request body received counts as
-    progress: a big upload on a slow link is not mistaken for a stuck handler,
-    so it can't get the whole worker restarted.
+    """Wraps wsgi.input to mark when the request is blocked reading its body
+    (the watchdog treats that as the client's slowness, not a stuck handler) and
+    to fail the request once the watchdog has cut a too-slow body.
 
-    So a client trickling bytes on purpose can't hold a thread forever either,
-    the body has a total deadline (REQUEST_BODY_DEADLINE_SECONDS, default 300).
-    Past it, the read raises 408 and only that one request fails."""
+    Only the methods the WSGI spec requires of wsgi.input are wrapped. readinto
+    is built on read(), because gunicorn's body stream has no readinto of its own
+    and Werkzeug uses readinto whenever the stream offers it."""
 
-    def __init__(self, stream, key: int):
+    def __init__(self, stream, req: _Req):
         self._stream = stream
-        self._key = key
-        self._started = time.monotonic()
-        self._deadline = _body_deadline()
+        self._req = req
 
-    def _progress(self) -> None:
-        if self._deadline > 0 and time.monotonic() - self._started > self._deadline:
+    def _call(self, fn, *args):
+        req = self._req
+        with _lock:
+            now = time.monotonic()
+            if req.body_started is None:
+                req.body_started = now
+            req.reading = True
+        try:
+            result = fn(*args)
+        finally:
+            with _lock:
+                req.reading = False
+                req.last = time.monotonic()
+        if req.cut:
             from werkzeug.exceptions import RequestTimeout
             raise RequestTimeout()
-        _touch(self._key)
+        return result
 
     def read(self, *args):
-        data = self._stream.read(*args)
-        self._progress()
-        return data
-
-    def readinto(self, buffer):
-        # Werkzeug's LimitedStream reads the body through readinto when present.
-        n = self._stream.readinto(buffer)
-        self._progress()
-        return n
+        return self._call(self._stream.read, *args)
 
     def readline(self, *args):
-        data = self._stream.readline(*args)
-        self._progress()
-        return data
+        return self._call(self._stream.readline, *args)
 
     def readlines(self, *args):
-        data = self._stream.readlines(*args)
-        self._progress()
-        return data
+        return self._call(self._stream.readlines, *args)
+
+    def readinto(self, buffer):
+        data = self.read(len(buffer))
+        n = len(data)
+        buffer[:n] = data
+        return n
 
     def __iter__(self):
-        for line in self._stream:
-            self._progress()
+        while True:
+            line = self.readline()
+            if not line:
+                return
             yield line
-
-    def __getattr__(self, name):
-        return getattr(self._stream, name)
 
 
 class _RequestTracker:
-    """WSGI middleware: note when each request starts and when the app returns.
-
-    The response body is streamed after the app returns, so a slow *client* does
-    not count as a stuck request; a stuck *handler* does. Reading the request
-    body refreshes the timestamp (see _ProgressInput)."""
+    """WSGI middleware: register each request from the moment it arrives until
+    the app returns. The response body is streamed after that, so a slow client
+    downloading a response is never counted."""
 
     def __init__(self, wsgi_app):
         self.wsgi_app = wsgi_app
@@ -126,10 +144,11 @@ class _RequestTracker:
             f"{_safe(environ.get('REQUEST_METHOD', '?'), 10)} "
             f"{_safe(environ.get('PATH_INFO', ''), 200)}"
         )
+        req = _Req(label, time.monotonic(), environ.get("gunicorn.socket"))
         if environ.get("wsgi.input") is not None:
-            environ["wsgi.input"] = _ProgressInput(environ["wsgi.input"], key)
+            environ["wsgi.input"] = _ProgressInput(environ["wsgi.input"], req)
         with _lock:
-            _inflight[key] = (time.monotonic(), label)
+            _inflight[key] = req
         try:
             return self.wsgi_app(environ, start_response)
         finally:
@@ -143,10 +162,37 @@ def init_app(app: Flask) -> None:
     app.wsgi_app = _RequestTracker(app.wsgi_app)
 
 
-def stuck_requests(now: float, limit: float) -> list[tuple[float, str]]:
-    """In-flight requests older than `limit` seconds, as (age, label)."""
+def check(now: float, limit: float, body_deadline: float):
+    """One watchdog pass.
+
+    Returns (sockets_to_cut, stuck): the client sockets of too-slow request
+    bodies (each marked cut, so it is only returned once), and (age, label) of
+    handlers with no progress for over `limit` seconds."""
+    to_cut = []
+    stuck: list[tuple[float, str]] = []
     with _lock:
-        return [(now - t0, label) for t0, label in _inflight.values() if now - t0 > limit]
+        for req in _inflight.values():
+            if req.reading:
+                too_quiet = limit > 0 and now - req.last > limit
+                started = req.body_started if req.body_started is not None else req.last
+                too_long = body_deadline > 0 and now - started > body_deadline
+                if (too_quiet or too_long) and not req.cut:
+                    req.cut = True
+                    to_cut.append(req.sock)
+                continue  # waiting on the client never counts toward a restart
+            if limit > 0 and now - req.last > limit:
+                stuck.append((now - req.last, req.label))
+    return to_cut, stuck
+
+
+def _cut(sock) -> None:
+    """Shut the read side so a recv blocked on this slow client returns now."""
+    if sock is None:
+        return
+    try:
+        sock.shutdown(socket.SHUT_RD)
+    except OSError:
+        pass
 
 
 def should_restart(stuck_count: int, threads: int) -> bool:
@@ -177,22 +223,28 @@ def _exit_hung(stuck: list[tuple[float, str]], limit: float) -> None:
     os._exit(1)
 
 
-def _loop(threads: int, limit: float, interval: float) -> None:
+def _loop(threads: int, limit: float, body_deadline: float, interval: float) -> None:
     while True:
         time.sleep(interval)
-        stuck = stuck_requests(time.monotonic(), limit)
+        to_cut, stuck = check(time.monotonic(), limit, body_deadline)
+        for sock in to_cut:
+            _cut(sock)
         if should_restart(len(stuck), threads):
             _exit_hung(stuck, limit)
 
 
-def start(threads: int, interval: float = 10.0) -> None:
+def start(threads: int, interval: float = 5.0) -> None:
     """Start the watchdog thread in this worker (once). Call after fork, with the
     worker's request-thread count."""
     global _started
     limit = _hang_seconds()
-    if _started or limit <= 0:
+    body_deadline = _body_deadline()
+    if _started or (limit <= 0 and body_deadline <= 0):
         return
     _started = True
     threading.Thread(
-        target=_loop, args=(max(1, threads), limit, interval), name="watchdog", daemon=True
+        target=_loop,
+        args=(max(1, threads), limit, body_deadline, interval),
+        name="watchdog",
+        daemon=True,
     ).start()
