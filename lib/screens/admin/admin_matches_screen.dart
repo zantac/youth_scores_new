@@ -321,7 +321,18 @@ class _AdminMatchesScreenState extends State<AdminMatchesScreen> {
                                 }
                               },
                               child: InputDecorator(
-                                decoration: _filterDec(prefix: Icons.calendar_month),
+                                // The picker has only Cancel/OK (no Clear, unlike
+                                // the website's), so a picked date is cleared here.
+                                decoration: _filterDec(prefix: Icons.calendar_month).copyWith(
+                                  suffixIcon: _date.isEmpty
+                                      ? null
+                                      : IconButton(
+                                          icon: Icon(Icons.close, color: AppColors.hint, size: 18),
+                                          tooltip: isAr ? 'مسح التاريخ' : 'Clear date',
+                                          visualDensity: VisualDensity.compact,
+                                          onPressed: () => setState(() => _date = ''),
+                                        ),
+                                ),
                                 child: Text(_date.isEmpty ? (isAr ? 'كل التواريخ' : 'All dates') : _date,
                                     style: TextStyle(
                                         color: _date.isEmpty ? AppColors.hint : AppColors.white,
