@@ -1260,6 +1260,7 @@ def create_app(config_name: str | None = None) -> Flask:
     from app.api.admin import admin_bp
     from app.api.auth import auth_bp
     from app.api.entry import entry_bp
+    from app.api.knockout import knockout_bp
     from app.api.manage import manage_bp
     from app.api.tla3bny import tla3bny_bp
 
@@ -1267,6 +1268,7 @@ def create_app(config_name: str | None = None) -> Flask:
     app.register_blueprint(admin_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(entry_bp)
+    app.register_blueprint(knockout_bp)
     app.register_blueprint(manage_bp)
     app.register_blueprint(tla3bny_bp)
 

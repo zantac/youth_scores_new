@@ -9,6 +9,7 @@ from app.models.competition import (
 )
 from app.models.content import Ad, AdEvent, AppVersion, DeviceFollow, News, Venue
 from app.models.core import AgeGroup, Club, Coach, Player, Season
+from app.models.knockout import KnockoutRound, KnockoutTie
 from app.models.match import (
     Match,
     MatchCard,
@@ -75,6 +76,8 @@ __all__ = [
     "Group",
     "GroupTeam",
     "StageTeam",
+    "KnockoutTie",
+    "KnockoutRound",
     # match
     "Match",
     "MatchPlayer",

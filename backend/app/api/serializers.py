@@ -42,7 +42,7 @@ from app.models import (
 )
 from app.models import codes
 from app.extensions import db
-from app.services import venue_contact
+from app.services import knockout, venue_contact
 from app.services.local_time import today_local
 from app.services.short_names import club_short_name
 from app.services.tables import GROUP_ORDER
@@ -314,6 +314,8 @@ def competition_data(competition_id: int) -> dict | None:
     season = comp.season
     season_window = (season.start_date, season.end_date) if season else None
     vnames = _venue_names()
+    stage_list = (Stage.query.filter_by(competition_id=competition_id)
+                  .order_by(Stage.stage_order, Stage.id).all())
     return {
         "competition": {
             "id": comp.id,
@@ -329,8 +331,12 @@ def competition_data(competition_id: int) -> dict | None:
         # group refers to by `stage_id`.
         "stages": [{"id": str(s.id), "name": _loc(s.name_ar, s.name_en),
                     "order": s.stage_order, "knockout": bool(s.is_knockout)}
-                   for s in Stage.query.filter_by(competition_id=competition_id)
-                   .order_by(Stage.stage_order, Stage.id).all()],
+                   for s in stage_list],
+        # The tree of each knockout stage that has one (services.knockout): who
+        # fills each tie, the score over its legs, and who went through. The
+        # matches stay in `matches` above; a tie names its own by id.
+        "knockout": [tree for s in stage_list if s.is_knockout
+                     for tree in [knockout.stage_tree(s)] if tree],
         "venues": [],
         # Served ready-made: only the server knows whether a stage carries its
         # points forward, so a client recomputing this would get it wrong. Reuse

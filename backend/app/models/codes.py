@@ -11,6 +11,9 @@ MATCH_STATUS_COMPLETED = "completed"
 STAGE_TYPE = ("group", "league", "knockout")
 STAGE_TYPE_KNOCKOUT = "knockout"
 
+# KnockoutTie side: which team of an earlier tie fills it.
+TIE_TAKES = ("winner", "loser")
+
 # PlayerTeam.status
 PLAYER_TEAM_STATUS = ("active", "transferred", "loaned")
 
