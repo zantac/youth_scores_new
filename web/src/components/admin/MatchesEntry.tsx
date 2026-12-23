@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import CompetitionSelect from './CompetitionSelect';
 import ImportFromPhoto from './ImportFromPhoto';
@@ -133,6 +133,29 @@ export default function MatchesEntry() {
       .then(([t, m, s]) => { setTeams(t); setMatches(m); setStages(s); })
       .catch(e => setErr(e.message));
   }, [token]);
+
+  // The chosen competition lives in the URL (?cid=…), next to the tab, so Back,
+  // a refresh or a bookmark lands on that competition's matches instead of
+  // asking for season, competition and age again. The URL is the source of
+  // truth: picking a competition only rewrites it, and this effect loads it.
+  // replace, not push: switching competitions shouldn't fill the history.
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const urlCid = Number(params.get('cid')) || null;
+  // Stable: CompetitionSelect calls onChange from an effect (auto-picking a
+  // lone age), so a new function each render would re-fire it.
+  const pickComp = useCallback((id: number | null) => {
+    const p = new URLSearchParams(params.toString());
+    if (id) p.set('cid', String(id)); else p.delete('cid');
+    const qs = p.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [params, pathname, router]);
+  useEffect(() => {
+    if (!token || urlCid === cid) return;
+    if (urlCid) loadComp(urlCid);
+    else { setCid(null); setTeams([]); setMatches([]); setEditing(null); setShowNew(false); }
+  }, [token, urlCid, cid, loadComp]);
 
   const refreshMatches = useCallback(() => {
     if (!token || !cid) return;
@@ -314,10 +337,7 @@ export default function MatchesEntry() {
         <CompetitionSelect
           options={comps.map(c => ({ id: c.id, season: c.season, name: loc(c.name), age: c.age, sector: loc(c.sector) }))}
           value={cid}
-          onChange={id => {
-            if (id) loadComp(id);
-            else { setCid(null); setTeams([]); setMatches([]); setEditing(null); setShowNew(false); }
-          }}
+          onChange={pickComp}
         />
       </div>
 
