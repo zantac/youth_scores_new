@@ -17,6 +17,7 @@ import '../match/match_detail_screen.dart';
 import '../club/club_detail_screen.dart';
 import '../coach/coach_detail_screen.dart';
 import '../player/player_detail_screen.dart';
+import '../competition/tabs/knockout_tab.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers
@@ -187,6 +188,40 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
         children: [
           // ── Fixed team header card ─────────────────────────────────────────
           _TeamHeaderCard(team: team, l10n: l10n),
+
+          // In a knockout tree: open it with this team's road lit up.
+          if ((provider.competition?.knockout ?? const [])
+              .any((t) => t.hasTeam(widget.teamId)))
+            Material(
+              color: AppColors.cardBg,
+              child: InkWell(
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => KnockoutRoadScreen(teamId: widget.teamId)),
+                ),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: AppColors.border)),
+                  ),
+                  child: Row(children: [
+                    const Text('🏆', style: TextStyle(fontSize: 15)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        provider.isAr
+                            ? 'طريقه في الأدوار الإقصائية'
+                            : 'Its road in the knockout rounds',
+                        style: TextStyle(
+                            color: AppColors.aqua, fontSize: 13, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    Icon(Icons.chevron_right, color: AppColors.hint, size: 20),
+                  ]),
+                ),
+              ),
+            ),
 
           // ── Scrollable tab strip ───────────────────────────────────────────
           _TabStrip(tabs: tabs, current: _page, onTap: _goTo),

@@ -300,6 +300,8 @@ class NotificationService {
         initialTab: _tabIndex((tab == null || tab.isEmpty) && hasTeam ? 'teams' : tab),
         // Stats sub-tab (?stat=), applied when ?tab=stats.
         initialStat: _statTabIndex(uri.queryParameters['stat']),
+        // The team whose knockout road is lit (?kteam=), with ?tab=knockout.
+        initialTrack: uri.queryParameters['kteam'],
       ),
     ));
     // The in-competition team view (same screen the Teams tab opens, distinct from
@@ -316,7 +318,9 @@ class NotificationService {
   // website's slugs. Accepts the named slug or a legacy numeric index.
   static int _tabIndex(String? tab) {
     if (tab == null || tab.isEmpty) return 0;
-    const slugs = ['matches', 'standings', 'teams', 'stats'];
+    // 'knockout' (4) exists only when the competition has a tree; the screen
+    // falls back to Matches otherwise.
+    const slugs = ['matches', 'standings', 'teams', 'stats', 'knockout'];
     final named = slugs.indexOf(tab.toLowerCase());
     if (named >= 0) return named;
     final n = int.tryParse(tab);
