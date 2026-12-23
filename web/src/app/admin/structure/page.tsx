@@ -325,7 +325,9 @@ function Clubs() {
 }
 function ClubForm({ token, club, onDone, onCancel }: { token: string; club: MClub | null; onDone: () => void; onCancel: () => void }) {
   const [f, setF] = useState({
-    name_ar: club?.name_ar ?? '', name_en: club?.name_en ?? '', city_ar: club?.city_ar ?? '', city_en: club?.city_en ?? '',
+    name_ar: club?.name_ar ?? '', name_en: club?.name_en ?? '',
+    short_name_ar: club?.short_name_ar ?? '', short_name_en: club?.short_name_en ?? '',
+    city_ar: club?.city_ar ?? '', city_en: club?.city_en ?? '',
     logo_url: club?.logo_url ?? '', website_url: club?.website_url ?? '', facebook_url: club?.facebook_url ?? '', instagram_url: club?.instagram_url ?? '',
   });
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
@@ -341,6 +343,9 @@ function ClubForm({ token, club, onDone, onCancel }: { token: string; club: MClu
       <div className="grid grid-cols-2 gap-3">
         <Field label="الاسم (عربي) *"><input value={f.name_ar} onChange={e => set('name_ar', e.target.value)} className={inputCls} /></Field>
         <Field label="الاسم (إنجليزي)"><input value={f.name_en} onChange={e => set('name_en', e.target.value)} dir="ltr" className={inputCls} /></Field>
+        <Field label="الاسم المختصر (عربي)"><input value={f.short_name_ar} onChange={e => set('short_name_ar', e.target.value)} maxLength={40} placeholder="اختياري" className={inputCls} /></Field>
+        <Field label="الاسم المختصر (إنجليزي)"><input value={f.short_name_en} onChange={e => set('short_name_en', e.target.value)} maxLength={40} placeholder="Optional" dir="ltr" className={inputCls} /></Field>
+        <p className="col-span-2 -mt-1 text-hint text-[11px]">يظهر حيث المساحة ضيقة، مثل شجرة الأدوار الإقصائية. إذا تُرك فارغًا يُختصر الاسم تلقائيًا.</p>
         <Field label="المدينة (عربي)">
           <input value={f.city_ar} list="egypt-governorates"
             onChange={e => { const v = e.target.value; const en = governorateEn(v);

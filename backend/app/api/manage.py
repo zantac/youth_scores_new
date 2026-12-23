@@ -406,8 +406,14 @@ def delete_age_group(aid: int):
 
 # ── clubs ────────────────────────────────────────────────────────────────────
 
-CLUB_FIELDS = ("name_ar", "name_en", "city_ar", "city_en", "logo_url",
+CLUB_FIELDS = ("name_ar", "name_en", "short_name_ar", "short_name_en", "city_ar", "city_en", "logo_url",
                "website_url", "facebook_url", "instagram_url", "twitter_url", "youtube_url")
+SHORT_NAME_MAX = 40
+
+
+def _short_name_too_long(j) -> bool:
+    return any(len(_str(j.get(f)) or "") > SHORT_NAME_MAX
+               for f in ("short_name_ar", "short_name_en") if isinstance(j.get(f), str))
 
 
 def _club_dto(c: Club):
@@ -444,6 +450,8 @@ def create_club():
     j = request.get_json(silent=True) or {}
     if not (_str(j.get("name_ar")) or _str(j.get("name_en"))):
         return jsonify({"error": "اسم النادي مطلوب"}), 400
+    if _short_name_too_long(j):
+        return jsonify({"error": f"الاسم المختصر أطول من {SHORT_NAME_MAX} حرفًا"}), 400
     c = Club(established=_pd(j.get("established")))
     for f in CLUB_FIELDS:
         setattr(c, f, _str(j.get(f)))
@@ -459,6 +467,8 @@ def update_club(cid: int):
     if c is None:
         return jsonify({"error": "النادي غير موجود"}), 404
     j = request.get_json(silent=True) or {}
+    if _short_name_too_long(j):
+        return jsonify({"error": f"الاسم المختصر أطول من {SHORT_NAME_MAX} حرفًا"}), 400
     old_logo = c.logo_url
     for f in CLUB_FIELDS:
         if f in j: setattr(c, f, _str(j.get(f)))

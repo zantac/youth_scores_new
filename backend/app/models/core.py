@@ -14,6 +14,10 @@ class Club(TimestampMixin, db.Model):
 
     name_en: Mapped[str | None] = mapped_column(sa.String(160))
     name_ar: Mapped[str | None] = mapped_column(sa.String(160))
+    # Typed by the admin for places with little room (the knockout tree). When
+    # empty, services.short_names trims the name instead.
+    short_name_en: Mapped[str | None] = mapped_column(sa.String(40))
+    short_name_ar: Mapped[str | None] = mapped_column(sa.String(40))
     city_en: Mapped[str | None] = mapped_column(sa.String(120))
     city_ar: Mapped[str | None] = mapped_column(sa.String(120))
 

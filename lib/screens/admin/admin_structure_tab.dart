@@ -63,6 +63,10 @@ class AdminStructureTab extends StatelessWidget {
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
 
+/// Hint for a club's short-name box: optional, and trimmed automatically when empty.
+String shortNameHint(bool isAr) =>
+    isAr ? 'اختياري، وإذا تُرك فارغًا يُختصر الاسم تلقائيًا' : 'Optional; trimmed automatically if empty';
+
 InputDecoration sDec([String? hint]) => InputDecoration(
       isDense: true,
       hintText: hint,
@@ -986,6 +990,8 @@ class _ClubEditorState extends State<_ClubEditor> {
     _c = {
       'name_ar': TextEditingController(),
       'name_en': TextEditingController(),
+      'short_name_ar': TextEditingController(),
+      'short_name_en': TextEditingController(),
       'city_ar': TextEditingController(),
       'city_en': TextEditingController(),
       'logo_url': TextEditingController(),
@@ -1040,6 +1046,8 @@ class _ClubEditorState extends State<_ClubEditor> {
       const SizedBox(height: 14),
       f('name_ar', isAr ? 'الاسم (عربي) *' : 'Name (Arabic) *'),
       f('name_en', isAr ? 'الاسم (إنجليزي)' : 'Name (English)'),
+      f('short_name_ar', isAr ? 'الاسم المختصر (عربي)' : 'Short name (Arabic)', hint: shortNameHint(isAr)),
+      f('short_name_en', isAr ? 'الاسم المختصر (إنجليزي)' : 'Short name (English)', hint: shortNameHint(isAr)),
       f('city_ar', isAr ? 'المدينة (عربي)' : 'City (Arabic)'),
       f('city_en', isAr ? 'المدينة (إنجليزي)' : 'City (English)'),
       f('logo_url', isAr ? 'رابط الشعار' : 'Logo URL', hint: 'https://…'),
