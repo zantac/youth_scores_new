@@ -29,6 +29,8 @@ export default function KnockoutBuilder({ token, stageId, compTeams }: {
   const [pick, setPick] = useState<Pick>(null);
   const [q, setQ] = useState('');
   const [editRound, setEditRound] = useState<{ no: number; ar: string; en: string } | null>(null);
+  // The slot being typed into, with its text and the highlighted suggestion.
+  const [typing, setTyping] = useState<{ tie: number; side: SideKey; text: string; idx: number } | null>(null);
   // Which side hosts the first leg, per tie, until its matches are created.
   const [homeOf, setHomeOf] = useState<Record<number, SideKey>>({});
 
@@ -163,18 +165,82 @@ export default function KnockoutBuilder({ token, stageId, compTeams }: {
   };
 
   // Plain render helpers (not components), so typing in a field never remounts it.
+  // Suggestions for a slot: teams not placed yet, and the winners / losers of
+  // earlier matches. Typing a number («17» or «م ١٧») finds the match; typing
+  // part of a name finds the team.
+  type Opt = { key: string; label: string; side: KoSideIn };
+  const optionsFor = (t: KoTie, text: string): Opt[] => {
+    const digits = text.replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, '');
+    const q = foldSearch(text.trim());
+    const earlier = ties.filter(o => o.id !== t.id && !o.is_third_place && o.round_no < t.round_no)
+      .sort((x, y) => y.round_no - x.round_no || x.number - y.number);
+    const takesOrder = t.is_third_place ? (['loser', 'winner'] as const) : (['winner', 'loser'] as const);
+    const tieOpts: Opt[] = takesOrder.flatMap(takes => earlier.map(o => ({
+      key: `${takes}-${o.id}`,
+      label: `${takes === 'loser' ? 'خاسر' : 'فائز'} م ${o.number}`,
+      side: { from_tie_id: o.id, takes },
+      num: o.number,
+    }))).filter(o => digits ? String(o.num).startsWith(digits)
+      : !q || foldSearch(o.label).includes(q))
+      .map(({ key, label, side }) => ({ key, label, side }));
+    const teamOpts: Opt[] = digits ? [] : compTeams.filter(x => !placed.has(x.id))
+      .filter(x => !q || foldSearch(teamName(x.id)).includes(q))
+      .map(x => ({ key: `team-${x.id}`, label: teamName(x.id), side: { team_id: x.id } }));
+    // With nothing typed, the previous round's winners come first.
+    const opts = !q && !digits ? [...tieOpts.slice(0, earlier.filter(o => o.round_no === t.round_no - 1).length), ...teamOpts]
+      : [...tieOpts, ...teamOpts];
+    return opts.slice(0, 8);
+  };
+  const choose = (t: KoTie, k: SideKey, o?: Opt) => {
+    setTyping(null);
+    if (o) setSide(t, k, o.side);
+  };
+
   const sideSlot = (t: KoTie, k: SideKey) => {
     const s = t[k];
     const label = sideLabel(s);
     const locked = t.matches.length > 0;
     const won = t.winner != null && s.team === t.winner;
+    if (typing && typing.tie === t.id && typing.side === k) {
+      const opts = optionsFor(t, typing.text);
+      const idx = Math.min(typing.idx, Math.max(0, opts.length - 1));
+      return (
+        <div key={k} className="space-y-1">
+          <input autoFocus value={typing.text} placeholder="اكتب اسم فريق أو رقم مباراة"
+            onChange={e => setTyping({ ...typing, text: e.target.value, idx: 0 })}
+            onKeyDown={e => {
+              if (e.key === 'Enter') { e.preventDefault(); choose(t, k, opts[idx]); }
+              else if (e.key === 'Escape') setTyping(null);
+              else if (e.key === 'ArrowDown') { e.preventDefault(); setTyping({ ...typing, idx: Math.min(idx + 1, opts.length - 1) }); }
+              else if (e.key === 'ArrowUp') { e.preventDefault(); setTyping({ ...typing, idx: Math.max(idx - 1, 0) }); }
+            }}
+            onBlur={() => setTyping(null)}
+            className={inputCls} />
+          <ul className="bg-darkBg border border-bdr rounded-lg max-h-48 overflow-y-auto">
+            {opts.map((o, n) => (
+              // onMouseDown, not onClick: it runs before the input's blur closes the list.
+              <li key={o.key} onMouseDown={e => { e.preventDefault(); choose(t, k, o); }}
+                className={`px-2 py-1.5 text-[11px] cursor-pointer truncate
+                  ${n === idx ? 'bg-aqua/15 text-aqua font-bold' : 'text-text hover:bg-aqua/10'}`}>
+                {o.label}
+              </li>
+            ))}
+            {opts.length === 0 && <li className="px-2 py-1.5 text-[11px] text-hint">لا توجد نتائج</li>}
+          </ul>
+        </div>
+      );
+    }
     return (
       <div key={k}
         onDragOver={e => { if (!locked) e.preventDefault(); }}
         onDrop={e => { e.preventDefault(); if (!locked) place(t, k, dropped(e)); }}
-        onClick={() => { if (pick && !locked) place(t, k, pick); }}
+        onClick={() => {
+          if (locked) return;
+          if (pick) place(t, k, pick);
+          else setTyping({ tie: t.id, side: k, text: '', idx: 0 });
+        }}
         className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 min-h-[34px] text-[11px]
-          ${pick && !locked ? 'border-aqua border-dashed cursor-pointer bg-aqua/5' : 'border-bdr bg-darkBg/60'}
+          ${pick && !locked ? 'border-aqua border-dashed cursor-pointer bg-aqua/5' : `border-bdr bg-darkBg/60 ${locked ? '' : 'cursor-text'}`}
           ${won ? 'text-aqua font-bold' : 'text-text'}`}>
         <div className="flex-1 min-w-0">
           {label ? (
@@ -183,7 +249,7 @@ export default function KnockoutBuilder({ token, stageId, compTeams }: {
               {label.sub && <p className="truncate text-hint text-[10px]">{label.sub}</p>}
             </>
           ) : (
-            <p className="text-hint italic truncate">{pick ? 'اضغط للوضع هنا' : 'اسحب فريقًا أو مباراة'}</p>
+            <p className="text-hint italic truncate">{pick ? 'اضغط للوضع هنا' : 'اضغط واكتب فريقًا أو رقم مباراة'}</p>
           )}
         </div>
         {!locked && s.from_tie_id != null && (
@@ -288,8 +354,8 @@ export default function KnockoutBuilder({ token, stageId, compTeams }: {
   return (
     <div className="space-y-3">
       <p className="text-hint text-[11px] leading-relaxed">
-        كل عمود دور، وكل مربع مباراة. اسحب فريقًا من القائمة إلى خانة، أو اسحب رقم مباراة (⠿) إلى خانة في الدور التالي
-        ليذهب فائزها إليها (⇄ للتبديل بين الفائز والخاسر). على الهاتف: اضغط على الفريق أو الرقم ثم اضغط على الخانة.
+        كل عمود دور، وكل مربع مباراة. اضغط على خانة واكتب جزءًا من اسم الفريق، أو رقم مباراة سابقة ليذهب فائزها إليها
+        (⇄ للتبديل بين الفائز والخاسر)، ثم اختر من القائمة. السحب من قائمة الفرق ما زال يعمل.
         أسماء الأدوار تلقائية من مكانها قبل النهائي، ويمكن تغييرها.
       </p>
       {err && <p className="text-loss text-xs">{err}</p>}
