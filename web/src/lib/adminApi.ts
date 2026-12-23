@@ -340,7 +340,8 @@ export const apiSetAppVersion = (t: string, b: { version_code: string; version_n
 export interface MSeason { id: number; name_ar: string | null; name_en: string | null; start_date: string; end_date: string; is_active: boolean; }
 export interface MAge { id: number; name_ar: string | null; name_en: string | null; oldest_birth_year: number; }
 export interface MClub {
-  id: number; name_ar: string | null; name_en: string | null; city_ar: string | null; city_en: string | null;
+  id: number; name_ar: string | null; name_en: string | null; short_name_ar: string | null; short_name_en: string | null;
+  city_ar: string | null; city_en: string | null;
   logo_url: string | null; website_url: string | null; facebook_url: string | null; instagram_url: string | null;
   twitter_url: string | null; youtube_url: string | null; established: string | null;
 }

@@ -62,6 +62,9 @@ class MClub {
   final int id;
   final String? nameAr;
   final String? nameEn;
+  // Typed for tight places (the knockout tree); empty = the server trims the name.
+  final String? shortNameAr;
+  final String? shortNameEn;
   final String? cityAr;
   final String? cityEn;
   final String? logoUrl;
@@ -72,6 +75,8 @@ class MClub {
     required this.id,
     this.nameAr,
     this.nameEn,
+    this.shortNameAr,
+    this.shortNameEn,
     this.cityAr,
     this.cityEn,
     this.logoUrl,
@@ -87,6 +92,8 @@ class MClub {
         id: _i(j['id']),
         nameAr: _s(j['name_ar']),
         nameEn: _s(j['name_en']),
+        shortNameAr: _s(j['short_name_ar']),
+        shortNameEn: _s(j['short_name_en']),
         cityAr: _s(j['city_ar']),
         cityEn: _s(j['city_en']),
         logoUrl: _s(j['logo_url']),

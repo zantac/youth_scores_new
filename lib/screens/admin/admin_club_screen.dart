@@ -10,7 +10,7 @@ import '../../core/providers/app_provider.dart';
 import '../../core/services/admin_api.dart';
 import 'admin_error.dart';
 import 'admin_structure_tab.dart'
-    show sDec, sLabel, sheetGrip, showSheet, sectionError, showStructureDelete;
+    show sDec, sLabel, sheetGrip, showSheet, sectionError, showStructureDelete, shortNameHint;
 import 'admin_team_screen.dart';
 import 'admin_upload_button.dart';
 import 'image_crop_screen.dart';
@@ -111,6 +111,8 @@ class _ClubInfoState extends State<_ClubInfo> {
     _c = {
       'name_ar': TextEditingController(text: c.nameAr ?? ''),
       'name_en': TextEditingController(text: c.nameEn ?? ''),
+      'short_name_ar': TextEditingController(text: c.shortNameAr ?? ''),
+      'short_name_en': TextEditingController(text: c.shortNameEn ?? ''),
       'city_ar': TextEditingController(text: c.cityAr ?? ''),
       'city_en': TextEditingController(text: c.cityEn ?? ''),
       'logo_url': TextEditingController(text: c.logoUrl ?? ''),
@@ -145,6 +147,8 @@ class _ClubInfoState extends State<_ClubInfo> {
         id: widget.club.id,
         nameAr: _c['name_ar']!.text.trim(),
         nameEn: _c['name_en']!.text.trim(),
+        shortNameAr: _c['short_name_ar']!.text.trim(),
+        shortNameEn: _c['short_name_en']!.text.trim(),
         cityAr: _c['city_ar']!.text.trim(),
         cityEn: _c['city_en']!.text.trim(),
         logoUrl: _c['logo_url']!.text.trim(),
@@ -184,6 +188,8 @@ class _ClubInfoState extends State<_ClubInfo> {
         const SizedBox(height: 12),
         f('name_ar', isAr ? 'الاسم (عربي) *' : 'Name (Arabic) *'),
         f('name_en', isAr ? 'الاسم (إنجليزي)' : 'Name (English)'),
+        f('short_name_ar', isAr ? 'الاسم المختصر (عربي)' : 'Short name (Arabic)', hint: shortNameHint(isAr)),
+        f('short_name_en', isAr ? 'الاسم المختصر (إنجليزي)' : 'Short name (English)', hint: shortNameHint(isAr)),
         // City (Arabic) suggests Egypt's governorates; picking one auto-fills the
         // English name. Free text still works (custom city → English untouched).
         Padding(

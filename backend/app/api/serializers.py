@@ -44,6 +44,7 @@ from app.models import codes
 from app.extensions import db
 from app.services import venue_contact
 from app.services.local_time import today_local
+from app.services.short_names import club_short_name
 from app.services.tables import GROUP_ORDER
 
 ASSIST_DELIMITER = "صناعة الاهداف"
@@ -523,6 +524,10 @@ def _team(t: Team, groups: list[Group], point_deduction: int = 0,
         # shows the club as the identity with the override beneath it — players
         # are registered with the federation under the club, not the academy.
         "club_name": _loc(club.name_ar, club.name_en) or "",
+        # For tight places (the knockout tree): the club's typed short name, or
+        # its trimmed name. Always the club's — the academy name is shown in full
+        # where there is room.
+        "short_name": club_short_name(club),
         "logo": club.logo_url,
         "field": None,
         "fieldurl": None,
