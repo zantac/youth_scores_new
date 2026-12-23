@@ -288,8 +288,8 @@ export default function KnockoutBuilder({ token, stageId, compTeams }: {
           <span className="flex-1" />
           {col && i != null && (
             <>
-              <button onClick={() => move(col, i, -1)} disabled={i === 0} className="text-aqua text-[10px] disabled:opacity-25">▲</button>
-              <button onClick={() => move(col, i, 1)} disabled={i === col.length - 1} className="text-aqua text-[10px] disabled:opacity-25">▼</button>
+              <button onClick={() => move(col, i, -1)} disabled={i === 0} title="قبل" className="text-aqua text-[10px] disabled:opacity-25">▲</button>
+              <button onClick={() => move(col, i, 1)} disabled={i === col.length - 1} title="بعد" className="text-aqua text-[10px] disabled:opacity-25">▼</button>
             </>
           )}
           <button onClick={() => remove(t)} className="text-loss text-[10px] font-bold">حذف</button>
@@ -354,7 +354,7 @@ export default function KnockoutBuilder({ token, stageId, compTeams }: {
   return (
     <div className="space-y-3">
       <p className="text-hint text-[11px] leading-relaxed">
-        كل عمود دور، وكل مربع مباراة. اضغط على خانة واكتب جزءًا من اسم الفريق، أو رقم مباراة سابقة ليذهب فائزها إليها
+        كل قسم دور (الأول في الأعلى والنهائي في الأسفل)، وكل مربع مباراة. اضغط على خانة واكتب جزءًا من اسم الفريق، أو رقم مباراة سابقة ليذهب فائزها إليها
         (⇄ للتبديل بين الفائز والخاسر)، ثم اختر من القائمة. السحب من قائمة الفرق ما زال يعمل.
         أسماء الأدوار تلقائية من مكانها قبل النهائي، ويمكن تغييرها.
       </p>
@@ -411,26 +411,30 @@ export default function KnockoutBuilder({ token, stageId, compTeams }: {
         )}
       </div>
 
-      {/* Rounds as columns, first round on the right (RTL) */}
-      <div className="overflow-x-auto pb-2">
-        <div className="flex gap-3 items-start min-w-max">
-          {columns.map(col => (
-            <div key={col.no} className="w-56 flex-shrink-0 space-y-2">
+      {/* Rounds stacked, first round on top and the final last. Columns side by
+          side did not fit the admin page's width: the later rounds ended up
+          past a sideways scroll whose bar sat at the bottom of a long tree. */}
+      <div className="space-y-4">
+        {columns.map(col => (
+          <section key={col.no} className="space-y-2">
+            <div className="bg-darkBg/60 border border-bdr rounded-lg px-2 py-1.5">
               {roundHeader(col.no, col.name)}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               {col.ties.map((t, i) => tieCard(t, col.ties, i))}
               <button disabled={busy} onClick={() => addTie(col.no)}
-                className="w-full border border-dashed border-bdr rounded-xl py-2 text-aqua text-[11px] font-bold disabled:opacity-50">
+                className="border border-dashed border-bdr rounded-xl py-3 text-aqua text-[11px] font-bold disabled:opacity-50">
                 + مباراة م {nextNumber}
               </button>
             </div>
-          ))}
-        </div>
+          </section>
+        ))}
       </div>
 
       {/* Third place: beside the final in the public tree, kept apart here */}
       <div className="space-y-2 pt-2 border-t border-bdr/50">
         {third.length > 0 ? (
-          <div className="w-56 space-y-2">
+          <div className="space-y-2 sm:w-1/2">
             {roundHeader(0, thirdName)}
             {third.map(t => tieCard(t))}
           </div>
