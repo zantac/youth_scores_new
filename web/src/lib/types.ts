@@ -104,6 +104,9 @@ export interface Team {
   name: string | Localized;
   /** The club's own name. Differs from `name` only when the team overrides it. */
   clubName?: string | Localized;
+  /** For tight places (the knockout tree): the club's typed short name, or its
+   *  name trimmed on the server. */
+  shortName?: Localized;
   logo?: string;
   field?: string;
   fieldurl?: string;
@@ -186,7 +189,29 @@ export interface CompetitionData {
   venues: string[];
   standings?: StandingsBlock[];
   stages?: StageInfo[];
+  /** One tree per knockout stage that has one (absent from older feeds). */
+  knockout?: KoTree[];
 }
+
+// ── Knockout tree (backend: services/knockout.py stage_tree) ───────────────────
+/** A side of a tie: the team once known, and where it comes from when it isn't
+ *  a fixed team (the winner / loser of tie number `from`). */
+export interface KoSide { team: string | null; from?: number; takes?: 'winner' | 'loser' }
+export interface KoTie {
+  number: number;
+  /** Column of the tree, 1 = the first round; 0 = the third-place match. */
+  round: number;
+  slot: number;
+  legs: number;
+  thirdPlace: boolean;
+  a: KoSide;
+  b: KoSide;
+  /** Goals over the legs played so far, from side a's and side b's view. */
+  score: { a: number; b: number; aPens: number | null; bPens: number | null } | null;
+  winner: string | null;
+  matches: { id: string; leg: number }[];
+}
+export interface KoTree { stageId: string; rounds: { round: number; name: Localized }[]; ties: KoTie[] }
 
 export interface StageInfo { id: string; name: Localized; order: number }
 
