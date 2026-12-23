@@ -111,25 +111,25 @@ export default function KnockoutBuilder({ token, stageId, compTeams }: {
   const remove = (t: KoTie) => {
     if (confirm(`حذف المباراة م ${t.number} من الشجرة؟`)) run(() => apiKoDeleteTie(token, t.id));
   };
-  // A new first column (e.g. دور الـ32 in front of دور الـ16): every tie moves one
-  // column later, from the final backwards so each move keeps its feeders
-  // earlier, and typed round names move with their column. Then the new
-  // column gets its first match.
-  const addRoundBefore = async () => {
+  // A new round at position `pos` (before a round, or after it = before the
+  // next one). Every tie from `pos` on moves one round later, the latest first
+  // so each move keeps its feeders earlier as the server requires, and typed
+  // round names move with their round. Then the new round gets its first match.
+  const insertRound = async (pos: number) => {
     setErr(null); setBusy(true);
     try {
-      for (const t of [...ties].sort((x, y) => y.round_no - x.round_no)) {
+      for (const t of [...ties].filter(t => t.round_no >= pos).sort((x, y) => y.round_no - x.round_no)) {
         await apiKoUpdateTie(token, t.id, { round_no: t.round_no + 1 });
       }
-      const custom = (tree?.rounds ?? []).filter(r => r.custom && r.round_no > 0);
+      const custom = (tree?.rounds ?? []).filter(r => r.custom && r.round_no >= pos);
       if (custom.length) {
-        const names = Array.from({ length: lastRound + 1 }, (_, i) => i + 1).map(no => {
+        const names = Array.from({ length: lastRound + 2 - pos }, (_, i) => pos + i).map(no => {
           const from = custom.find(r => r.round_no === no - 1);
           return { round_no: no, name_ar: from?.name.ar ?? '', name_en: from?.name.en ?? '' };
         });
         await apiKoRoundNames(token, stageId, names);
       }
-      setTree(await apiKoCreateTie(token, stageId, { number: nextNumber, round_no: 1, slot: 0 }));
+      setTree(await apiKoCreateTie(token, stageId, { number: nextNumber, round_no: pos, slot: 0 }));
     } catch (e) { setErr(msg(e)); load(); } finally { setBusy(false); }
   };
 
@@ -388,28 +388,12 @@ export default function KnockoutBuilder({ token, stageId, compTeams }: {
         </p>
       )}
 
-      {/* Adding a column. Names count back from the final, so a round in front of
-          the first one is the usual need (دور الـ32 before دور الـ16). Kept above
-          the tree so it never scrolls out of sight. */}
-      <div className="flex flex-wrap gap-2">
-        {main.length === 0 ? (
-          <button disabled={busy} onClick={() => addTie(1)}
-            className="border border-dashed border-aqua/60 rounded-xl px-4 py-2 text-aqua text-[11px] font-bold disabled:opacity-50">
-            + أول مباراة
-          </button>
-        ) : (
-          <>
-            <button disabled={busy || lastRound >= 12} onClick={addRoundBefore}
-              className="border border-dashed border-aqua/60 rounded-xl px-4 py-2 text-aqua text-[11px] font-bold disabled:opacity-50">
-              + دور قبل «{columns[0]?.name?.name.ar ?? 'الدور الأول'}»
-            </button>
-            <button disabled={busy || lastRound >= 12} onClick={() => addTie(lastRound + 1)}
-              className="border border-dashed border-bdr rounded-xl px-4 py-2 text-hint text-[11px] font-bold disabled:opacity-50">
-              + دور بعد «{columns[columns.length - 1]?.name?.name.ar ?? ''}»
-            </button>
-          </>
-        )}
-      </div>
+      {main.length === 0 && (
+        <button disabled={busy} onClick={() => addTie(1)}
+          className="border border-dashed border-aqua/60 rounded-xl px-4 py-2 text-aqua text-[11px] font-bold disabled:opacity-50">
+          + أول مباراة
+        </button>
+      )}
 
       {/* Rounds stacked, first round on top and the final last. Columns side by
           side did not fit the admin page's width: the later rounds ended up
@@ -427,6 +411,20 @@ export default function KnockoutBuilder({ token, stageId, compTeams }: {
                 + مباراة م {nextNumber}
               </button>
             </div>
+            {/* A new round right before or right after this one. Names count back
+                from the final, so the others rename themselves. */}
+            {col.ties.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                <button disabled={busy || lastRound >= 12} onClick={() => insertRound(col.no)}
+                  className="border border-dashed border-aqua/50 rounded-lg px-3 py-1.5 text-aqua text-[10px] font-bold disabled:opacity-50">
+                  + دور قبل «{col.name?.name.ar ?? `الدور ${col.no}`}»
+                </button>
+                <button disabled={busy || lastRound >= 12} onClick={() => insertRound(col.no + 1)}
+                  className="border border-dashed border-aqua/50 rounded-lg px-3 py-1.5 text-aqua text-[10px] font-bold disabled:opacity-50">
+                  + دور بعد «{col.name?.name.ar ?? `الدور ${col.no}`}»
+                </button>
+              </div>
+            )}
           </section>
         ))}
       </div>
