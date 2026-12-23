@@ -3,6 +3,7 @@ import { Suspense, useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import AdminShell from '@/components/admin/AdminShell';
+import KnockoutBuilder from '@/components/admin/KnockoutBuilder';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import {
   apiCompetition, apiStages, apiCreateStage, apiUpdateStage, apiDeleteStage,
@@ -222,6 +223,7 @@ function StageCard({ token, stage, compTeams, onChanged }: {
   const [editing, setEditing] = useState(false);
   const [openGroup, setOpenGroup] = useState<number | null>(null);
   const [openTeams, setOpenTeams] = useState(false);
+  const [openTree, setOpenTree] = useState(false);
   const [addingGroup, setAddingGroup] = useState(false);
   const [gname, setGname] = useState('');
   const [editGroupId, setEditGroupId] = useState<number | null>(null);
@@ -299,6 +301,17 @@ function StageCard({ token, stage, compTeams, onChanged }: {
             </span>
           </button>
           {openTeams && <StageTeams token={token} stage={stage} compTeams={compTeams} onChanged={onChanged} />}
+        </div>
+      )}
+
+      {/* The tree is drawn here; its matches then show up like any other. */}
+      {stage.type === 'knockout' && (
+        <div className="space-y-2 pt-2 border-t border-bdr/50">
+          <button onClick={() => setOpenTree(o => !o)} className="w-full flex items-center gap-2 text-start">
+            <span className="text-aqua text-xs">{openTree ? '▾' : '▸'}</span>
+            <span className="text-teal text-[11px] font-bold">🌳 شجرة الأدوار الإقصائية</span>
+          </button>
+          {openTree && <KnockoutBuilder token={token} stageId={stage.id} compTeams={compTeams} />}
         </div>
       )}
 

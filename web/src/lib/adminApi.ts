@@ -525,3 +525,38 @@ export async function apiUploadImage(token: string, file: File): Promise<string>
   if (!res.ok) throw new Error((data as { error?: string }).error || 'فشل رفع الصورة');
   return (data as { url: string }).url;
 }
+
+// ── knockout tree (backend: app/api/knockout.py) ──────────────────────────────
+// A tie is one box of the tree; each side is a fixed team, or the winner / loser
+// of an earlier tie. Who went through is worked out on the server from the
+// matches, so the tree is always reloaded after a change.
+export type KoTakes = 'winner' | 'loser';
+export interface KoSide {
+  team_id: number | null; from_tie_id: number | null; takes: KoTakes | null;
+  /** The team filling the side right now (fixed, or decided upstream). */
+  team: number | null; team_name: string | null;
+}
+export interface KoMatch {
+  id: number; leg: number; status: string; home_team_id: number; away_team_id: number;
+  home_score: number | null; away_score: number | null;
+}
+export interface KoTie {
+  id: number; number: number; round_no: number; slot: number; legs: 1 | 2; is_third_place: boolean;
+  a: KoSide; b: KoSide;
+  score: { a: number; b: number; a_pens: number | null; b_pens: number | null } | null;
+  winner: number | null; matches: KoMatch[];
+}
+export interface KoRound { round_no: number; name: { ar: string; en: string }; custom: boolean }
+export interface KoTree { stage_id: number; final_round: number; rounds: KoRound[]; ties: KoTie[] }
+/** A side to save: a team, an earlier tie's winner/loser, or empty. */
+export type KoSideIn = { team_id: number } | { from_tie_id: number; takes: KoTakes } | Record<string, never>;
+
+export const apiKoTree = (t: string, sid: number) => get<KoTree>(t, `/api/admin/stages/${sid}/knockout`);
+export const apiKoCreateTie = (t: string, sid: number, b: Record<string, unknown>) => send<KoTree>(t, 'POST', `/api/admin/stages/${sid}/ties`, b);
+export const apiKoUpdateTie = (t: string, id: number, b: Record<string, unknown>) => send<KoTree>(t, 'PATCH', `/api/admin/ties/${id}`, b);
+export const apiKoDeleteTie = (t: string, id: number) => send<KoTree>(t, 'DELETE', `/api/admin/ties/${id}`);
+export const apiKoRoundNames = (t: string, sid: number, rounds: { round_no: number; name_ar?: string; name_en?: string }[]) =>
+  send<KoTree>(t, 'PUT', `/api/admin/stages/${sid}/knockout/rounds`, { rounds });
+/** Create the tie's match (or both legs); `home` is the side hosting the first leg. */
+export const apiKoCreateMatches = (t: string, id: number, home: 'a' | 'b') =>
+  send<KoTree & { created: number[] }>(t, 'POST', `/api/admin/ties/${id}/matches`, { home });
