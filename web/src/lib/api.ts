@@ -351,6 +351,7 @@ function parseHomeMatch(j: Record<string, unknown>): HomeMatch {
     time:        String(j.time ?? ''),
     status:      String(j.status ?? ''),
     group:       String(j.group ?? ''),
+    stageName:   (parseLocalized(j.stage_name) as Localized) ?? null,
     venue:       String(j.venue ?? ''),
     venueId:     j.venue_id ? String(j.venue_id) : undefined,
     note:        j.note ? String(j.note) : undefined,

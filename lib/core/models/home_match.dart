@@ -56,6 +56,9 @@ class HomeMatch {
   final String time;
   final String status;
   final String group;
+  /// The stage's name, set only when the competition is played in several
+  /// stages (each restarts its rounds and groups).
+  final Map<String, String>? stageName;
   final String venue;
   final String? venueId;
   final String? note;
@@ -73,6 +76,7 @@ class HomeMatch {
     required this.time,
     required this.status,
     required this.group,
+    this.stageName,
     required this.venue,
     this.venueId,
     this.note,
@@ -91,6 +95,7 @@ class HomeMatch {
         time: j['time']?.toString() ?? '',
         status: j['status']?.toString() ?? '',
         group: j['group']?.toString() ?? '',
+        stageName: localizedMapOrNull(j['stage_name']),
         venue: j['venue']?.toString() ?? '',
         venueId: (j['venue_id']?.toString().isNotEmpty ?? false) ? j['venue_id'].toString() : null,
         note: j['note']?.toString(),

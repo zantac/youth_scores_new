@@ -1745,10 +1745,22 @@ def all_matches(
     # Only stages that resolve to a competition; a match whose stage doesn't is
     # skipped below, so it must be filtered in SQL BEFORE the limit or the limited
     # window could be partly dropped and return fewer than `limit` rows.
-    stage_comp = {
-        s.id: s.competition_id
-        for s in Stage.query.all()
-        if s.competition_id is not None
+    all_stages = [s for s in Stage.query.all() if s.competition_id is not None]
+    stage_comp = {s.id: s.competition_id for s in all_stages}
+    # A competition played in several stages numbers each stage's rounds and
+    # groups afresh, so a feed card must say which stage it is in. Named only
+    # when two or more of its stages have fixtures: a one-stage competition's
+    # cards stay as they were.
+    played = {sid for (sid,) in db.session.query(Match.stage_id)
+              .filter(Match.deleted_at.is_(None)).distinct()}
+    played_per_comp: dict[int, int] = {}
+    for st in all_stages:
+        if st.id in played:
+            played_per_comp[st.competition_id] = played_per_comp.get(st.competition_id, 0) + 1
+    stage_name = {
+        st.id: _loc(st.name_ar, st.name_en)
+        for st in all_stages
+        if played_per_comp.get(st.competition_id, 0) > 1
     }
     # competition_id -> season_id, so a match's season (hence its squad alias) is
     # a couple of dict hops from its stage.
@@ -1831,6 +1843,9 @@ def all_matches(
             "time": m.match_date.strftime("%H:%M") if m.match_date else "",
             "status": STATUS_OUT.get(m.status, "upcoming"),
             "group": m.round_label_ar or m.round_label_en or (m.group.name_ar or m.group.name_en if m.group else "") or "",
+            # {ar, en}, or null for a one-stage competition (or an unnamed stage).
+            # Additive: older clients ignore it.
+            "stage_name": stage_name.get(m.stage_id),
             "venue": venue,
             "venue_id": vid,
             "note": m.note_ar or m.note_en or None,
