@@ -109,6 +109,28 @@ export default function KnockoutBuilder({ token, stageId, compTeams }: {
   const remove = (t: KoTie) => {
     if (confirm(`حذف المباراة م ${t.number} من الشجرة؟`)) run(() => apiKoDeleteTie(token, t.id));
   };
+  // A new first column (e.g. دور الـ32 in front of دور الـ16): every tie moves one
+  // column later, from the final backwards so each move keeps its feeders
+  // earlier, and typed round names move with their column. Then the new
+  // column gets its first match.
+  const addRoundBefore = async () => {
+    setErr(null); setBusy(true);
+    try {
+      for (const t of [...ties].sort((x, y) => y.round_no - x.round_no)) {
+        await apiKoUpdateTie(token, t.id, { round_no: t.round_no + 1 });
+      }
+      const custom = (tree?.rounds ?? []).filter(r => r.custom && r.round_no > 0);
+      if (custom.length) {
+        const names = Array.from({ length: lastRound + 1 }, (_, i) => i + 1).map(no => {
+          const from = custom.find(r => r.round_no === no - 1);
+          return { round_no: no, name_ar: from?.name.ar ?? '', name_en: from?.name.en ?? '' };
+        });
+        await apiKoRoundNames(token, stageId, names);
+      }
+      setTree(await apiKoCreateTie(token, stageId, { number: nextNumber, round_no: 1, slot: 0 }));
+    } catch (e) { setErr(msg(e)); load(); } finally { setBusy(false); }
+  };
+
   const saveRound = () => {
     if (!editRound) return;
     const r = editRound;
@@ -300,6 +322,29 @@ export default function KnockoutBuilder({ token, stageId, compTeams }: {
         </p>
       )}
 
+      {/* Adding a column. Names count back from the final, so a round in front of
+          the first one is the usual need (دور الـ32 before دور الـ16). Kept above
+          the tree so it never scrolls out of sight. */}
+      <div className="flex flex-wrap gap-2">
+        {main.length === 0 ? (
+          <button disabled={busy} onClick={() => addTie(1)}
+            className="border border-dashed border-aqua/60 rounded-xl px-4 py-2 text-aqua text-[11px] font-bold disabled:opacity-50">
+            + أول مباراة
+          </button>
+        ) : (
+          <>
+            <button disabled={busy || lastRound >= 12} onClick={addRoundBefore}
+              className="border border-dashed border-aqua/60 rounded-xl px-4 py-2 text-aqua text-[11px] font-bold disabled:opacity-50">
+              + دور قبل «{columns[0]?.name?.name.ar ?? 'الدور الأول'}»
+            </button>
+            <button disabled={busy || lastRound >= 12} onClick={() => addTie(lastRound + 1)}
+              className="border border-dashed border-bdr rounded-xl px-4 py-2 text-hint text-[11px] font-bold disabled:opacity-50">
+              + دور بعد «{columns[columns.length - 1]?.name?.name.ar ?? ''}»
+            </button>
+          </>
+        )}
+      </div>
+
       {/* Rounds as columns, first round on the right (RTL) */}
       <div className="overflow-x-auto pb-2">
         <div className="flex gap-3 items-start min-w-max">
@@ -313,12 +358,6 @@ export default function KnockoutBuilder({ token, stageId, compTeams }: {
               </button>
             </div>
           ))}
-          <div className="w-40 flex-shrink-0 pt-6">
-            <button disabled={busy} onClick={() => addTie(lastRound + (main.length ? 1 : 0))}
-              className="w-full border border-dashed border-aqua/50 rounded-xl py-6 text-aqua text-[11px] font-bold disabled:opacity-50">
-              + دور جديد
-            </button>
-          </div>
         </div>
       </div>
 
