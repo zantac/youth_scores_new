@@ -50,6 +50,9 @@ class CompetitionData {
   final List<StandingsBlock> standings;
   // Stage names and order, for the stage tabs (see stage_tabs.dart).
   final List<StageInfo> stages;
+  // Knockout trees, one per knockout stage that has one (the
+  // «الأدوار الإقصائية» tab). Empty from an older feed.
+  final List<KoTree> knockout;
 
   const CompetitionData({
     this.competitionId = '',
@@ -60,6 +63,7 @@ class CompetitionData {
     this.groupOrder = const [],
     this.standings = const [],
     this.stages = const [],
+    this.knockout = const [],
   });
 
   factory CompetitionData.fromJson(Map<String, dynamic> json) => CompetitionData(
@@ -97,7 +101,116 @@ class CompetitionData {
         .map(StageInfo.fromJson)
         .where((s) => s.id.isNotEmpty)
         .toList(),
+    knockout: (json['knockout'] as List? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(KoTree.fromJson)
+        .where((t) => t.ties.isNotEmpty)
+        .toList(),
   );
+}
+
+// ── Knockout tree (server: services/knockout.stage_tree) ─────────────────────
+// The server works out scores over both legs and who went through; the app
+// only draws. Team ids stay strings like everywhere else in the feed.
+
+/// One side of a tie: a team, or the winner/loser of tie number [from].
+/// [team] is filled once known (the drawn team, or whoever came through).
+class KoSide {
+  final String? team;
+  final int? from;
+  final bool loser; // takes the loser of [from] (the third-place match)
+  const KoSide({this.team, this.from, this.loser = false});
+
+  factory KoSide.fromJson(dynamic raw) {
+    final j = raw is Map ? raw : const {};
+    final from = j['from'];
+    return KoSide(
+      team: j['team']?.toString(),
+      from: from == null ? null : int.tryParse(from.toString()),
+      loser: j['takes'] == 'loser',
+    );
+  }
+}
+
+class KoScore {
+  final int a, b;
+  final int? aPens, bPens;
+  const KoScore(this.a, this.b, this.aPens, this.bPens);
+}
+
+class KoTie {
+  final int number;
+  final int round; // 0 = the third-place match
+  final int slot;
+  final int legs;
+  final bool thirdPlace;
+  final KoSide a, b;
+  final KoScore? score;
+  final String? winner;
+  final List<({String id, int leg})> matches;
+
+  const KoTie({
+    required this.number,
+    required this.round,
+    required this.slot,
+    required this.legs,
+    required this.thirdPlace,
+    required this.a,
+    required this.b,
+    this.score,
+    this.winner,
+    this.matches = const [],
+  });
+
+  KoSide side(bool isA) => isA ? a : b;
+
+  static int _i(dynamic v, [int d = 0]) =>
+      v is int ? v : int.tryParse(v?.toString() ?? '') ?? d;
+  static int? _iN(dynamic v) => v == null ? null : int.tryParse(v.toString());
+
+  factory KoTie.fromJson(Map<String, dynamic> j) {
+    final sc = j['score'] is Map ? j['score'] as Map : null;
+    return KoTie(
+      number: _i(j['number']),
+      round: _i(j['round']),
+      slot: _i(j['slot']),
+      legs: _i(j['legs'], 1),
+      thirdPlace: j['third_place'] == true,
+      a: KoSide.fromJson(j['a']),
+      b: KoSide.fromJson(j['b']),
+      score: sc == null
+          ? null
+          : KoScore(_i(sc['a']), _i(sc['b']), _iN(sc['a_pens']), _iN(sc['b_pens'])),
+      winner: j['winner']?.toString(),
+      matches: [
+        for (final m in (j['matches'] as List? ?? []).whereType<Map>())
+          (id: m['id']?.toString() ?? '', leg: _i(m['leg'], 1)),
+      ],
+    );
+  }
+}
+
+class KoTree {
+  final String stageId;
+  /// Round number → its name ({ar, en}); round 0 is the third-place match.
+  final Map<int, Map<String, String>> roundNames;
+  final List<KoTie> ties;
+  const KoTree({required this.stageId, required this.roundNames, required this.ties});
+
+  factory KoTree.fromJson(Map<String, dynamic> j) => KoTree(
+        stageId: j['stage_id']?.toString() ?? '',
+        roundNames: {
+          for (final r in (j['rounds'] as List? ?? []).whereType<Map>())
+            KoTie._i(r['round']): localizedMap(r['name']),
+        },
+        ties: (j['ties'] as List? ?? [])
+            .whereType<Map<String, dynamic>>()
+            .map(KoTie.fromJson)
+            .toList(),
+      );
+
+  bool hasTeam(String id) =>
+      ties.any((t) => (t.a.from == null && t.a.team == id) || (t.b.from == null && t.b.team == id));
 }
 
 class StageInfo {
@@ -367,6 +480,9 @@ class Team {
   // The club's own name; `name` may be a team override (academy/sponsor). Where
   // they differ, the club is the identity and `name` sits beneath it.
   final Map<String, String>? clubName;
+  // The club's short name for tight spots (the knockout tree): the one the
+  // admin typed, else the server's trim of the club name. Null from an older feed.
+  final Map<String, String>? shortName;
   final String? logo;
   final String? field;
   final String? fieldUrl;
@@ -386,6 +502,7 @@ class Team {
     this.group,
     required this.name,
     this.clubName,
+    this.shortName,
     this.logo,
     this.field,
     this.fieldUrl,
@@ -420,6 +537,12 @@ class Team {
   String nameInline(String locale) {
     final l = nameLines(locale);
     return l.alias == null ? l.primary : '${l.primary} (${l.alias})';
+  }
+
+  /// The short name for the knockout tree, falling back to the club name.
+  String getShortName(String locale) {
+    final s = pickLocale(shortName, locale);
+    return s.isNotEmpty ? s : nameLines(locale).primary;
   }
 
   // Stable key used for filtering (matches match.group which is always Arabic).
@@ -475,6 +598,7 @@ class Team {
       },
       name:           nameMap,
       clubName:       _toLocalizedMap(json['club_name']),
+      shortName:      _toLocalizedMap(json['short_name']),
       logo:           json['logo']?.toString(),
       field:          json['field']?.toString(),
       fieldUrl:       json['fieldurl']?.toString(),
