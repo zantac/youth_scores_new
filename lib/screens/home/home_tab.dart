@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/l10n/app_l10n.dart';
+import '../../core/models/competition_data_model.dart';
 import '../../core/models/config_model.dart';
 import '../../core/models/follows.dart';
 import '../../core/models/home_match.dart';
@@ -467,22 +468,32 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
       String? date;
       String? comp;
       String? group;
+      String? stage;
       for (final m in sorted) {
+        // Several stages restart their groups, so the header names the stage
+        // too, e.g. «سوبر القاهرة · المجموعة الرابعة». Compared by its Arabic
+        // name; the row keeps both and picks the language when drawn.
+        final mStage = pickLocale(m.stageName, 'ar');
         if (m.date != date) {
           date = m.date;
           comp = null;
           group = null;
+          stage = null;
           rows.add(_DateRow(m.date, m.date == _today, perDay[m.date]!));
         }
         if (m.competition.id != comp) {
           comp = m.competition.id;
           group = null;
+          stage = null;
           rows.add(_CompRow(m.competition));
         }
         // One group header above its matches, instead of a per-card label.
-        if (m.group != group) {
+        if (m.group != group || mStage != stage) {
           group = m.group;
-          if (m.group.isNotEmpty) rows.add(_GroupRow(m.group));
+          stage = mStage;
+          if (m.group.isNotEmpty || mStage.isNotEmpty) {
+            rows.add(_GroupRow(m.group, m.stageName));
+          }
         }
         rows.add(_MatchRow(m));
         // Native sponsored units after the Nth match (and every R after) counted
@@ -822,7 +833,10 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
         child: Row(children: [
           Text(
-            groupLabel(r.group, locale),
+            [
+              if (pickLocale(r.stageName, locale).isNotEmpty) pickLocale(r.stageName, locale),
+              if (r.group.isNotEmpty) groupLabel(r.group, locale),
+            ].join(' · '),
             style: TextStyle(
               color: AppColors.teal,
               fontWeight: FontWeight.w600,
@@ -1020,7 +1034,8 @@ class _CompRow extends _Row {
 
 class _GroupRow extends _Row {
   final String group;
-  const _GroupRow(this.group);
+  final Map<String, String>? stageName; // null unless several stages
+  const _GroupRow(this.group, this.stageName);
 }
 
 class _MatchRow extends _Row {

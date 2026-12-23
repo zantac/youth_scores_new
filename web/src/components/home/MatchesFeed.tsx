@@ -526,7 +526,12 @@ export default function MatchesFeed({ locale, favouritesOnly = false }: { locale
             {dg.matches.map((m, i) => {
               const prev = i > 0 ? dg.matches[i - 1] : null;
               const compChanged  = !prev || prev.competition.id !== m.competition.id;
-              const groupChanged = compChanged || (prev!.group || '') !== (m.group || '');
+              // The header names the stage too when the competition has several
+              // (each restarts its groups), e.g. «سوبر القاهرة · المجموعة الرابعة».
+              const stage = m.stageName ? localize(m.stageName, locale) : '';
+              const header = [stage, m.group ? groupLabel(m.group, locale) : ''].filter(Boolean).join(' · ');
+              const prevStage = prev?.stageName ? localize(prev.stageName, locale) : '';
+              const groupChanged = compChanged || (prev!.group || '') !== (m.group || '') || prevStage !== stage;
               return (
                 <Fragment key={m.id}>
                   {/* Scroll anchor sits just above this match (and its headers)
@@ -542,9 +547,9 @@ export default function MatchesFeed({ locale, favouritesOnly = false }: { locale
                       <span className="text-aqua text-sm">{isAr ? '‹' : '›'}</span>
                     </EntityLink>
                   )}
-                  {groupChanged && m.group && (
+                  {groupChanged && header && (
                     <div className="flex items-center gap-2 px-0.5">
-                      <span className="text-teal text-[11px] font-bold">{groupLabel(m.group, locale)}</span>
+                      <span className="text-teal text-[11px] font-bold">{header}</span>
                       <span className="flex-1 h-px bg-bdr/60" />
                     </div>
                   )}

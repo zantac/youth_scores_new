@@ -223,3 +223,17 @@ def test_feed_tells_each_match_and_team_group_its_stage(c):
     team0 = next(t for t in d["teams"] if t["team_id"] == str(c.teams[0]))
     assert [(g["stage_id"], g["group"]["ar"]) for g in team0["stage_groups"]] == [
         (str(s1), "1"), (str(s2), "1")]
+
+
+def test_home_feed_names_the_stage_only_when_several_are_played(c):
+    # Each stage numbers its rounds and groups afresh, so the home feed must say
+    # which stage a card is in, but only once two stages have fixtures.
+    from app.api.serializers import all_matches
+    s1, s2 = c.stage(carries=False, name="الأولى"), c.stage(carries=False, name="الثانية")
+    c.play(s1, 0, 1)
+    db.session.commit()
+    assert [m["stage_name"] for m in all_matches("")["matches"]] == [None]
+    c.play(s2, 0, 2)
+    db.session.commit()
+    assert sorted(m["stage_name"]["ar"] for m in all_matches("")["matches"]) == [
+        "الأولى", "الثانية"]

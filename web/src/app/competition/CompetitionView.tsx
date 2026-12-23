@@ -213,6 +213,21 @@ function MatchesTab({ matches: allMatches, teams, locale, stickyTop, initialWeek
   );
 }
 
+// A team's matches split by stage, in stage order, each sorted by date. With no
+// stage tabs (`stages` empty) it is one untitled section, as before. A match in a
+// stage missing from `stages` goes in an untitled section at the end.
+function byStage(ms: Match[], stages: StageInfo[]): [StageInfo | null, Match[]][] {
+  const sorted = [...ms].sort((a, b) => a.date.localeCompare(b.date));
+  if (!stages.length) return [[null, sorted]];
+  const out: [StageInfo | null, Match[]][] = stages
+    .map(s => [s, sorted.filter(m => m.stageId === s.id)] as [StageInfo, Match[]])
+    .filter(([, list]) => list.length > 0);
+  const known = new Set(stages.map(s => s.id));
+  const rest = sorted.filter(m => !known.has(m.stageId));
+  if (rest.length) out.push([null, rest]);
+  return out;
+}
+
 // ── Standings Tab ─────────────────────────────────────────────────────────────
 
 function StandingsTab({ matches, teams, locale, onTeamClick, serverStandings, stickyTop }: {
@@ -1152,7 +1167,7 @@ function calcTeamMatchStats(matches: Match[], teamId: string, homeOnly?: boolean
 
 // ── Team Detail Modal ─────────────────────────────────────────────────────────
 
-function TeamDetail({ teamId, matches, teams, locale, onClose, onTeamClick, compTitle }: { teamId: string; matches: Match[]; teams: Team[]; locale: string; onClose: () => void; onTeamClick?: (id: string) => void; compTitle?: string }) {
+function TeamDetail({ teamId, matches, teams, locale, onClose, onTeamClick, compTitle, stages = [] }: { teamId: string; matches: Match[]; teams: Team[]; locale: string; onClose: () => void; onTeamClick?: (id: string) => void; compTitle?: string; stages?: StageInfo[] }) {
   const router = useRouter();
   const params = useSearchParams();
   // The team's active sub-tab lives in the URL (?teamtab=squad) so it's shareable
@@ -1323,11 +1338,25 @@ function TeamDetail({ teamId, matches, teams, locale, onClose, onTeamClick, comp
           <div className="space-y-2">
             {teamMatches.length === 0
               ? <p className="text-center text-hint py-8">{isAr ? 'لا توجد مباريات' : 'No matches'}</p>
-              : [...teamMatches].sort((a, b) => a.date.localeCompare(b.date)).map(m => (
-                  <MatchCard key={m.id} match={m}
-                    homeTeam={teams.find(t => t.id === m.homeTeamId)}
-                    awayTeam={teams.find(t => t.id === m.awayTeamId)}
-                    locale={locale} />
+              : byStage(teamMatches, stages).map(([st, ms]) => (
+                  // One section per stage when the competition has several: the
+                  // team can sit in a different group in each, and the cards'
+                  // group names alone don't say which stage they belong to.
+                  <div key={st?.id ?? '__'} className="space-y-2">
+                    {st && (
+                      <div className="flex items-center gap-2 px-0.5 pt-1">
+                        <span className="text-aqua text-xs font-bold">{stageLabel(st, locale)}</span>
+                        <span className="flex-1 h-px bg-bdr/60" />
+                        <span className="bg-aqua/10 text-aqua text-[10px] font-bold rounded-full px-2 py-0.5 tnum">{ms.length}</span>
+                      </div>
+                    )}
+                    {ms.map(m => (
+                      <MatchCard key={m.id} match={m}
+                        homeTeam={teams.find(t => t.id === m.homeTeamId)}
+                        awayTeam={teams.find(t => t.id === m.awayTeamId)}
+                        locale={locale} />
+                    ))}
+                  </div>
                 ))}
           </div>
         )}
@@ -1698,7 +1727,7 @@ export default function CompetitionView({ id: idProp }: { id?: string }) {
       {mainTab === 3 && <StatsTab matches={matches} teams={teams} locale={locale} stickyTop={headH} groupOrder={groupOrder} stages={matchStages} />}
 
       {teamDetail && (
-        <TeamDetail teamId={teamDetail} matches={matches} teams={teams} locale={locale} compTitle={title} onClose={() => setView({ team: null })} onTeamClick={t => setView({ team: t })} />
+        <TeamDetail teamId={teamDetail} matches={matches} teams={teams} locale={locale} compTitle={title} stages={matchStages} onClose={() => setView({ team: null })} onTeamClick={t => setView({ team: t })} />
       )}
     </>
   );

@@ -223,6 +223,9 @@ export interface HomeMatch {
   time: string;
   status: string;
   group: string;
+  /** The stage's name, set only when the competition is played in several
+   *  stages (each restarts its rounds and groups). */
+  stageName?: Localized | null;
   venue: string;
   venueId?: string;
   note?: string;
