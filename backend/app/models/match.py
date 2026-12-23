@@ -53,6 +53,13 @@ class Match(TimestampMixin, db.Model):
         sa.ForeignKey("venues.id", ondelete="SET NULL")
     )
 
+    # The knockout tie this match is a leg of (1 or 2), when it belongs to a
+    # tree. SET NULL: deleting the tie leaves an ordinary match behind.
+    tie_id: Mapped[int | None] = mapped_column(
+        sa.ForeignKey("knockout_ties.id", ondelete="SET NULL")
+    )
+    leg: Mapped[int | None] = mapped_column(sa.SmallInteger)
+
     status: Mapped[str] = mapped_column(
         code_enum(*codes.MATCH_STATUS), nullable=False, default="scheduled"
     )
@@ -113,6 +120,7 @@ class Match(TimestampMixin, db.Model):
         sa.Index("ix_matches_away", "away_team_id"),
         sa.Index("ix_matches_status", "status"),
         sa.Index("ix_matches_deleted_at", "deleted_at"),
+        sa.Index("ix_matches_tie", "tie_id"),
     )
 
     @property

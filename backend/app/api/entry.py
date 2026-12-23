@@ -45,7 +45,7 @@ from app.models import (
 )
 from app.models import codes
 from app.api.manage import default_spell_start
-from app.services import auth, notifications, venue_names
+from app.services import auth, knockout, notifications, venue_names
 from app.services.db_errors import admin_db_error
 from app.services.local_time import today_local
 
@@ -810,6 +810,9 @@ def update_match(mid: int):
 
     old_status = m.status  # captured for the auto round-notify transition check
     old_scored = m.home_score is not None and m.away_score is not None
+    # A leg of a knockout tie: who fills the later ties before this save, so a
+    # changed winner can be moved on (or the save refused) afterwards.
+    ko_before = knockout.snapshot(m.stage_id) if m.tie_id else None
 
     if "status" in j and j["status"] in codes.MATCH_STATUS:
         m.status = j["status"]
@@ -875,6 +878,9 @@ def update_match(mid: int):
             and new_stage.competition_id == m.stage.competition_id
             and new_stage.id != m.stage_id
         ):
+            if m.tie_id:
+                db.session.rollback()
+                return jsonify({"error": "هذه مباراة في شجرة الأدوار الإقصائية: لا يمكن نقلها إلى دور آخر"}), 400
             if _live_duplicate(new_stage.id, m.home_team_id, m.away_team_id, m.id):
                 return jsonify({"error": "هذه المباراة موجودة بالفعل في هذا الدور"}), 409
             m.stage_id = new_stage.id
@@ -890,6 +896,13 @@ def update_match(mid: int):
             m.group_id = None
 
     # Correcting the two teams (e.g. a fixture entered with the wrong side).
+    if ("home_team_id" in j or "away_team_id" in j) and m.tie_id and (
+            _as_int(j.get("home_team_id", m.home_team_id)) != m.home_team_id
+            or _as_int(j.get("away_team_id", m.away_team_id)) != m.away_team_id):
+        # The tree decides who plays here; a team is changed by correcting the
+        # earlier result instead.
+        db.session.rollback()
+        return jsonify({"error": "فريقا هذه المباراة تحددهما شجرة الأدوار الإقصائية"}), 400
     if "home_team_id" in j or "away_team_id" in j:
         # Every event carries a team_id that must be one of the two sides
         # (goals, cards, subs, shootout kicks, line-up rows). Swapping a side
@@ -921,6 +934,12 @@ def update_match(mid: int):
         m.home_team_id = new_home
         m.away_team_id = new_away
 
+    if ko_before is not None:
+        db.session.flush()
+        error = knockout.check_and_swap(m.stage_id, ko_before)
+        if error:
+            db.session.rollback()
+            return jsonify({"error": error}), 409
     db.session.commit()
     # When this save completes the round, fan out the results digest automatically
     # (in addition to the manual notify-round button). No-op unless it was the
@@ -1006,7 +1025,8 @@ def bulk_update_matches():
         # Moving to a stage that already holds this exact pairing would duplicate
         # the fixture; skip it (and every other change to it) and report it.
         if target_stage is not None and m.stage_id != target_stage.id:
-            if _live_duplicate(target_stage.id, m.home_team_id, m.away_team_id, m.id):
+            if m.tie_id or _live_duplicate(target_stage.id, m.home_team_id, m.away_team_id, m.id):
+                # A leg of a knockout tie belongs to its tree's stage.
                 skipped += 1
                 continue
 
@@ -1076,9 +1096,18 @@ def bulk_delete_matches():
     if not matches:
         return jsonify({"error": "لا توجد مباريات"}), 404
 
+    tie_stages = {m.stage_id for m in matches if m.tie_id}
+    before = {sid: knockout.snapshot(sid) for sid in tie_stages}
     now = datetime.utcnow()
     for m in matches:
         m.deleted_at = now
+    if before:
+        db.session.flush()
+        for sid, snap in before.items():
+            error = knockout.check_and_swap(sid, snap)
+            if error:
+                db.session.rollback()
+                return jsonify({"error": error}), 409
     try:
         db.session.commit()
     except Exception:  # noqa: BLE001 - keep the session clean and report cleanly
@@ -1099,7 +1128,14 @@ def delete_match(mid: int):
         return jsonify({"error": "المباراة غير موجودة"}), 404
     if m.deleted_at is not None:
         return jsonify({"error": "المباراة محذوفة بالفعل"}), 409
+    before = knockout.snapshot(m.stage_id) if m.tie_id else None
     m.deleted_at = datetime.utcnow()
+    if before is not None:
+        db.session.flush()
+        error = knockout.check_and_swap(m.stage_id, before)
+        if error:
+            db.session.rollback()
+            return jsonify({"error": error}), 409
     db.session.commit()
     return jsonify({"deleted": mid, "deleted_at": m.deleted_at.isoformat()})
 
@@ -1118,7 +1154,14 @@ def restore_match(mid: int):
     # The fixture may have been re-created since; two live copies would both count.
     if _live_duplicate(m.stage_id, m.home_team_id, m.away_team_id, m.id):
         return jsonify({"error": "لا يمكن الاسترداد: أُنشئت هذه المباراة من جديد في نفس الدور. احذف النسخة الجديدة أولًا"}), 409
+    before = knockout.snapshot(m.stage_id) if m.tie_id else None
     m.deleted_at = None
+    if before is not None:
+        db.session.flush()
+        error = knockout.check_and_swap(m.stage_id, before)
+        if error:
+            db.session.rollback()
+            return jsonify({"error": error}), 409
     db.session.commit()
     return jsonify(_match_detail(m))
 

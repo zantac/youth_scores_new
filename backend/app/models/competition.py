@@ -98,6 +98,14 @@ class Stage(TimestampMixin, db.Model):
     team_entries: Mapped[list["StageTeam"]] = relationship(
         back_populates="stage", cascade="all, delete-orphan"
     )
+    # A knockout stage's tree (see KnockoutTie) and any round names typed over
+    # the automatic ones.
+    ties: Mapped[list["KnockoutTie"]] = relationship(
+        back_populates="stage", cascade="all, delete-orphan"
+    )
+    round_names: Mapped[list["KnockoutRound"]] = relationship(
+        back_populates="stage", cascade="all, delete-orphan"
+    )
 
     __table_args__ = (
         sa.UniqueConstraint("competition_id", "stage_order", name="uq_stage_order"),

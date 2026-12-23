@@ -27,6 +27,7 @@ from app.models import (
     CompetitionTeam,
     Group,
     GroupTeam,
+    KnockoutTie,
     Match,
     Player,
     PlayerTeam,
@@ -1091,6 +1092,11 @@ def unenroll_team(cid: int, tid: int):
         StageTeam.query.filter(
             StageTeam.team_id == tid, StageTeam.stage_id.in_(stage_ids)
         ).delete(synchronize_session=False)
+        # And out of its knockout tree: the box it sat in goes back to empty.
+        for side in ("a", "b"):
+            col = getattr(KnockoutTie, f"{side}_team_id")
+            KnockoutTie.query.filter(col == tid, KnockoutTie.stage_id.in_(stage_ids)).update(
+                {col: None}, synchronize_session=False)
 
     db.session.delete(entry)
     db.session.flush()
