@@ -32,10 +32,17 @@ export default function CompetitionSelect({
   const [sector, setSector] = useState('');
 
   // Keep the upper levels in step with an externally-set value (e.g. after an
-  // edit reselects the competition).
+  // edit reselects the competition, or the options load for a ?cid= link).
+  // Keyed on the id, not the object: callers rebuild `options` every render,
+  // so `selected` is a new object each time. Keyed on that, a re-render landing
+  // between the user picking another competition/area (which clears the value
+  // asynchronously, via the URL) and the value actually clearing put the OLD
+  // competition's name back, and the pick had to be made twice.
+  const selectedId = selected?.id ?? null;
   useEffect(() => {
     if (selected) { setSeason(selected.season); setName(selected.name); setSector(selected.sector); }
-  }, [selected]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId]);
 
   // Newest season first (season names sort lexically, e.g. 2025-2026 < 2026-2027).
   const seasons = useMemo(
