@@ -143,6 +143,11 @@ class ApiService {
   static String get _platform =>
       kIsWeb ? 'web' : defaultTargetPlatform.name.toLowerCase();
 
+  /// The anonymous per-install id (set by AppProvider once prefs load), sent
+  /// with ad events so the server can drop this device's repeats. Empty until
+  /// then; such early events are sent without it.
+  static String deviceId = '';
+
   Future<void> adImpression(int adId, {String? placement}) =>
       _adEvent(adId, 'impression', placement);
   Future<void> adClick(int adId, {String? placement}) =>
@@ -158,6 +163,7 @@ class ApiService {
             body: json.encode({
               'platform': _platform,
               'placement': ?placement,
+              if (deviceId.isNotEmpty) 'device_id': deviceId,
             }),
           )
           .timeout(const Duration(seconds: 8));

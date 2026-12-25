@@ -10,12 +10,13 @@ The ADMIN_API_KEY still works as a master key (see services/auth) for scripts.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import sqlalchemy as sa
 from sqlalchemy.exc import SQLAlchemyError
 from flask import Blueprint, current_app, jsonify, request
 
+from app.services.local_time import local_tz
 from app.extensions import db, limiter
 from app.models import (Ad, AdEvent, AdminUser, AdSettings, AppVersion, Competition,
                         DeviceFollow, Match, News, Team, Venue)
@@ -643,6 +644,16 @@ def delete_ad(aid: int):
 # and a click when a CTA is tapped. One row per event (see AdEvent) so we can
 # report per-ad totals and daily trends without a third-party SDK.
 
+# A device's repeat of the same event inside this window is not counted: the
+# same ad seen again on the next scroll or reload is not a new impression, and a
+# double tap is one click. Per placement, so a feed view and an interstitial
+# view of one ad still count apart. Spoofable (a client can send any id), so it
+# cleans honest double counting; the rate limits stay the guard against abuse.
+_AD_REPEAT_WINDOW = {"impression": timedelta(minutes=30),
+                     "click": timedelta(minutes=1)}
+_DEVICE_ID_RE = re.compile(r"[A-Za-z0-9_-]{8,64}")
+
+
 def _record_ad_event(ad_id: int, kind: str):
     # Skip unknown ids quietly so a stale cached ad can't spam 404s meaningfully.
     if db.session.get(Ad, ad_id) is None:
@@ -654,10 +665,22 @@ def _record_ad_event(ad_id: int, kind: str):
     placement = ((j.get("placement") or "").strip() or None)
     if placement:
         placement = placement[:16]
-    db.session.add(AdEvent(ad_id=ad_id, kind=kind,
-                           platform=platform, placement=placement))
+    device = (j.get("device_id") or "").strip()
+    device = device if _DEVICE_ID_RE.fullmatch(device) else None
+    if device:
+        recent = (db.session.query(AdEvent.id)
+                  .filter(AdEvent.device_id == device, AdEvent.ad_id == ad_id,
+                          AdEvent.kind == kind,
+                          AdEvent.placement.is_(None) if placement is None
+                          else AdEvent.placement == placement,
+                          AdEvent.created_at >= datetime.utcnow() - _AD_REPEAT_WINDOW[kind])
+                  .first())
+        if recent is not None:
+            return jsonify({"ok": True, "counted": False})
+    db.session.add(AdEvent(ad_id=ad_id, kind=kind, platform=platform,
+                           placement=placement, device_id=device))
     db.session.commit()
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "counted": True})
 
 
 @admin_bp.post("/api/ads/<int:ad_id>/impression")
@@ -672,11 +695,17 @@ def ad_click(ad_id: int):
     return _record_ad_event(ad_id, "click")
 
 
+def _utc_hour_bucket(col):
+    """'YYYY-MM-DD HH' of a UTC datetime column, in the database's own dialect."""
+    if db.session.get_bind().dialect.name == "mysql":
+        return sa.func.date_format(col, "%Y-%m-%d %H")
+    return sa.func.strftime("%Y-%m-%d %H", col)
+
+
 @admin_bp.get("/api/admin/ads/stats")
 @auth.role_required("editor")
 def ad_stats():
     """Per-ad impression/click totals + a 30-day daily series (impr & clicks)."""
-    since = datetime.utcnow() - timedelta(days=30)
 
     totals: dict[int, dict[str, int]] = {}
     for ad_id, kind, n in (
@@ -701,21 +730,31 @@ def ad_stats():
             "ctr": round(clk / imp * 100, 1) if imp else 0.0,
         })
 
+    # Days are Cairo days (events are stored in UTC, which is still on yesterday
+    # for the first 2-3 hours of a Cairo day). SQL counts per UTC hour, which
+    # works the same on MySQL and SQLite, and Python moves each hour to its
+    # Cairo date — so DST is handled by zoneinfo, not by a fixed offset.
+    tz = local_tz()
+    start_day = today_local() - timedelta(days=29)
+    since = (datetime.combine(start_day, datetime.min.time(), tz)
+             .astimezone(timezone.utc).replace(tzinfo=None))
+    hour = _utc_hour_bucket(AdEvent.created_at)
     daily: dict[str, dict[str, int]] = {}
-    for d, kind, n in (
-        db.session.query(sa.func.date(AdEvent.created_at), AdEvent.kind, sa.func.count())
+    for h, kind, n in (
+        db.session.query(hour, AdEvent.kind, sa.func.count())
         .filter(AdEvent.created_at >= since)
-        .group_by(sa.func.date(AdEvent.created_at), AdEvent.kind)
+        .group_by(hour, AdEvent.kind)
     ):
-        row = daily.setdefault(str(d), {"impressions": 0, "clicks": 0})
+        utc = datetime.strptime(str(h), "%Y-%m-%d %H").replace(tzinfo=timezone.utc)
+        row = daily.setdefault(utc.astimezone(tz).date().isoformat(),
+                               {"impressions": 0, "clicks": 0})
         if kind == "impression":
-            row["impressions"] = n
+            row["impressions"] += n
         elif kind == "click":
-            row["clicks"] = n
+            row["clicks"] += n
     # Zero-fill every calendar day in the window so the chart has one point per
     # day (quiet days read as 0) and each bar maps to a real date — sparse output
     # would collapse gaps and make per-day values unreadable.
-    start_day = (datetime.utcnow() - timedelta(days=29)).date()
     daily_out = []
     for i in range(30):
         key = (start_day + timedelta(days=i)).isoformat()

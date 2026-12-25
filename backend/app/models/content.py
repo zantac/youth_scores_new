@@ -125,7 +125,11 @@ class AdEvent(db.Model):
 
     Written fire-and-forget from the public clients (no auth). An events table
     (rather than counters) keeps the full history so we can report per-ad totals
-    and per-day time-series. Deleting an ad removes its events (CASCADE)."""
+    and per-day time-series. Deleting an ad removes its events (CASCADE).
+
+    ``device_id`` is the same anonymous per-install id the follow tally uses; it
+    lets the server drop a device's repeat events (see _record_ad_event). Null
+    on events from older clients, which are kept as they come."""
 
     __tablename__ = "ad_events"
 
@@ -136,12 +140,15 @@ class AdEvent(db.Model):
     kind: Mapped[str] = mapped_column(sa.String(16), nullable=False)  # impression | click
     platform: Mapped[str | None] = mapped_column(sa.String(16))       # android | web | ios
     placement: Mapped[str | None] = mapped_column(sa.String(16))      # interstitial | feed
+    device_id: Mapped[str | None] = mapped_column(sa.String(64))
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime, nullable=False, default=datetime.utcnow
     )
 
     __table_args__ = (
         sa.Index("ix_ad_events_ad_kind_ts", "ad_id", "kind", "created_at"),
+        # The repeat check: this device's latest event of this kind for this ad.
+        sa.Index("ix_ad_events_device", "device_id", "ad_id", "kind", "created_at"),
     )
 
 

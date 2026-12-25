@@ -16,6 +16,7 @@
 // collides with the next-pwa (workbox) worker that owns "/". The public
 // firebaseConfig is duplicated in public/firebase-messaging-sw.js — keep in sync.
 import type { Messaging } from 'firebase/messaging';
+import { deviceId } from './deviceId';
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -74,20 +75,9 @@ function setFollowedTeams(ids: string[]): void {
   localStorage.setItem(LS_FOLLOWS_TEAMS, JSON.stringify([...new Set(ids)]));
 }
 
-// An anonymous, per-install id so the admin can count how many devices follow
-// each competition/team. Generated once and kept in localStorage; it is not an
-// FCM token and carries no personal data. Reported to /api/follows on every
+// The anonymous device id (see deviceId.ts) is reported to /api/follows on every
 // follow/unfollow, independently of the FCM subscription (the native app does
 // the same via its own SDK path), so the tally covers web and app alike.
-const LS_DEVICE_ID = 'deviceId';
-function deviceId(): string {
-  let id = localStorage.getItem(LS_DEVICE_ID);
-  if (!id) {
-    id = (crypto.randomUUID?.() ?? `w-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
-    localStorage.setItem(LS_DEVICE_ID, id);
-  }
-  return id;
-}
 
 /** Best-effort: tell the server this device followed/unfollowed a competition
  *  (kind='comp') or team (kind='team'), for the admin's follower tally only. */

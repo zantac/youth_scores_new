@@ -1,6 +1,8 @@
 import { DEFAULT_AD_SETTINGS } from './types';
 import type { AdSettings, ConfigData, CompetitionData, Match, MatchSub, Team, Players, AgeGroup, Sector, Competition, Season, Localized, HomeMatch, StandingsBlock, StageInfo, KoSide, KoTree } from './types';
 
+import { deviceId } from './deviceId';
+
 // Default to a same-origin (relative) API: the Flask backend serves this site,
 // so /api/... resolves to whatever host the browser is on (Railway temp domain,
 // youthscores.org, etc.). Set NEXT_PUBLIC_CONFIG_URL only to point at a
@@ -27,7 +29,8 @@ async function adEvent(id: number, kind: 'impression' | 'click', placement?: str
     await fetch(`${API_ORIGIN}/api/ads/${id}/${kind}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ platform: 'web', ...(placement ? { placement } : {}) }),
+      // The device id lets the server drop this browser's repeat events.
+      body: JSON.stringify({ platform: 'web', device_id: deviceId(), ...(placement ? { placement } : {}) }),
       keepalive: true, // survive the navigation a click triggers
     });
   } catch { /* analytics must never disrupt the user */ }
