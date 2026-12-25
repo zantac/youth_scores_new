@@ -434,6 +434,36 @@ class AdminApi {
   Future<Map<String, dynamic>> adStats(String token) =>
       _get(token, '/api/admin/ads/stats');
 
+  // One ad's report over a date range (null dates = its campaign so far).
+  String _adRangeQuery(String? from, String? to) {
+    final q = <String, String>{
+      if (from != null && from.isNotEmpty) 'from': from,
+      if (to != null && to.isNotEmpty) 'to': to,
+    };
+    return q.isEmpty ? '' : '?${Uri(queryParameters: q).query}';
+  }
+
+  Future<Map<String, dynamic>> adReport(String token, int id,
+          {String? from, String? to}) =>
+      _get(token, '/api/admin/ads/$id/stats${_adRangeQuery(from, to)}');
+
+  /// The same report as a CSV file for the advertiser: (file name, bytes).
+  Future<(String, List<int>)> adReportCsv(String token, int id,
+      {String? from, String? to}) async {
+    final res = await http
+        .get(Uri.parse('$_origin/api/admin/ads/$id/stats.csv${_adRangeQuery(from, to)}'),
+            headers: _headers(token))
+        .timeout(_timeout);
+    if (res.statusCode != 200) {
+      _parse(res); // throws the server's message
+    }
+    final name = RegExp(r'filename="([^"]+)"')
+            .firstMatch(res.headers['content-disposition'] ?? '')
+            ?.group(1) ??
+        'ad-$id.csv';
+    return (name, res.bodyBytes);
+  }
+
   // Interstitial frequency, shared with the website.
   Future<AdSettings> adSettings(String token) async => AdSettings.fromJson(
       ((await _get(token, '/api/admin/ad-settings'))['ad_settings'] as Map?)
