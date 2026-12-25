@@ -10,18 +10,17 @@ The ADMIN_API_KEY still works as a master key (see services/auth) for scripts.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 
 import sqlalchemy as sa
 from sqlalchemy.exc import SQLAlchemyError
 from flask import Blueprint, current_app, jsonify, request
 
-from app.services.local_time import local_tz
 from app.extensions import db, limiter
-from app.models import (Ad, AdEvent, AdminUser, AdSettings, AppVersion, Competition,
+from app.models import (Ad, AdDailyStat, AdEvent, AdminUser, AdSettings, AppVersion, Competition,
                         DeviceFollow, Match, News, Team, Venue)
 from app.models import codes
-from app.services import auth, images, notifications, upload_gc, venue_contact, venue_names
+from app.services import ad_rollup, auth, images, notifications, upload_gc, venue_contact, venue_names
 from app.services.db_errors import admin_db_error
 from app.services.local_time import today_local
 from app.api.serializers import ad_settings_dto
@@ -772,17 +771,14 @@ def ad_click(ad_id: int):
     return _record_ad_event(ad_id, "click")
 
 
-def _utc_hour_bucket(col):
-    """'YYYY-MM-DD HH' of a UTC datetime column, in the database's own dialect."""
-    if db.session.get_bind().dialect.name == "mysql":
-        return sa.func.date_format(col, "%Y-%m-%d %H")
-    return sa.func.strftime("%Y-%m-%d %H", col)
-
-
 @admin_bp.get("/api/admin/ads/stats")
 @auth.role_required("editor")
 def ad_stats():
-    """Per-ad impression/click totals + a 30-day daily series (impr & clicks)."""
+    """Per-ad impression/click totals + a 30-day daily series (impr & clicks).
+
+    Totals add the raw events to the per-day counts old events were folded into
+    (see services/ad_rollup), so they cover an ad's whole history."""
+    ad_rollup.maybe_rollup()
 
     totals: dict[int, dict[str, int]] = {}
     for ad_id, kind, n in (
@@ -791,9 +787,17 @@ def ad_stats():
     ):
         row = totals.setdefault(ad_id, {"impressions": 0, "clicks": 0})
         if kind == "impression":
-            row["impressions"] = n
+            row["impressions"] += n
         elif kind == "click":
-            row["clicks"] = n
+            row["clicks"] += n
+    for ad_id, imp, clk in (
+        db.session.query(AdDailyStat.ad_id, sa.func.sum(AdDailyStat.impressions),
+                         sa.func.sum(AdDailyStat.clicks))
+        .group_by(AdDailyStat.ad_id)
+    ):
+        row = totals.setdefault(ad_id, {"impressions": 0, "clicks": 0})
+        row["impressions"] += int(imp or 0)
+        row["clicks"] += int(clk or 0)
 
     ads_out = []
     for a in Ad.query.order_by(Ad.id.desc()).all():
@@ -811,19 +815,17 @@ def ad_stats():
     # for the first 2-3 hours of a Cairo day). SQL counts per UTC hour, which
     # works the same on MySQL and SQLite, and Python moves each hour to its
     # Cairo date — so DST is handled by zoneinfo, not by a fixed offset.
-    tz = local_tz()
+    # The window is inside RETENTION_DAYS, so raw events cover it whole.
     start_day = today_local() - timedelta(days=29)
-    since = (datetime.combine(start_day, datetime.min.time(), tz)
-             .astimezone(timezone.utc).replace(tzinfo=None))
-    hour = _utc_hour_bucket(AdEvent.created_at)
+    since = ad_rollup.cairo_midnight_utc(start_day)
+    hour = ad_rollup.utc_hour_bucket(AdEvent.created_at)
     daily: dict[str, dict[str, int]] = {}
     for h, kind, n in (
         db.session.query(hour, AdEvent.kind, sa.func.count())
         .filter(AdEvent.created_at >= since)
         .group_by(hour, AdEvent.kind)
     ):
-        utc = datetime.strptime(str(h), "%Y-%m-%d %H").replace(tzinfo=timezone.utc)
-        row = daily.setdefault(utc.astimezone(tz).date().isoformat(),
+        row = daily.setdefault(ad_rollup.cairo_day_of(h).isoformat(),
                                {"impressions": 0, "clicks": 0})
         if kind == "impression":
             row["impressions"] += n
@@ -849,9 +851,18 @@ def ad_stats():
         row = by_placement.setdefault(placement or "unknown",
                                       {"impressions": 0, "clicks": 0})
         if kind == "impression":
-            row["impressions"] = n
+            row["impressions"] += n
         elif kind == "click":
-            row["clicks"] = n
+            row["clicks"] += n
+    for placement, imp, clk in (
+        db.session.query(AdDailyStat.placement, sa.func.sum(AdDailyStat.impressions),
+                         sa.func.sum(AdDailyStat.clicks))
+        .group_by(AdDailyStat.placement)
+    ):
+        row = by_placement.setdefault(placement or "unknown",
+                                      {"impressions": 0, "clicks": 0})
+        row["impressions"] += int(imp or 0)
+        row["clicks"] += int(clk or 0)
     placement_out = [{"placement": k, **v} for k, v in sorted(by_placement.items())]
 
     return jsonify({"ads": ads_out, "daily": daily_out, "by_placement": placement_out})

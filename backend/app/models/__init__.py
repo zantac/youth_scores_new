@@ -7,7 +7,7 @@ from app.models.competition import (
     Stage,
     StageTeam,
 )
-from app.models.content import Ad, AdEvent, AdSettings, AppVersion, DeviceFollow, News, Venue
+from app.models.content import Ad, AdDailyStat, AdEvent, AdSettings, AppVersion, DeviceFollow, News, Venue
 from app.models.core import AgeGroup, Club, Coach, Player, Season
 from app.models.knockout import KnockoutRound, KnockoutTie
 from app.models.match import (
@@ -90,6 +90,7 @@ __all__ = [
     "Venue",
     "News",
     "Ad",
+    "AdDailyStat",
     "AdEvent",
     "AdSettings",
     "AppVersion",
