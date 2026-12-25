@@ -19,6 +19,9 @@ class StatComp {
   final String age;
   final int played;
   final int total;
+  // Matches whose day has come (today included) still without a result; null
+  // from a server that predates it.
+  final int? due;
   final int followers;
   const StatComp({
     required this.id,
@@ -27,10 +30,14 @@ class StatComp {
     this.age = '',
     required this.played,
     required this.total,
+    this.due,
     this.followers = 0,
   });
 
   int get remaining => (total - played).clamp(0, total);
+
+  /// The real backlog: results missing for matches already due.
+  int get overdue => due ?? remaining;
 
   factory StatComp.fromJson(Map<String, dynamic> j) => StatComp(
         id: _i(j['id']),
@@ -39,6 +46,7 @@ class StatComp {
         age: j['age']?.toString() ?? '',
         played: _i(j['played']),
         total: _i(j['total']),
+        due: j['due'] == null ? null : _i(j['due']),
         followers: _i(j['followers']),
       );
 }

@@ -75,10 +75,12 @@ function Dashboard() {
     ? Math.round((s.matches.played / s.matches.total) * 100) : 0;
 
   // Competitions still missing results, most outstanding first — the one part
-  // of the dashboard that says what to go and do.
+  // of the dashboard that says what to go and do. Counts only matches whose day
+  // has come (`due`, from the server); fixtures still to be played aren't late.
+  const dueOf = (c: { due?: number; total: number; played: number }) => c.due ?? (c.total - c.played);
   const pending = (s?.competitions ?? [])
-    .filter(c => c.total > c.played)
-    .sort((a, b) => (b.total - b.played) - (a.total - a.played));
+    .filter(c => dueOf(c) > 0)
+    .sort((a, b) => dueOf(b) - dueOf(a));
 
   // "Most followed" — anonymous device follows (global, not affected by the
   // filter above). Only shown once at least one device has followed something.
@@ -154,7 +156,7 @@ function Dashboard() {
 
           {pending.length > 0 && (
             <div className={card + ' p-4 space-y-2'}>
-              <p className="text-text font-bold text-sm">⏳ بطولات لم تكتمل نتائجها</p>
+              <p className="text-text font-bold text-sm">⏳ بطولات لم تكتمل نتائجها <span className="text-hint font-normal text-[11px]">(حتى اليوم)</span></p>
               {pending.slice(0, 6).map(c => (
                 <div key={c.id} className="flex items-center gap-2 bg-darkBg/60 border border-bdr rounded-lg px-3 py-1.5">
                   <span className="flex-1 text-text text-xs truncate">
@@ -162,7 +164,7 @@ function Dashboard() {
                     {[c.age, c.sector].filter(Boolean).length > 0 &&
                       <span className="text-hint"> · {[c.age, c.sector].filter(Boolean).join(' · ')}</span>}
                   </span>
-                  <span className="text-gold text-xs font-bold tnum flex-shrink-0">{c.total - c.played}</span>
+                  <span className="text-gold text-xs font-bold tnum flex-shrink-0">{dueOf(c)}</span>
                 </div>
               ))}
               {pending.length > 6 && (

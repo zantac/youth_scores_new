@@ -80,8 +80,9 @@ class _AdminDashboardTabState extends State<AdminDashboardTab> {
         ? s.filterComps
         : s.filterComps.where((c) => c.seasonId == _seasonId).toList();
 
-    final pending = s.competitions.where((c) => c.total > c.played).toList()
-      ..sort((a, b) => b.remaining - a.remaining);
+    // Only matches whose day has come; fixtures still to be played aren't late.
+    final pending = s.competitions.where((c) => c.overdue > 0).toList()
+      ..sort((a, b) => b.overdue - a.overdue);
 
     // "Most followed" — anonymous device follows (global, unaffected by the
     // filters above). Already sorted desc by the backend.
@@ -272,7 +273,7 @@ class _AdminDashboardTabState extends State<AdminDashboardTab> {
         border: Border.all(color: AppColors.border),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(isAr ? '⏳ بطولات لم تكتمل نتائجها' : '⏳ Competitions with unplayed matches',
+        Text(isAr ? '⏳ بطولات لم تكتمل نتائجها (حتى اليوم)' : '⏳ Competitions with missing results (to today)',
             style: TextStyle(color: AppColors.white, fontWeight: FontWeight.bold, fontSize: 14)),
         const SizedBox(height: 8),
         for (final c in shown)
@@ -294,7 +295,7 @@ class _AdminDashboardTabState extends State<AdminDashboardTab> {
                 ),
               ),
               const SizedBox(width: 8),
-              Text('${c.remaining}',
+              Text('${c.overdue}',
                   style: TextStyle(color: gold, fontSize: 13, fontWeight: FontWeight.bold)),
             ]),
           ),

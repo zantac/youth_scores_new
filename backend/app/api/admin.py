@@ -1586,6 +1586,10 @@ def stats():
         )
 
     # Per-competition rows, so the dashboard can show where entry is behind.
+    # `due` = matches whose day has come (Cairo, today included) still without a
+    # result: the real backlog. Future fixtures aren't late, and a postponed or
+    # cancelled match has no result to enter. match_date is stored as Cairo time.
+    due_before = datetime.combine(today_local() + timedelta(days=1), datetime.min.time())
     per_comp = []
     for c in comps:
         c_stage_ids = stages_by_comp.get(c.id, [])
@@ -1595,14 +1599,17 @@ def stats():
             )
             tot = q.count()
             done = q.filter_by(status=codes.MATCH_STATUS_COMPLETED).count()
+            due = q.filter(Match.status.in_(("scheduled", "live")),
+                           Match.match_date.isnot(None),
+                           Match.match_date < due_before).count()
         else:
-            tot = done = 0
+            tot = done = due = 0
         per_comp.append({
             "id": c.id,
             "name": c.name_ar or c.name_en or "",
             "sector": c.sector_ar or c.sector_en or "",
             "age": age_name.get(c.age_group_id, ""),
-            "played": done, "total": tot,
+            "played": done, "total": tot, "due": due,
             "followers": comp_follow_counts.get(c.id, 0),
         })
 
