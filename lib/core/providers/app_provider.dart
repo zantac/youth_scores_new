@@ -54,6 +54,7 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
     _isDark = prefs.getBool('isDark') ?? true;
     AppColors.setTheme(_isDark);
     _deviceId = await _ensureDeviceId(prefs);
+    ApiService.deviceId = _deviceId;
     _loadFollows(prefs);
     final info = await PackageInfo.fromPlatform();
     _appBuildNumber = int.tryParse(info.buildNumber) ?? 0;

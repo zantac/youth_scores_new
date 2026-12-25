@@ -11,10 +11,13 @@ from flask import current_app
 DEFAULT_TZ = "Africa/Cairo"
 
 
+def local_tz() -> ZoneInfo:
+    return ZoneInfo(current_app.config.get("TLA3BNY_TIMEZONE") or DEFAULT_TZ)
+
+
 def now_local() -> datetime:
     """The current naive local time — comparable with a match's local date + time."""
-    tz = current_app.config.get("TLA3BNY_TIMEZONE") or DEFAULT_TZ
-    return datetime.now(ZoneInfo(tz)).replace(tzinfo=None)
+    return datetime.now(local_tz()).replace(tzinfo=None)
 
 
 def today_local() -> date:
