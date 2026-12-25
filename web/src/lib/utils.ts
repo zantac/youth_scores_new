@@ -714,6 +714,15 @@ export function adNotExpired(expireDate: string | undefined, now: Date = new Dat
   return day >= new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(now);
 }
 
+/** Whether an ad runs today (Cairo): started and not yet ended. The server only
+ *  sends running ads, but a cached config can hold one that has since ended — or
+ *  that the admin scheduled for later. */
+export function adIsLive(ad: { start_date?: string; expire_date?: string }, now: Date = new Date()): boolean {
+  const start = /^\d{4}-\d{2}-\d{2}/.exec(ad.start_date ?? '')?.[0];
+  if (start && start > new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(now)) return false;
+  return adNotExpired(ad.expire_date, now);
+}
+
 // ── Stage tabs ───────────────────────────────────────────────────────────────
 // A competition whose groups span several stages (say ten first-stage groups,
 // then four in the second) gets a tab per stage on its Matches, Standings, Teams

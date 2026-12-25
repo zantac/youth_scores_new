@@ -2,7 +2,7 @@
 import { useState, useEffect, useMemo, useRef, useLayoutEffect, Fragment } from 'react';
 import { fetchAllMatches } from '@/lib/api';
 import EntityLink from '@/components/ui/EntityLink';
-import { formatMatchDate, matchCountLabel, todayStr, localize, adNotExpired, groupLabel, isKickoffTbd } from '@/lib/utils';
+import { formatMatchDate, matchCountLabel, todayStr, localize, adIsLive, groupLabel, isKickoffTbd } from '@/lib/utils';
 import MatchCard from '@/components/competition/MatchCard';
 import FeedAdCard from '@/components/ui/FeedAdCard';
 import FeedAdRail from '@/components/ui/FeedAdRail';
@@ -106,7 +106,7 @@ export default function MatchesFeed({ locale, favouritesOnly = false }: { locale
     const now = new Date();
     const pool = ads.filter(a => {
       const p = a.placement ?? 'interstitial';
-      return adNotExpired(a.expire_date, now) && (p === 'feed' || p === 'both');
+      return adIsLive(a, now) && (p === 'feed' || p === 'both');
     });
     const w = (a: AdItem) => Math.max(1, a.weight ?? 1);
 

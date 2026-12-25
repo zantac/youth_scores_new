@@ -239,6 +239,9 @@ def _ad(a: Ad) -> dict:
         "feed_position": a.feed_position,
         "feed_repeat": a.feed_repeat,
         "format": a.format,
+        # Both ends, so a client holding a cached config can tell an ad that
+        # hasn't started yet as well as one that has ended.
+        "start_date": a.start_date.isoformat() if a.start_date else None,
         "expire_date": a.expire_date.isoformat() if a.expire_date else None,
     }
 
