@@ -4,7 +4,7 @@ import { DEFAULT_AD_SETTINGS } from '@/lib/types';
 import type { ConfigData, CompetitionData, AdItem } from '@/lib/types';
 import { fetchConfig, fetchCompetition } from '@/lib/api';
 import { initNotifications } from '@/lib/notifications';
-import { adNotExpired } from '@/lib/utils';
+import { adIsLive } from '@/lib/utils';
 import { countUnseen, markSeen } from '@/lib/seen';
 
 // Stable per-item ids for the "new items" badges. News rows carry a DB id; fall
@@ -74,7 +74,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const now = new Date();
     // Interstitial pick only — feed-only ads render in the match feed instead.
     const valid = cfg.ads.filter(a =>
-      adNotExpired(a.expire_date, now) &&
+      adIsLive(a, now) &&
       (a.placement ?? 'interstitial') !== 'feed');
     if (!valid.length) return null;
 

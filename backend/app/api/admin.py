@@ -547,6 +547,68 @@ def _ad_format(v) -> str:
     return v if v in _AD_FORMATS else "banner"
 
 
+# ── Ad field checks ──
+# The clients scheme-check every link before opening it and silently drop one
+# they can't open, so a mistyped link used to save fine and then the ad's button
+# just never appeared. Checking here tells the admin on save instead. Only the
+# fields in the request are checked, so an old ad with a bad value can still be
+# switched on/off; editing that field asks for a valid one.
+
+_AD_LINK_LABELS = {
+    "link": "الرابط", "facebook_link": "رابط فيسبوك",
+    "youtube_video": "رابط يوتيوب", "location_url": "رابط الموقع على الخريطة",
+}
+_AD_PHONE_LABELS = {"mobile_number": "رقم الموبايل", "whatsapp_number": "رقم واتساب"}
+# What both clients will open: http(s), tel:, mailto:, or a bare domain
+# ("example.com/page"), which they open as https.
+_AD_LINK_RE = re.compile(
+    r"(https?://[^\s/]+\S*|tel:\+?[\d\s-]{3,}|mailto:\S+@\S+"
+    r"|[a-z0-9-]+(\.[a-z0-9-]+)+([/?#]\S*)?)", re.I)
+_AD_IMAGE_RE = re.compile(r"https?://[^\s/]+\S*", re.I)
+_AD_PHONE_RE = re.compile(r"\+?[\d\s()-]+")
+# Arabic-Indic and Persian digits typed on an Arabic keyboard. The clients keep
+# ASCII digits only when building tel:/wa.me links, so these would vanish.
+_EASTERN_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+
+def _ad_phone(v) -> str | None:
+    s = (v or "").strip().translate(_EASTERN_DIGITS)
+    return s or None
+
+
+def _ad_bad_date(j: dict) -> str | None:
+    """An error for a date in the body that isn't a real YYYY-MM-DD date.
+
+    _parse_date turns garbage into None, which would quietly clear the date."""
+    for k, label in (("start_date", "تاريخ البدء"), ("expire_date", "تاريخ الانتهاء")):
+        v = j.get(k)
+        if v not in (None, ""):
+            try:
+                date.fromisoformat(str(v))
+            except ValueError:
+                return f"{label} غير صحيح"
+    return None
+
+
+def _ad_errors(ad: Ad, keys) -> str | None:
+    """The first problem with the fields named in `keys`, as the admin's message."""
+    for k, label in _AD_LINK_LABELS.items():
+        v = getattr(ad, k)
+        if k in keys and v and not _AD_LINK_RE.fullmatch(v.strip()):
+            return f"{label} غير صحيح — يجب أن يبدأ بـ https://"
+    if "image" in keys and ad.image and not _AD_IMAGE_RE.fullmatch(ad.image.strip()):
+        return "رابط الصورة غير صحيح — ارفع الصورة أو استخدم رابطًا يبدأ بـ https://"
+    for k, label in _AD_PHONE_LABELS.items():
+        v = getattr(ad, k)
+        if k in keys and v and (not _AD_PHONE_RE.fullmatch(v)
+                                or sum(c.isdigit() for c in v) < 6):
+            return f"{label} غير صحيح — أرقام فقط، مثل 01012345678"
+    if (("start_date" in keys or "expire_date" in keys)
+            and ad.start_date and ad.expire_date and ad.expire_date < ad.start_date):
+        return "تاريخ الانتهاء قبل تاريخ البدء"
+    return None
+
+
 def _ad_dto(a: Ad) -> dict:
     return {
         "id": a.id, "name": a.name, "image": a.image,
@@ -575,6 +637,8 @@ def create_ad():
     name = (j.get("name") or "").strip()
     if not name:
         return jsonify({"error": "اسم الإعلان مطلوب"}), 400
+    if (err := _ad_bad_date(j)):
+        return jsonify({"error": err}), 400
     ad = Ad(
         name=name,
         start_date=_parse_date(j.get("start_date"), default_today=False),
@@ -588,6 +652,11 @@ def create_ad():
     )
     for k in _AD_STR_FIELDS:
         setattr(ad, k, (j.get(k) or None))
+    for k in _AD_PHONE_LABELS:
+        setattr(ad, k, _ad_phone(getattr(ad, k)))
+    # Every field is new on create, so every one is checked.
+    if (err := _ad_errors(ad, _AD_STR_FIELDS + ("start_date", "expire_date"))):
+        return jsonify({"error": err}), 400
     db.session.add(ad)
     db.session.commit()
     return jsonify({"ad": _ad_dto(ad)}), 201
@@ -600,6 +669,8 @@ def update_ad(aid: int):
     if ad is None:
         return jsonify({"error": "الإعلان غير موجود"}), 404
     j = request.get_json(silent=True) or {}
+    if (err := _ad_bad_date(j)):
+        return jsonify({"error": err}), 400
     if "name" in j:
         name = (j.get("name") or "").strip()
         if not name:
@@ -608,6 +679,9 @@ def update_ad(aid: int):
     for k in _AD_STR_FIELDS:
         if k in j:
             setattr(ad, k, (j.get(k) or None))
+    for k in _AD_PHONE_LABELS:
+        if k in j:
+            setattr(ad, k, _ad_phone(getattr(ad, k)))
     if "start_date" in j:
         ad.start_date = _parse_date(j.get("start_date"), default_today=False)
     if "expire_date" in j:
@@ -624,6 +698,9 @@ def update_ad(aid: int):
         ad.feed_repeat = _ad_repeat(j.get("feed_repeat"))
     if "format" in j:
         ad.format = _ad_format(j.get("format"))
+    if (err := _ad_errors(ad, j.keys())):
+        db.session.rollback()
+        return jsonify({"error": err}), 400
     db.session.commit()
     return jsonify({"ad": _ad_dto(ad)})
 

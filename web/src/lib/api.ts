@@ -333,6 +333,7 @@ export async function fetchConfig(opts?: { fresh?: boolean }): Promise<ConfigDat
         feed_position:    a.feed_position != null ? Number(a.feed_position) : undefined,
         feed_repeat:      a.feed_repeat    != null ? Number(a.feed_repeat)  : undefined,
         format:           a.format           ? String(a.format)           : undefined,
+        start_date:       a.start_date       ? String(a.start_date)       : undefined,
         expire_date:      a.expire_date      ? String(a.expire_date)      : undefined,
       })),
     ad_settings: parseAdSettings(data.ad_settings),

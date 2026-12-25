@@ -1,3 +1,5 @@
+import '../utils/cairo_time.dart';
+
 class ConfigData {
   final List<Season> seasons;
   final List<Venue> venues;
@@ -347,6 +349,7 @@ class AdItem {
   final int feedPosition;    // feed card shows after the Nth match (from anchor)
   final int? feedRepeat;     // repeat every N matches after that; null = once
   final String format;       // feed creative shape: banner (2:1 card) | square (1:1 rail tile)
+  final String? startDate;
   final String? expireDate;
 
   const AdItem({
@@ -365,22 +368,27 @@ class AdItem {
     this.feedPosition = 3,
     this.feedRepeat,
     this.format = 'banner',
+    this.startDate,
     this.expireDate,
   });
 
   /// Whether this ad runs on the given surface ('interstitial' or 'feed').
   bool showsOn(String surface) => placement == surface || placement == 'both';
 
-  /// False once past the expiry date — a client-side guard for a cached config
-  /// that still carries an ad the server has since dropped.
+  /// Whether the ad runs today (Cairo): started and not yet ended. The server
+  /// only sends running ads; this guards a cached config that still carries one
+  /// that has since ended, or one the admin scheduled for later.
   bool get isLive {
-    final raw = expireDate;
-    if (raw == null || raw.isEmpty) return true;
-    final d = DateTime.tryParse(raw);
-    if (d == null) return true;
-    final now = DateTime.now();
-    return !DateTime(d.year, d.month, d.day)
-        .isBefore(DateTime(now.year, now.month, now.day));
+    final today = cairoToday();
+    DateTime? day(String? raw) {
+      final d = raw == null || raw.isEmpty ? null : DateTime.tryParse(raw);
+      return d == null ? null : DateTime(d.year, d.month, d.day);
+    }
+
+    final start = day(startDate);
+    if (start != null && start.isAfter(today)) return false;
+    final end = day(expireDate);
+    return end == null || !end.isBefore(today);
   }
 
   factory AdItem.fromJson(Map<String, dynamic> json) => AdItem(
@@ -399,6 +407,7 @@ class AdItem {
     feedPosition: int.tryParse(json['feed_position']?.toString() ?? '') ?? 3,
     feedRepeat: int.tryParse(json['feed_repeat']?.toString() ?? ''),
     format: json['format']?.toString() ?? 'banner',
+    startDate: json['start_date']?.toString(),
     expireDate: json['expire_date']?.toString(),
   );
 }
