@@ -605,8 +605,8 @@ class _AdEditorState extends State<_AdEditor> {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Text(
                     isAr
-                        ? 'تظهر البطاقة بعد هذا العدد من المباريات بدءًا من مباريات اليوم. استخدم صورة بنسبة 2:1 (مثال 1200×600) لأنها تُعرض كاملة بدون عنوان.'
-                        : 'Card shows after this many matches starting from today\'s matches. Use a 2:1 image (e.g. 1200×600) — it renders full-bleed with no title.',
+                        ? 'تظهر البطاقة بعد هذا العدد من المباريات بدءًا من المباراة التي تفتح عليها الصفحة (الأقرب للوقت الحالي، وتُحسب هي رقم 1). استخدم صورة بنسبة 2:1 (مثال 1200×600) لأنها تُعرض كاملة بدون عنوان.'
+                        : 'Card shows after this many matches, counted from the match the feed opens on (nearest in time, counted as 1). Use a 2:1 image (e.g. 1200×600) — it renders full-bleed with no title.',
                     style: TextStyle(color: AppColors.hint, fontSize: 11)),
               ),
             ],
