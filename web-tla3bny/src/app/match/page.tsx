@@ -1411,6 +1411,14 @@ function ScoreInput({ label, value, onChange }: { label: string; value: string; 
   );
 }
 
+// An event's «في الوقت الإضافي» box only makes sense when the match can go to
+// extra time: a knockout stage, or a match whose ET score is already entered.
+// In a league/group match a ticked box silently drops the goal from the score
+// (match 380 showed 9 goals but 4-4), so the box is hidden there - unless the
+// event being edited already carries the flag, so it can still be unticked.
+const matchCanHaveET = (m: TMatch) =>
+  m.stage_type === 'knockout' || m.home_score_et != null || m.away_score_et != null;
+
 function GoalSection({ events, m, rosters, lineups, onRemove, onReplace, onSave, saving, ok, tt }: {
   events: TMatchEvent[]; m: TMatch; rosters: Record<number, TCompPlayer[]>; lineups: TLineup[];
   onRemove: (id: number) => void;
@@ -1607,10 +1615,12 @@ function GoalSection({ events, m, rosters, lineups, onRemove, onReplace, onSave,
             <input type="checkbox" checked={isPenalty} onChange={e => setIsPenalty(e.target.checked)} />
             {tt('ركلة جزاء (خلال المباراة)', 'Penalty (in play)')}
           </label>
+          {(matchCanHaveET(m) || isGoalET) && (
           <label className="flex items-center gap-1.5 text-[11px] text-teal font-bold cursor-pointer">
             <input type="checkbox" checked={isGoalET} onChange={e => setIsGoalET(e.target.checked)} />
             {tt('في الوقت الإضافي', 'Extra time')}
           </label>
+          )}
         </div>
         <button onClick={save} disabled={saving || !evScorer}
           className="w-full bg-aqua text-on-accent text-xs font-bold rounded-lg py-2.5 disabled:opacity-50">
@@ -1862,10 +1872,12 @@ function EventSection({ title, icon, events, types, m, rosters, lineups, coaches
           </Field>
         </div>
         <div className="flex flex-wrap gap-4">
+          {(matchCanHaveET(m) || isEvET) && (
           <label className="flex items-center gap-1.5 text-[11px] text-teal font-bold cursor-pointer">
             <input type="checkbox" checked={isEvET} onChange={e => setIsEvET(e.target.checked)} />
             {tt('في الوقت الإضافي', 'Extra time')}
           </label>
+          )}
           {isPenSection && (
             <label className="flex items-center gap-1.5 text-[11px] text-gold font-bold cursor-pointer">
               <input type="checkbox" checked={isWinningKick} onChange={e => setIsWinningKick(e.target.checked)} />
@@ -2158,10 +2170,12 @@ function SubSection({ events, m, lineups, onRemove, onReplace, onSave, saving, o
             </select>
           </Field>
         </div>
+        {(matchCanHaveET(m) || isEvET) && (
         <label className="flex items-center gap-1.5 text-[11px] text-teal font-bold cursor-pointer">
           <input type="checkbox" checked={isEvET} onChange={e => setIsEvET(e.target.checked)} />
           {tt('في الوقت الإضافي', 'Extra time')}
         </label>
+        )}
         {!editing && (!hasLineup ? (
           <p className="text-hint text-[11px]">{tt('أضِف تشكيلة الفريق أولًا لتسجيل التبديلات.', 'Submit the team lineup first to record substitutions.')}</p>
         ) : inOptions.length === 0 && (
