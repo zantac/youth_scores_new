@@ -499,10 +499,10 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
         // Native sponsored units after the Nth match (and every R after) counted
         // from the anchor date, so they sit in the natural downward-scroll path.
         if (_feedAd != null && bannerAfterIds.contains(m.id)) {
-          rows.add(_AdRow(_feedAd!));
+          rows.add(_AdRow(_feedAd!, 'after-${m.id}'));
         }
         if (_squareAds.isNotEmpty && railAfterIds.contains(m.id)) {
-          rows.add(_RailRow(_squareAds));
+          rows.add(_RailRow(_squareAds, 'after-${m.id}'));
         }
       }
       if (_hasMoreNewer) rows.add(const _LoadRow(older: false));
@@ -865,10 +865,10 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
       );
     }
     if (r is _AdRow) {
-      return FeedAdCard(ad: r.ad);
+      return FeedAdCard(ad: r.ad, slot: r.slot);
     }
     if (r is _RailRow) {
-      return FeedAdRail(ads: r.ads);
+      return FeedAdRail(ads: r.ads, slot: r.slot);
     }
     if (r is _NewsHeaderRow) {
       return _SectionHeader(
@@ -1043,14 +1043,17 @@ class _MatchRow extends _Row {
   const _MatchRow(this.m);
 }
 
+// `slot` names the match the unit follows, so each slot logs one impression.
 class _AdRow extends _Row {
   final AdItem ad;
-  const _AdRow(this.ad);
+  final String slot;
+  const _AdRow(this.ad, this.slot);
 }
 
 class _RailRow extends _Row {
   final List<AdItem> ads;
-  const _RailRow(this.ads);
+  final String slot;
+  const _RailRow(this.ads, this.slot);
 }
 
 class _NewsHeaderRow extends _Row {
