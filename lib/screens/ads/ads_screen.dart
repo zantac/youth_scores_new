@@ -35,10 +35,11 @@ class AdsScreen extends StatelessWidget {
     );
   }
 
-  // Log a click, then open the link.
+  // Log a click, then open the link. Named placement so these clicks don't
+  // land under "unknown" in the stats.
   void _openAd(AdItem ad, Uri uri,
       {LaunchMode mode = LaunchMode.platformDefault}) {
-    if (ad.id > 0) ApiService().adClick(ad.id);
+    if (ad.id > 0) ApiService().adClick(ad.id, placement: 'ads_page');
     launchExternal(uri, mode: mode);
   }
 

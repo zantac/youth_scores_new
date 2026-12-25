@@ -171,8 +171,12 @@ class _AdInterstitialScreenState extends State<AdInterstitialScreen>
         fit: StackFit.expand,
         children: [
           // ── Fullscreen image (tappable when the ad has a primary link) ─────
+          // Only once the countdown ends: a tap while the ad has just covered
+          // the screen is usually the user still tapping their way in, and it
+          // counted as a click and threw them out to the advertiser. The CTA
+          // buttons below stay live, since tapping one is deliberate.
           GestureDetector(
-            onTap: (ad?.link != null && ad!.link!.isNotEmpty)
+            onTap: (_canClose && ad?.link != null && ad!.link!.isNotEmpty)
                 ? () => _click(Uri.parse(ad.link!),
                     mode: LaunchMode.externalApplication)
                 : null,

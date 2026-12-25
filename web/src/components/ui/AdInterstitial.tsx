@@ -42,9 +42,14 @@ export default function AdInterstitial({ ad, onClose }: Props) {
   return (
     <div className="fixed inset-0 z-[200] bg-black flex items-center justify-center">
 
-      {/* Fullscreen image or placeholder — the whole ad taps through to `link`. */}
+      {/* Fullscreen image or placeholder — the whole ad taps through to `link`,
+          but only once the countdown ends: a tap while the ad has just covered
+          the screen is usually the user still clicking their way in, and it
+          counted as a click and opened the advertiser. The CTA buttons below
+          stay live, since tapping one is deliberate. */}
       {link ? (
-        <a href={link} target="_blank" rel="noopener noreferrer" onClick={click}
+        <a href={link} target="_blank" rel="noopener noreferrer"
+          onClick={e => { if (canClose) click(); else e.preventDefault(); }}
           className="absolute inset-0 block">
           {hasImage
             ? <img src={cloudinaryUrl(ad.image, 1200)} alt={ad.name} className="w-full h-full object-contain" />
