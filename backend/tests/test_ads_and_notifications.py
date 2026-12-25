@@ -195,3 +195,39 @@ def test_today_local_is_cairo(s, monkeypatch):
     monkeypatch.setattr(local_time, "datetime", Clock)
     with s.app.app_context():
         assert local_time.today_local() == date(2026, 11, 30)
+
+
+def test_ad_settings_default_then_saved(s):
+    from app.api import serializers
+
+    with s.app.app_context():
+        assert serializers.config_blob("http://x")["ad_settings"] == {
+            "interstitial_gap_minutes": 3, "countdown_seconds": 5}
+
+    r = s.c.put("/api/admin/ad-settings", headers=s.hdr,
+                json={"interstitial_gap_minutes": 0, "countdown_seconds": 8})
+    assert r.status_code == 200, r.get_json()
+    # A key left out keeps its value.
+    r = s.c.put("/api/admin/ad-settings", headers=s.hdr,
+                json={"interstitial_gap_minutes": 10})
+    assert r.get_json()["ad_settings"] == {
+        "interstitial_gap_minutes": 10, "countdown_seconds": 8}
+    with s.app.app_context():
+        assert serializers.config_blob("http://x")["ad_settings"] == {
+            "interstitial_gap_minutes": 10, "countdown_seconds": 8}
+
+
+@pytest.mark.parametrize("body", [
+    {"interstitial_gap_minutes": -1},
+    {"interstitial_gap_minutes": "x"},
+    {"interstitial_gap_minutes": 24 * 60 + 1},
+    {"countdown_seconds": 31},
+])
+def test_ad_settings_rejects_out_of_range(s, body):
+    r = s.c.put("/api/admin/ad-settings", headers=s.hdr, json=body)
+    assert r.status_code == 400
+
+
+def test_ad_settings_needs_a_login(s):
+    assert s.c.put("/api/admin/ad-settings",
+                   json={"interstitial_gap_minutes": 0}).status_code == 401

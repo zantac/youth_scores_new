@@ -7,13 +7,16 @@ import type { AdItem } from '@/lib/types';
 interface Props {
   ad: AdItem;
   onClose: () => void;
+  /** Seconds before it can be closed (admin setting); 0 = closable at once. */
+  countdownSeconds: number;
 }
 
-export default function AdInterstitial({ ad, onClose }: Props) {
-  const [countdown, setCountdown] = useState(5);
-  const [canClose, setCanClose]   = useState(false);
+export default function AdInterstitial({ ad, onClose, countdownSeconds }: Props) {
+  const [countdown, setCountdown] = useState(countdownSeconds);
+  const [canClose, setCanClose]   = useState(countdownSeconds <= 0);
 
   useEffect(() => {
+    if (countdownSeconds <= 0) return;
     const id = setInterval(() => {
       setCountdown(n => {
         if (n <= 1) { clearInterval(id); setCanClose(true); return 0; }
@@ -21,7 +24,7 @@ export default function AdInterstitial({ ad, onClose }: Props) {
       });
     }, 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [countdownSeconds]);
 
   // One impression per shown ad.
   useEffect(() => { apiAdImpression(ad.id, 'interstitial'); }, [ad.id]);

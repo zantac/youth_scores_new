@@ -328,6 +328,13 @@ export interface AdStatRow  { id: number; name: string; impressions: number; cli
 export interface AdDailyRow { date: string; impressions: number; clicks: number; }
 export const apiAdStats = (t: string) => get<{ ads: AdStatRow[]; daily: AdDailyRow[] }>(t, '/api/admin/ads/stats');
 
+// ── ad frequency (shared by web and Android) ──────────────────────────────────
+export interface AdSettingsInfo { interstitial_gap_minutes: number; countdown_seconds: number; }
+export const apiGetAdSettings = (t: string) =>
+  get<{ ad_settings: AdSettingsInfo }>(t, '/api/admin/ad-settings').then(d => d.ad_settings);
+export const apiSetAdSettings = (t: string, b: AdSettingsInfo) =>
+  send<{ ad_settings: AdSettingsInfo }>(t, 'PUT', '/api/admin/ad-settings', b).then(d => d.ad_settings);
+
 // ── app version gate (Android update prompt) ───────────────────────────────────
 export interface AppVersionInfo { version_code: string; version_name: string; force_update: boolean; }
 export const apiGetAppVersion = (t: string) =>

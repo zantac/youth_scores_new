@@ -76,8 +76,20 @@ export interface ConfigData {
   venues: Venue[];
   news: NewsItem[];
   ads: AdItem[];
+  ad_settings?: AdSettings;
   app_version?: AppVersion;
 }
+
+/** How often the fullscreen ad may show — one rule for web and Android. */
+export interface AdSettings {
+  /** Minutes after one interstitial before the next; 0 = every competition open. */
+  interstitial_gap_minutes: number;
+  /** Seconds before the interstitial can be closed. */
+  countdown_seconds: number;
+}
+
+// Used until the config feed (or an older cached copy without the field) says otherwise.
+export const DEFAULT_AD_SETTINGS: AdSettings = { interstitial_gap_minutes: 3, countdown_seconds: 5 };
 
 // ── Competition data ──────────────────────────────────────────────────────────
 

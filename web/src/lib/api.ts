@@ -1,4 +1,5 @@
-import type { ConfigData, CompetitionData, Match, MatchSub, Team, Players, AgeGroup, Sector, Competition, Season, Localized, HomeMatch, StandingsBlock, StageInfo, KoSide, KoTree } from './types';
+import { DEFAULT_AD_SETTINGS } from './types';
+import type { AdSettings, ConfigData, CompetitionData, Match, MatchSub, Team, Players, AgeGroup, Sector, Competition, Season, Localized, HomeMatch, StandingsBlock, StageInfo, KoSide, KoTree } from './types';
 
 // Default to a same-origin (relative) API: the Flask backend serves this site,
 // so /api/... resolves to whatever host the browser is on (Railway temp domain,
@@ -331,7 +332,21 @@ export async function fetchConfig(opts?: { fresh?: boolean }): Promise<ConfigDat
         format:           a.format           ? String(a.format)           : undefined,
         expire_date:      a.expire_date      ? String(a.expire_date)      : undefined,
       })),
+    ad_settings: parseAdSettings(data.ad_settings),
     app_version: data.app_version,
+  };
+}
+
+// Whole non-negative numbers only; anything else keeps the default.
+function parseAdSettings(raw: unknown): AdSettings {
+  const o = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const n = (v: unknown, d: number) => {
+    const x = Number(v);
+    return v != null && Number.isInteger(x) && x >= 0 ? x : d;
+  };
+  return {
+    interstitial_gap_minutes: n(o.interstitial_gap_minutes, DEFAULT_AD_SETTINGS.interstitial_gap_minutes),
+    countdown_seconds:        n(o.countdown_seconds, DEFAULT_AD_SETTINGS.countdown_seconds),
   };
 }
 

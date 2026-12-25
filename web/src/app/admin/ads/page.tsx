@@ -6,6 +6,7 @@ import { todayStr, waAdLink } from '@/lib/utils';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import {
   apiListAds, apiCreateAd, apiUpdateAd, apiDeleteAd, apiAdStats, apiUploadImage,
+  apiGetAdSettings, apiSetAdSettings,
   type AdminAd, type AdStatRow, type AdDailyRow,
 } from '@/lib/adminApi';
 
@@ -194,13 +195,68 @@ function StatBox({ label, value, color }: { label: string; value: number | strin
   );
 }
 
+// How often the fullscreen ad may interrupt. One rule on the server that the
+// website and the app both follow, so it changes without an app release.
+function AdSettingsBox({ token }: { token: string }) {
+  const [gap, setGap] = useState('');
+  const [countdown, setCountdown] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    apiGetAdSettings(token).then(s => {
+      setGap(String(s.interstitial_gap_minutes));
+      setCountdown(String(s.countdown_seconds));
+    }).catch(() => {});
+  }, [token]);
+
+  const save = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const s = await apiSetAdSettings(token, {
+        interstitial_gap_minutes: Number(gap), countdown_seconds: Number(countdown),
+      });
+      setGap(String(s.interstitial_gap_minutes));
+      setCountdown(String(s.countdown_seconds));
+      setMsg({ ok: true, text: 'تم الحفظ' });
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : 'خطأ' });
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="bg-cardBg border border-bdr rounded-2xl p-4 space-y-3">
+      <p className="text-text font-bold text-sm">⏱️ إعلان ملء الشاشة — الموقع والتطبيق</p>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="أقل مدة بين إعلانين (دقيقة)">
+          <input type="number" min={0} max={1440} inputMode="numeric" value={gap}
+            onChange={e => setGap(e.target.value)} className={inputCls} />
+        </Field>
+        <Field label="العدّ قبل الإغلاق (ثانية)">
+          <input type="number" min={0} max={30} inputMode="numeric" value={countdown}
+            onChange={e => setCountdown(e.target.value)} className={inputCls} />
+        </Field>
+      </div>
+      <p className="text-hint text-[11px]">0 دقيقة = يظهر عند فتح كل بطولة.</p>
+      <div className="flex items-center gap-3">
+        <button onClick={save} disabled={busy || gap === '' || countdown === ''}
+          className="bg-aqua text-on-accent text-sm font-bold rounded-xl px-4 py-2 disabled:opacity-50">
+          {busy ? 'جارٍ الحفظ…' : 'حفظ'}
+        </button>
+        {msg && <p className={`text-xs ${msg.ok ? 'text-win' : 'text-loss'}`}>{msg.text}</p>}
+      </div>
+    </div>
+  );
+}
+
 function AdsTab() {
   const { token } = useAdminAuth();
   const [items, setItems] = useState<AdminAd[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<AdminAd | null>(null);
-  // Two sub-tabs: manage (form + list) and stats (analytics).
-  const [sub, setSub] = useState<'manage' | 'stats'>('manage');
+  // Three sub-tabs: manage (form + list), stats (analytics), settings (how
+  // often the fullscreen ad may show) — the same three as the app's admin.
+  const [sub, setSub] = useState<'manage' | 'stats' | 'settings'>('manage');
 
   const load = useCallback(() => {
     if (!token) return;
@@ -213,7 +269,7 @@ function AdsTab() {
   return (
     <div className="space-y-4">
       <div className="flex gap-2">
-        {([['manage', '📢 الإعلانات'], ['stats', '📊 الإحصائيات']] as const).map(([v, l]) => (
+        {([['manage', '📢 الإعلانات'], ['stats', '📊 الإحصائيات'], ['settings', '⚙️ الإعدادات']] as const).map(([v, l]) => (
           <button key={v} onClick={() => setSub(v)}
             className={`flex-1 text-sm font-bold py-2.5 rounded-xl border transition-colors ${sub === v ? 'bg-aqua text-on-accent border-transparent' : 'bg-cardBg border-bdr text-teal'}`}>
             {l}
@@ -223,6 +279,8 @@ function AdsTab() {
 
       {sub === 'stats' ? (
         token && <AdStats token={token} embedded />
+      ) : sub === 'settings' ? (
+        token && <AdSettingsBox token={token} />
       ) : (
         <div className="space-y-5">
           {editing

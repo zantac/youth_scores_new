@@ -4,6 +4,7 @@ import '../models/admin/match_entry.dart';
 import '../models/admin/admin_data.dart';
 import '../models/admin/structure_models.dart';
 import '../models/admin/venue_cleanup.dart';
+import '../models/config_model.dart' show AdSettings;
 
 /// A logged-in admin user, as returned by `/api/auth/login` and `/api/auth/me`.
 class AdminUser {
@@ -432,6 +433,20 @@ class AdminApi {
   /// Ad analytics: per-ad impression/click totals + a 30-day daily series.
   Future<Map<String, dynamic>> adStats(String token) =>
       _get(token, '/api/admin/ads/stats');
+
+  // Interstitial frequency, shared with the website.
+  Future<AdSettings> adSettings(String token) async => AdSettings.fromJson(
+      ((await _get(token, '/api/admin/ad-settings'))['ad_settings'] as Map?)
+              ?.cast<String, dynamic>() ??
+          const {});
+
+  Future<AdSettings> saveAdSettings(String token, AdSettings s) async =>
+      AdSettings.fromJson(((await _send(token, 'PUT', '/api/admin/ad-settings', {
+        'interstitial_gap_minutes': s.gapMinutes,
+        'countdown_seconds': s.countdownSeconds,
+      }))['ad_settings'] as Map?)
+              ?.cast<String, dynamic>() ??
+          const {});
 
   // ── Structure: seasons ──────────────────────────────────────────────────────
   Future<List<MSeason>> seasons(String token) async =>
