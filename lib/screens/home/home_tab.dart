@@ -62,6 +62,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   int _pastLimit = _kStep;
   int _futureLimit = _kStep;
   bool _didScroll = false;
+  String? _slotStartId; // the match feed ads count from (see _buildRows)
   // Settle window after landing on the nearest match (like the tla3bny feed):
   // config-driven rows (ads) can arrive just after the jump and shift the list,
   // so for a moment we re-pin the anchor whenever its row index moves — until
@@ -307,11 +308,14 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   // feed — lands on the match nearest in time, not merely the top of today. Read
   // straight off the built rows so it matches exactly what's shown (same filter
   // on the Favourites tab, same kickoff order).
-  String? _anchorMatchId() {
-    final ordered = [
-      for (final r in _rows)
-        if (r is _MatchRow) r.m,
-    ];
+  String? _anchorMatchId() => _landingId([
+        for (final r in _rows)
+          if (r is _MatchRow) r.m,
+      ]);
+
+  // The landing match among [ordered] (display order): live, else next up, else
+  // the most recent.
+  String? _landingId(List<HomeMatch> ordered) {
     if (ordered.isEmpty) return null;
     for (final m in ordered) {
       if (m.status.toLowerCase() == 'live') return m.id;
@@ -360,20 +364,24 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   }
 
   /// Match ids an inline ad unit renders after, given its 1-based slot [position]
-  /// (counted from the anchor date downward, so it sits in the natural
-  /// forward-scroll path) and optional [repeat]. Shared by the banner card and the
-  /// square rail so the two placements behave identically. Falls back to the last
-  /// match when there are fewer than [position] from the anchor.
-  Set<String> _slotIds(List<HomeMatch> matches, int position, int repeat) {
+  /// and optional [repeat], counted from [startId] (the match the feed lands on,
+  /// which counts as 1) downward, so it sits in the natural forward-scroll path.
+  /// Counting from the top of the day put the ad above the screen once the feed
+  /// began landing on the nearest match further down. Shared by the banner card
+  /// and the square rail so the two placements behave identically. Falls back to
+  /// the last match when there are fewer than [position] from the start.
+  Set<String> _slotIds(
+      List<HomeMatch> matches, String? startId, int position, int repeat) {
     final ids = <String>{};
-    final anchor = _anchorDate;
-    if (anchor == null) return ids;
+    if (startId == null) return ids;
     final n = position < 1 ? 1 : position;
     final r = repeat > 0 ? repeat : 0;
     var count = 0;
+    var started = false;
     String? lastId;
     for (final m in matches) {
-      if (m.date.compareTo(anchor) < 0) continue; // skip older matches above
+      if (!started && m.id != startId) continue; // skip matches above the start
+      started = true;
       lastId = m.id;
       count++;
       if (count == n || (r != 0 && count > n && (count - n) % r == 0)) {
@@ -450,14 +458,24 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
       // group header only when it changes. Compute ad slots off the same sorted
       // list so placement matches the rendered order.
       final sorted = _sortedByKickoff(matches);
+      // Ads count from the landing match, frozen once the feed has landed so a
+      // later poll (a match ending moves the landing match on) doesn't move them
+      // under the reader. A tab switch or pull-to-refresh re-lands (_didScroll
+      // false), so the start is taken afresh then.
+      if (!_didScroll ||
+          _slotStartId == null ||
+          !sorted.any((m) => m.id == _slotStartId)) {
+        _slotStartId = _landingId(sorted);
+      }
       // Banner placed by its own position/repeat; the square rail placed as one
       // unit by its lead (highest-weight) tile's. Both sit in the feed loop, so
       // they appear on the Favourites tab too (matches is already filtered there).
       final bannerAfterIds = _feedAd != null
-          ? _slotIds(sorted, _feedAd!.feedPosition, _feedAd!.feedRepeat ?? 0)
+          ? _slotIds(sorted, _slotStartId, _feedAd!.feedPosition,
+              _feedAd!.feedRepeat ?? 0)
           : const <String>{};
       final railAfterIds = _squareAds.isNotEmpty
-          ? _slotIds(sorted, _squareAds.first.feedPosition,
+          ? _slotIds(sorted, _slotStartId, _squareAds.first.feedPosition,
               _squareAds.first.feedRepeat ?? 0)
           : const <String>{};
       // Matches per day, shown under each day's header.

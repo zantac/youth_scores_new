@@ -62,18 +62,22 @@ function updatedLabel(at: number, isAr: boolean): string {
   return isAr ? `تم التحديث منذ ${min} د` : `Updated ${min} min ago`;
 } // matches pulled per direction per "load more"
 
-// The match ids an inline ad unit renders after, given its 1-based slot `n`
-// (counted from the anchor date downward) and optional repeat `r`. Shared by the
-// banner card and the square rail so the two placements behave identically. Falls
-// back to the last match when there are fewer than `n` from the anchor.
-function feedSlotIds(dateGroups: DateGroup[], anchorDate: string | null, n: number, r: number): Set<string> {
+// The match ids an inline ad unit renders after, given its 1-based slot `n` and
+// optional repeat `r`, counted from `startId` (the match the feed lands on, which
+// counts as 1) downward. Counting from the top of the day put the ad above the
+// screen once the feed began landing on the nearest match further down. Shared by
+// the banner card and the square rail so the two placements behave identically.
+// Falls back to the last match when there are fewer than `n` from the start.
+function feedSlotIds(dateGroups: DateGroup[], startId: string | null, n: number, r: number): Set<string> {
   const ids = new Set<string>();
-  if (!anchorDate) return ids;
+  if (!startId) return ids;
   let count = 0;
+  let started = false;
   let lastId: string | null = null;
   for (const dg of dateGroups) {
-    if (dg.date < anchorDate) continue;   // skip older matches above the anchor
     for (const m of dg.matches) {
+      if (!started && m.id !== startId) continue;   // skip matches above the start
+      started = true;
       lastId = m.id;
       count++;
       if (count === n || (r && count > n && (count - n) % r === 0)) ids.add(m.id);
@@ -200,7 +204,7 @@ export default function MatchesFeed({ locale, favouritesOnly = false }: { locale
   const dateGroups = useMemo(() => groupByDateSortedByTime(visible), [visible]);
 
   // The date to land on: today/nearest-upcoming if any, otherwise nearest past.
-  // Still used for ad-slot placement and the date-header highlight.
+  // Still used for the date-header highlight.
   const anchorDate = future.length ? future[0].date : (past.length ? past[0].date : null);
 
   // The single match to land on: one that's live right now, else the next about
@@ -218,24 +222,37 @@ export default function MatchesFeed({ locale, favouritesOnly = false }: { locale
     return (next ?? ordered[ordered.length - 1]).id;
   }, [dateGroups]);
 
-  // Slots the sponsored card/rail render after, counted from the anchor date (where
-  // the feed lands) downward so they sit in the natural forward-scroll path. The
+  // The match ad slots count from: the landing match, frozen once the feed has
+  // landed so a later refresh (a match ending moves the landing match on) doesn't
+  // move the ads under the reader. Reset on a tab switch, where the feed re-lands.
+  const [slotStartId, setSlotStartId] = useState<string | null>(null);
+  useEffect(() => { setSlotStartId(null); }, [favouritesOnly]);
+  useEffect(() => {
+    if (slotStartId == null && !loading && anchorMatchId != null) setSlotStartId(anchorMatchId);
+  }, [slotStartId, loading, anchorMatchId]);
+  const slotStart = useMemo(() => {
+    if (slotStartId && dateGroups.some(dg => dg.matches.some(m => m.id === slotStartId))) return slotStartId;
+    return anchorMatchId;
+  }, [slotStartId, anchorMatchId, dateGroups]);
+
+  // Slots the sponsored card/rail render after, counted from the landing match
+  // downward so they sit in the natural forward-scroll path. The
   // banner uses the picked ad's own position/repeat; the square rail uses its
   // lead (highest-weight) tile's, so the whole rail places as one unit.
   const adAfterMatchIds = useMemo<Set<string>>(() => {
     if (!feedAd) return new Set<string>();
-    return feedSlotIds(dateGroups, anchorDate,
+    return feedSlotIds(dateGroups, slotStart,
       Math.max(1, feedAd.feed_position ?? 3),
       feedAd.feed_repeat && feedAd.feed_repeat > 0 ? feedAd.feed_repeat : 0);
-  }, [feedAd, anchorDate, dateGroups]);
+  }, [feedAd, slotStart, dateGroups]);
 
   const railAfterMatchIds = useMemo<Set<string>>(() => {
     const lead = feedSquareAds[0];
     if (!lead) return new Set<string>();
-    return feedSlotIds(dateGroups, anchorDate,
+    return feedSlotIds(dateGroups, slotStart,
       Math.max(1, lead.feed_position ?? 3),
       lead.feed_repeat && lead.feed_repeat > 0 ? lead.feed_repeat : 0);
-  }, [feedSquareAds, anchorDate, dateGroups]);
+  }, [feedSquareAds, slotStart, dateGroups]);
 
   const anchorRef = useRef<HTMLDivElement | null>(null);
 
