@@ -170,6 +170,17 @@ def register_commands(app):
                 pass
         click.echo(f"deleted {deleted} files, freed {total / 1024 / 1024:.1f} MB")
 
+    @app.cli.command("rollup-ad-events")
+    def rollup_ad_events():
+        """Fold ad events older than the retention window into per-day counts
+        and delete them (services/ad_rollup.py). Also runs by itself once a day
+        when an admin opens the ad stats; this is for running it now."""
+        from app.services import ad_rollup
+
+        folded, rows = ad_rollup.rollup()
+        click.echo(f"folded {folded} events older than {ad_rollup.RETENTION_DAYS} "
+                   f"days into {rows} day rows")
+
     @app.cli.command("merge-club")
     @click.option("--from", "from_id", type=int, required=True, help="club to absorb")
     @click.option("--into", "into_id", type=int, required=True, help="club to keep")

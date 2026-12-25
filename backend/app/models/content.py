@@ -118,6 +118,9 @@ class AdSettings(TimestampMixin, db.Model):
     # Seconds before the interstitial can be closed.
     countdown_seconds: Mapped[int] = mapped_column(
         sa.Integer, nullable=False, default=DEFAULT_COUNTDOWN_SECONDS)
+    # The Cairo day old ad events were last folded into ad_daily_stats. Read
+    # and set under a row lock, so only one worker runs the rollup each day.
+    events_rolled_up_on: Mapped[date | None] = mapped_column(sa.Date)
 
 
 class AdEvent(db.Model):
@@ -149,6 +152,35 @@ class AdEvent(db.Model):
         sa.Index("ix_ad_events_ad_kind_ts", "ad_id", "kind", "created_at"),
         # The repeat check: this device's latest event of this kind for this ad.
         sa.Index("ix_ad_events_device", "device_id", "ad_id", "kind", "created_at"),
+        # The date-range reads (daily chart, rollup) filter on time alone.
+        sa.Index("ix_ad_events_created", "created_at"),
+    )
+
+
+class AdDailyStat(db.Model):
+    """Ad events older than the retention window, folded into per-day counts.
+
+    ad_events gets a row per view, so it is never kept forever: services/
+    ad_rollup.py moves events older than RETENTION_DAYS here, one row per Cairo
+    day, ad, placement and platform, and deletes them. Totals read both tables,
+    so the numbers don't change. Empty placement/platform stand for unknown
+    (not NULL, so the unique key also holds on MySQL)."""
+
+    __tablename__ = "ad_daily_stats"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ad_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("ads.id", ondelete="CASCADE"), nullable=False)
+    day: Mapped[date] = mapped_column(sa.Date, nullable=False)  # Cairo date
+    placement: Mapped[str] = mapped_column(sa.String(16), nullable=False, default="")
+    platform: Mapped[str] = mapped_column(sa.String(16), nullable=False, default="")
+    impressions: Mapped[int] = mapped_column(sa.Integer, nullable=False, default=0)
+    clicks: Mapped[int] = mapped_column(sa.Integer, nullable=False, default=0)
+
+    __table_args__ = (
+        sa.UniqueConstraint("ad_id", "day", "placement", "platform",
+                            name="uq_ad_daily_stat"),
+        sa.Index("ix_ad_daily_stats_day", "day"),
     )
 
 
