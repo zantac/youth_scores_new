@@ -6,8 +6,8 @@ import { todayStr, waAdLink } from '@/lib/utils';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 import {
   apiListAds, apiCreateAd, apiUpdateAd, apiDeleteAd, apiAdStats, apiUploadImage,
-  apiGetAdSettings, apiSetAdSettings,
-  type AdminAd, type AdStatRow, type AdDailyRow,
+  apiGetAdSettings, apiSetAdSettings, apiAdReport, apiDownloadAdCsv,
+  type AdminAd, type AdStatRow, type AdDailyRow, type AdReport, type AdSplitRow,
 } from '@/lib/adminApi';
 
 export default function AdminAdsPage() {
@@ -66,6 +66,8 @@ function AdStats({ token, embedded = false }: { token: string; embedded?: boolea
   // whether the full per-day breakdown list is expanded.
   const [selDay, setSelDay] = useState<number | null>(null);
   const [showDaily, setShowDaily] = useState(false);
+  // An ad picked from the list opens its own report in place of the overview.
+  const [reportAd, setReportAd] = useState<number | null>(null);
 
   const load = useCallback(() => {
     setLoading(true); setErr(null);
@@ -94,7 +96,8 @@ function AdStats({ token, embedded = false }: { token: string; embedded?: boolea
         <div className={`px-4 pb-4 space-y-3 ${embedded ? 'pt-4' : 'border-t border-bdr pt-3'}`}>
           {loading && <p className="text-hint text-sm text-center py-3">جارٍ التحميل…</p>}
           {err && <p className="text-loss text-sm text-center py-2">{err}</p>}
-          {data && !loading && (<>
+          {reportAd != null && <AdReportView token={token} adId={reportAd} onBack={() => setReportAd(null)} />}
+          {data && !loading && reportAd == null && (<>
             <div className="grid grid-cols-3 gap-2">
               <StatBox label="مشاهدات" value={totalImpr} color="text-aqua" />
               <StatBox label="نقرات" value={totalClk} color="text-win" />
@@ -168,13 +171,16 @@ function AdStats({ token, embedded = false }: { token: string; embedded?: boolea
               );
             })()}
             <div className="space-y-1.5">
+              {data.ads.length > 0 && <p className="text-hint text-[11px]">اضغط على إعلان لتقريره وتصديره CSV</p>}
               {data.ads.map(a => (
-                <div key={a.id} className="flex items-center gap-2 bg-darkBg border border-bdr rounded-lg px-3 py-2">
+                <button key={a.id} type="button" onClick={() => setReportAd(a.id)}
+                  className="w-full flex items-center gap-2 bg-darkBg border border-bdr rounded-lg px-3 py-2 text-start hover:border-aqua/50">
                   <span className="flex-1 text-text text-sm truncate">{a.name}</span>
                   <span className="text-aqua text-xs tnum">{a.impressions} 👁</span>
                   <span className="text-win text-xs tnum">{a.clicks} 👆</span>
                   <span className="text-gold text-xs tnum w-12 text-end">{a.ctr}%</span>
-                </div>
+                  <span className="text-hint text-xs">‹</span>
+                </button>
               ))}
               {data.ads.length === 0 && <p className="text-hint text-sm text-center py-2">لا بيانات بعد</p>}
             </div>
@@ -182,6 +188,103 @@ function AdStats({ token, embedded = false }: { token: string; embedded?: boolea
           </>)}
         </div>
       )}
+    </div>
+  );
+}
+
+const PLATFORM_LABEL: Record<string, string> = {
+  web: 'الموقع', android: 'تطبيق أندرويد', ios: 'تطبيق iPhone', unknown: 'غير معروف',
+};
+const PLACEMENT_LABEL: Record<string, string> = {
+  interstitial: 'ملء الشاشة', feed: 'بين المباريات', ads_page: 'صفحة الإعلانات', unknown: 'غير معروف',
+};
+
+// One ad's report over a date range — what the advertiser asks for — with its
+// split by platform and placement, and the same figures as a CSV file.
+function AdReportView({ token, adId, onBack }: { token: string; adId: number; onBack: () => void }) {
+  const [rep, setRep] = useState<AdReport | null>(null);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  // Empty dates = the server's default (the campaign so far); the answer fills them in.
+  const load = useCallback((f?: string, t?: string) => {
+    setBusy(true); setErr(null);
+    apiAdReport(token, adId, f, t)
+      .then(r => { setRep(r); setFrom(r.from); setTo(r.to); })
+      .catch(e => setErr(e instanceof Error ? e.message : 'خطأ'))
+      .finally(() => setBusy(false));
+  }, [token, adId]);
+  useEffect(() => { load(); }, [load]);
+
+  const csv = async () => {
+    setErr(null);
+    try { await apiDownloadAdCsv(token, adId, from, to); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'خطأ'); }
+  };
+
+  const split = (title: string, rows: AdSplitRow[], labels: Record<string, string>) => (
+    <div>
+      <p className="text-hint text-[11px] mb-1">{title}</p>
+      <div className="space-y-1">
+        {rows.map(r => (
+          <div key={r.key} className="flex items-center gap-2 text-xs tnum bg-darkBg border border-bdr rounded px-2 py-1.5">
+            <span className="flex-1 text-text">{labels[r.key] ?? r.key}</span>
+            <span className="text-aqua">{r.impressions} 👁</span>
+            <span className="text-win">{r.clicks} 👆</span>
+            <span className="text-gold w-12 text-end">{r.ctr}%</span>
+          </div>
+        ))}
+        {rows.length === 0 && <p className="text-hint text-[11px]">لا بيانات</p>}
+      </div>
+    </div>
+  );
+
+  const days = rep ? [...rep.daily].reverse().filter(d => d.impressions || d.clicks) : [];
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <button onClick={onBack} className="text-aqua text-xs font-bold">› كل الإعلانات</button>
+        <p className="flex-1 text-text font-bold text-sm truncate text-end">{rep?.ad.name}</p>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="من"><input type="date" value={from} onChange={e => setFrom(e.target.value)} className={inputCls} /></Field>
+        <Field label="إلى"><input type="date" value={to} onChange={e => setTo(e.target.value)} className={inputCls} /></Field>
+      </div>
+      <div className="flex gap-2">
+        <button onClick={() => load(from, to)} disabled={busy}
+          className="flex-1 bg-aqua text-on-accent text-sm font-bold rounded-xl py-2 disabled:opacity-50">
+          {busy ? 'جارٍ التحميل…' : 'عرض'}
+        </button>
+        <button onClick={csv} disabled={!rep || busy}
+          className="flex-1 border border-aqua/40 bg-aqua/10 text-aqua text-sm font-bold rounded-xl py-2 disabled:opacity-50">
+          ⬇ تصدير CSV
+        </button>
+      </div>
+      {err && <p className="text-loss text-sm text-center">{err}</p>}
+      {rep && (<>
+        <div className="grid grid-cols-3 gap-2">
+          <StatBox label="مشاهدات" value={rep.totals.impressions} color="text-aqua" />
+          <StatBox label="نقرات" value={rep.totals.clicks} color="text-win" />
+          <StatBox label="نسبة النقر" value={`${rep.totals.ctr.toFixed(1)}%`} color="text-gold" />
+        </div>
+        {split('حسب المنصة', rep.by_platform, PLATFORM_LABEL)}
+        {split('حسب مكان الظهور', rep.by_placement, PLACEMENT_LABEL)}
+        <div>
+          <p className="text-hint text-[11px] mb-1">الأيام ({rep.from} → {rep.to})</p>
+          <div className="max-h-60 overflow-auto space-y-1">
+            {days.map(d => (
+              <div key={d.date} className="flex items-center gap-2 text-[11px] tnum bg-darkBg border border-bdr rounded px-2 py-1">
+                <span className="text-hint flex-1" dir="ltr">{d.date}</span>
+                <span className="text-aqua">{d.impressions} 👁</span>
+                <span className="text-win">{d.clicks} 👆</span>
+              </div>
+            ))}
+            {days.length === 0 && <p className="text-hint text-[11px] text-center py-1">لا مشاهدات في هذه المدة</p>}
+          </div>
+        </div>
+      </>)}
     </div>
   );
 }

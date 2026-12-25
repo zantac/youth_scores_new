@@ -9,12 +9,14 @@ The ADMIN_API_KEY still works as a master key (see services/auth) for scripts.
 
 from __future__ import annotations
 
+import csv
+import io
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import sqlalchemy as sa
 from sqlalchemy.exc import SQLAlchemyError
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, Response, current_app, jsonify, request
 
 from app.extensions import db, limiter
 from app.models import (Ad, AdDailyStat, AdEvent, AdminUser, AdSettings, AppVersion, Competition,
@@ -22,7 +24,7 @@ from app.models import (Ad, AdDailyStat, AdEvent, AdminUser, AdSettings, AppVers
 from app.models import codes
 from app.services import ad_rollup, auth, images, notifications, upload_gc, venue_contact, venue_names
 from app.services.db_errors import admin_db_error
-from app.services.local_time import today_local
+from app.services.local_time import local_tz, today_local
 from app.api.serializers import ad_settings_dto
 
 admin_bp = Blueprint("admin", __name__)
@@ -866,6 +868,146 @@ def ad_stats():
     placement_out = [{"placement": k, **v} for k, v in sorted(by_placement.items())]
 
     return jsonify({"ads": ads_out, "daily": daily_out, "by_placement": placement_out})
+
+
+# ── One ad's stats over a date range (the report for the advertiser) ──────────
+
+_AD_RANGE_MAX_DAYS = 366
+
+
+def _ad_range(ad: Ad) -> tuple[date, date] | str:
+    """The Cairo-date range from ?from=&to=, or an error message.
+
+    Defaults to the ad's campaign: its start (else the day it was created) up to
+    today, or its end date if that has passed."""
+    today = today_local()
+    created = (ad.created_at.replace(tzinfo=timezone.utc)
+               .astimezone(local_tz()).date()) if ad.created_at else today
+    default_to = min(today, ad.expire_date) if ad.expire_date else today
+    default_from = min(ad.start_date or created, default_to)
+    try:
+        frm = date.fromisoformat(request.args["from"]) if request.args.get("from") else default_from
+        to = date.fromisoformat(request.args["to"]) if request.args.get("to") else default_to
+    except ValueError:
+        return "التاريخ غير صحيح"
+    if to < frm:
+        return "تاريخ النهاية قبل تاريخ البداية"
+    if (to - frm).days >= _AD_RANGE_MAX_DAYS:
+        return f"المدة أطول من {_AD_RANGE_MAX_DAYS} يومًا"
+    return frm, to
+
+
+def _ad_range_stats(ad: Ad, frm: date, to: date) -> dict:
+    """Daily (Cairo) views and clicks for one ad, with the split by platform and
+    by placement. Reads raw events and the per-day rows older events were folded
+    into, so any range in the ad's history is complete."""
+    days: dict[date, list[int]] = {}
+    by_platform: dict[str, list[int]] = {}
+    by_placement: dict[str, list[int]] = {}
+
+    def add(day: date, kind_idx: int, platform: str | None, placement: str | None, n: int):
+        for table, key in ((days, day), (by_platform, platform or ""),
+                           (by_placement, placement or "")):
+            table.setdefault(key, [0, 0])[kind_idx] += n
+
+    hour = ad_rollup.utc_hour_bucket(AdEvent.created_at)
+    for h, kind, platform, placement, n in (
+        db.session.query(hour, AdEvent.kind, AdEvent.platform, AdEvent.placement,
+                         sa.func.count())
+        .filter(AdEvent.ad_id == ad.id,
+                AdEvent.created_at >= ad_rollup.cairo_midnight_utc(frm),
+                AdEvent.created_at < ad_rollup.cairo_midnight_utc(to + timedelta(days=1)))
+        .group_by(hour, AdEvent.kind, AdEvent.platform, AdEvent.placement)
+    ):
+        add(ad_rollup.cairo_day_of(h), 0 if kind == "impression" else 1,
+            platform, placement, n)
+    for r in AdDailyStat.query.filter(AdDailyStat.ad_id == ad.id,
+                                      AdDailyStat.day.between(frm, to)):
+        add(r.day, 0, r.platform, r.placement, r.impressions)
+        add(r.day, 1, r.platform, r.placement, r.clicks)
+
+    def ctr(imp: int, clk: int) -> float:
+        return round(clk / imp * 100, 1) if imp else 0.0
+
+    def split(table: dict[str, list[int]]) -> list[dict]:
+        rows = [{"key": k or "unknown", "impressions": v[0], "clicks": v[1],
+                 "ctr": ctr(*v)} for k, v in table.items() if v[0] or v[1]]
+        return sorted(rows, key=lambda r: -r["impressions"])
+
+    daily = []
+    d = frm
+    while d <= to:  # zero-filled: one row per day, quiet days read 0
+        imp, clk = days.get(d, (0, 0))
+        daily.append({"date": d.isoformat(), "impressions": imp, "clicks": clk})
+        d += timedelta(days=1)
+    imp = sum(r["impressions"] for r in daily)
+    clk = sum(r["clicks"] for r in daily)
+    return {
+        "ad": {"id": ad.id, "name": ad.name,
+               "start_date": ad.start_date.isoformat() if ad.start_date else None,
+               "expire_date": ad.expire_date.isoformat() if ad.expire_date else None},
+        "from": frm.isoformat(), "to": to.isoformat(),
+        "totals": {"impressions": imp, "clicks": clk, "ctr": ctr(imp, clk)},
+        "by_platform": split(by_platform),
+        "by_placement": split(by_placement),
+        "daily": daily,
+    }
+
+
+def _one_ad_stats(aid: int) -> dict | tuple:
+    ad = db.session.get(Ad, aid)
+    if ad is None:
+        return jsonify({"error": "الإعلان غير موجود"}), 404
+    rng = _ad_range(ad)
+    if isinstance(rng, str):
+        return jsonify({"error": rng}), 400
+    ad_rollup.maybe_rollup()
+    return _ad_range_stats(ad, *rng)
+
+
+@admin_bp.get("/api/admin/ads/<int:aid>/stats")
+@auth.role_required("editor")
+def ad_range_stats(aid: int):
+    out = _one_ad_stats(aid)
+    return out if isinstance(out, tuple) else jsonify(out)
+
+
+# Labels for the CSV, which goes to the advertiser (Arabic / English).
+_CSV_PLATFORM = {"web": "الموقع / Website", "android": "تطبيق أندرويد / Android app",
+                 "ios": "تطبيق iPhone / iPhone app", "unknown": "غير معروف / Unknown"}
+_CSV_PLACEMENT = {"interstitial": "ملء الشاشة / Fullscreen",
+                  "feed": "بين المباريات / In the match feed",
+                  "ads_page": "صفحة الإعلانات / Ads page", "unknown": "غير معروف / Unknown"}
+
+
+@admin_bp.get("/api/admin/ads/<int:aid>/stats.csv")
+@auth.role_required("editor")
+def ad_range_stats_csv(aid: int):
+    out = _one_ad_stats(aid)
+    if isinstance(out, tuple):
+        return out
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow([out["ad"]["name"], f'{out["from"]} → {out["to"]}'])
+    w.writerow([])
+    head = ["المشاهدات / Views", "النقرات / Clicks", "نسبة النقر % / CTR %"]
+    w.writerow(["التاريخ / Date", *head])
+    for r in out["daily"]:
+        w.writerow([r["date"], r["impressions"], r["clicks"],
+                    round(r["clicks"] / r["impressions"] * 100, 1) if r["impressions"] else 0])
+    t = out["totals"]
+    w.writerow(["الإجمالي / Total", t["impressions"], t["clicks"], t["ctr"]])
+    for title, rows, labels in (("المنصة / Platform", out["by_platform"], _CSV_PLATFORM),
+                                ("مكان الظهور / Placement", out["by_placement"], _CSV_PLACEMENT)):
+        w.writerow([])
+        w.writerow([title, *head])
+        for r in rows:
+            w.writerow([labels.get(r["key"], r["key"]), r["impressions"], r["clicks"], r["ctr"]])
+    # BOM: Excel opens UTF-8 CSV as Arabic text only with it.
+    body = "\ufeff" + buf.getvalue()
+    name = f'ad-{aid}-{out["from"]}-{out["to"]}.csv'
+    return Response(body, mimetype="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 # ── ad frequency (shared by web and Android) ─────────────────────────────────

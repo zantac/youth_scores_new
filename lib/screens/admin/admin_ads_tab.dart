@@ -6,6 +6,7 @@ import '../../core/models/config_model.dart' show AdSettings;
 import '../../core/providers/admin_auth.dart';
 import '../../core/providers/app_provider.dart';
 import '../../core/services/admin_api.dart';
+import 'admin_ad_report_screen.dart';
 import 'admin_error.dart';
 import 'admin_upload_button.dart';
 
@@ -772,7 +773,17 @@ class _AdStatsSectionState extends State<_AdStatsSection> {
     final impr = _toInt(a['impressions']);
     final clk = _toInt(a['clicks']);
     final ctr = a['ctr'];
-    return Container(
+    // Tap → this ad's report over a date range, with a CSV to share.
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => AdminAdReportScreen(
+              adId: _toInt(a['id']), adName: '${a['name'] ?? ''}'),
+        ),
+      ),
+      child: Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -794,7 +805,10 @@ class _AdStatsSectionState extends State<_AdStatsSection> {
           _pill('$clk', isAr ? 'نقرة' : 'clk', AppColors.green),
           const SizedBox(width: 8),
           _pill('$ctr%', 'CTR', AppColors.orange),
+          const SizedBox(width: 4),
+          Icon(Icons.chevron_right, color: AppColors.hint, size: 18),
         ],
+      ),
       ),
     );
   }

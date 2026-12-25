@@ -328,6 +328,36 @@ export interface AdStatRow  { id: number; name: string; impressions: number; cli
 export interface AdDailyRow { date: string; impressions: number; clicks: number; }
 export const apiAdStats = (t: string) => get<{ ads: AdStatRow[]; daily: AdDailyRow[] }>(t, '/api/admin/ads/stats');
 
+// One ad's report over a date range (defaults to its campaign so far).
+export interface AdSplitRow { key: string; impressions: number; clicks: number; ctr: number; }
+export interface AdReport {
+  ad: { id: number; name: string; start_date: string | null; expire_date: string | null };
+  from: string; to: string;
+  totals: { impressions: number; clicks: number; ctr: number };
+  by_platform: AdSplitRow[]; by_placement: AdSplitRow[]; daily: AdDailyRow[];
+}
+const adRangeQuery = (from?: string, to?: string) => {
+  const q = new URLSearchParams();
+  if (from) q.set('from', from);
+  if (to) q.set('to', to);
+  const s = q.toString();
+  return s ? `?${s}` : '';
+};
+export const apiAdReport = (t: string, id: number, from?: string, to?: string) =>
+  get<AdReport>(t, `/api/admin/ads/${id}/stats${adRangeQuery(from, to)}`);
+/** The same report as a CSV file (for the advertiser): fetched with the token,
+ *  then saved through a temporary link, since a plain link can't send it. */
+export async function apiDownloadAdCsv(t: string, id: number, from?: string, to?: string): Promise<void> {
+  const res = await fetch(`${API_ORIGIN}/api/admin/ads/${id}/stats.csv${adRangeQuery(from, to)}`, { headers: headers(t) });
+  if (!res.ok) { await parse(res); return; }  // throws the server's message
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? `ad-${id}.csv`;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 // ── ad frequency (shared by web and Android) ──────────────────────────────────
 export interface AdSettingsInfo { interstitial_gap_minutes: number; countdown_seconds: number; }
 export const apiGetAdSettings = (t: string) =>
