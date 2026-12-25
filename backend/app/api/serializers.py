@@ -17,6 +17,7 @@ from sqlalchemy.orm import joinedload, selectinload
 from app.models import (
     Ad,
     AgeGroup,
+    AdSettings,
     AppVersion,
     Club,
     ClubStaff,
@@ -87,7 +88,18 @@ def config_blob(base_url: str) -> dict:
                         sa.or_(Ad.start_date.is_(None), Ad.start_date <= today),
                         sa.or_(Ad.expire_date.is_(None), Ad.expire_date >= today))
                 .order_by(Ad.id).all()],
+        "ad_settings": ad_settings_dto(db.session.get(AdSettings, 1)),
         "app_version": _app_version(),
+    }
+
+
+def ad_settings_dto(s: AdSettings | None) -> dict:
+    """The interstitial frequency rule both clients follow (defaults if unset)."""
+    return {
+        "interstitial_gap_minutes": (s.interstitial_gap_minutes if s
+                                     else AdSettings.DEFAULT_GAP_MINUTES),
+        "countdown_seconds": (s.countdown_seconds if s
+                              else AdSettings.DEFAULT_COUNTDOWN_SECONDS),
     }
 
 

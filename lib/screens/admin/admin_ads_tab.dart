@@ -2,14 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/models/admin/admin_data.dart';
+import '../../core/models/config_model.dart' show AdSettings;
 import '../../core/providers/admin_auth.dart';
 import '../../core/providers/app_provider.dart';
 import '../../core/services/admin_api.dart';
 import 'admin_error.dart';
 import 'admin_upload_button.dart';
 
-/// Ads — a top-level admin tab (mirrors the website's /admin/ads). Two sub-tabs:
-/// «الإعلانات» to create/manage ads, and «الإحصائيات» for the analytics.
+/// Ads — a top-level admin tab (mirrors the website's /admin/ads). Three
+/// sub-tabs: «الإعلانات» to create/manage ads, «الإحصائيات» for the analytics,
+/// and «الإعدادات» for how often the fullscreen ad may show.
 class AdminAdsTab extends StatelessWidget {
   const AdminAdsTab({super.key});
 
@@ -17,7 +19,7 @@ class AdminAdsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final isAr = context.watch<AppProvider>().locale == 'ar';
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Column(
         children: [
           TabBar(
@@ -27,11 +29,16 @@ class AdminAdsTab extends StatelessWidget {
             tabs: [
               Tab(text: isAr ? 'الإعلانات' : 'Ads'),
               Tab(text: isAr ? 'الإحصائيات' : 'Stats'),
+              Tab(text: isAr ? 'الإعدادات' : 'Settings'),
             ],
           ),
           const Expanded(
             child: TabBarView(
-              children: [_AdsSection(), _AdStatsSection()],
+              children: [
+                _AdsSection(),
+                _AdStatsSection(),
+                _AdSettingsSection(),
+              ],
             ),
           ),
         ],
@@ -60,6 +67,136 @@ InputDecoration _dec(String? hint) => InputDecoration(
         borderSide: BorderSide(color: AppColors.aqua),
       ),
     );
+
+// ── Ad settings: interstitial frequency (shared with the website) ───────────
+
+class _AdSettingsSection extends StatefulWidget {
+  const _AdSettingsSection();
+
+  @override
+  State<_AdSettingsSection> createState() => _AdSettingsSectionState();
+}
+
+class _AdSettingsSectionState extends State<_AdSettingsSection> {
+  final _api = AdminApi();
+  final _gap = TextEditingController();
+  final _countdown = TextEditingController();
+  bool _loading = true;
+  bool _saving = false;
+
+  String get _token => context.read<AdminAuth>().token ?? '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _gap.dispose();
+    _countdown.dispose();
+    super.dispose();
+  }
+
+  void _fill(AdSettings s) {
+    _gap.text = '${s.gapMinutes}';
+    _countdown.text = '${s.countdownSeconds}';
+  }
+
+  Future<void> _load() async {
+    try {
+      final s = await _api.adSettings(_token);
+      if (!mounted) return;
+      _fill(s);
+    } catch (e) {
+      if (!mounted) return;
+      if (handleAdminError(context, e)) return;
+      showAdminError(context, e);
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _save() async {
+    final isAr = context.read<AppProvider>().locale == 'ar';
+    final gap = int.tryParse(_gap.text.trim());
+    final cd = int.tryParse(_countdown.text.trim());
+    if (gap == null || cd == null) return;
+    setState(() => _saving = true);
+    try {
+      final s = await _api.saveAdSettings(
+          _token, AdSettings(gapMinutes: gap, countdownSeconds: cd));
+      if (!mounted) return;
+      _fill(s);
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(isAr ? 'تم الحفظ' : 'Saved')));
+    } catch (e) {
+      if (!mounted) return;
+      if (handleAdminError(context, e)) return;
+      showAdminError(context, e);
+    }
+    if (mounted) setState(() => _saving = false);
+  }
+
+  Widget _field(String label, TextEditingController c) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: TextStyle(color: AppColors.teal, fontSize: 12)),
+          const SizedBox(height: 6),
+          TextField(
+            controller: c,
+            keyboardType: TextInputType.number,
+            style: TextStyle(color: AppColors.white),
+            decoration: _dec(null),
+          ),
+        ],
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final isAr = context.watch<AppProvider>().locale == 'ar';
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(
+            isAr
+                ? 'إعلان ملء الشاشة — التطبيق والموقع'
+                : 'Fullscreen ad — app and website',
+            style: TextStyle(
+                color: AppColors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 14)),
+        const SizedBox(height: 14),
+        _field(
+            isAr
+                ? 'أقل مدة بين إعلانين (دقيقة)'
+                : 'Minimum gap between ads (minutes)',
+            _gap),
+        const SizedBox(height: 12),
+        _field(
+            isAr
+                ? 'العدّ قبل الإغلاق (ثانية)'
+                : 'Countdown before close (seconds)',
+            _countdown),
+        const SizedBox(height: 8),
+        Text(
+            isAr
+                ? '0 دقيقة = يظهر عند فتح كل بطولة.'
+                : '0 minutes = shows on every competition open.',
+            style: TextStyle(color: AppColors.hint, fontSize: 11)),
+        const SizedBox(height: 16),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.aqua),
+          onPressed: _saving ? null : _save,
+          child: Text(_saving
+              ? (isAr ? 'جارٍ الحفظ…' : 'Saving…')
+              : (isAr ? 'حفظ' : 'Save')),
+        ),
+      ],
+    );
+  }
+}
 
 // ── Ads: create/manage list ──────────────────────────────────────────────────
 

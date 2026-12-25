@@ -99,6 +99,27 @@ class Ad(TimestampMixin, db.Model):
         return True
 
 
+class AdSettings(TimestampMixin, db.Model):
+    """How often the fullscreen ad may interrupt, shared by web and Android.
+
+    One row (id=1); absent means the defaults below. Kept on the server so both
+    clients follow one rule that the admin can tune without an app release."""
+
+    __tablename__ = "ad_settings"
+
+    DEFAULT_GAP_MINUTES = 3
+    DEFAULT_COUNTDOWN_SECONDS = 5
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Minutes that must pass after one interstitial before the next may show.
+    # 0 = show on every competition open.
+    interstitial_gap_minutes: Mapped[int] = mapped_column(
+        sa.Integer, nullable=False, default=DEFAULT_GAP_MINUTES)
+    # Seconds before the interstitial can be closed.
+    countdown_seconds: Mapped[int] = mapped_column(
+        sa.Integer, nullable=False, default=DEFAULT_COUNTDOWN_SECONDS)
+
+
 class AdEvent(db.Model):
     """First-party ad analytics: one row per impression or click.
 

@@ -17,12 +17,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from flask import Blueprint, current_app, jsonify, request
 
 from app.extensions import db, limiter
-from app.models import (Ad, AdEvent, AdminUser, AppVersion, Competition,
+from app.models import (Ad, AdEvent, AdminUser, AdSettings, AppVersion, Competition,
                         DeviceFollow, Match, News, Team, Venue)
 from app.models import codes
 from app.services import auth, images, notifications, upload_gc, venue_contact, venue_names
 from app.services.db_errors import admin_db_error
 from app.services.local_time import today_local
+from app.api.serializers import ad_settings_dto
 
 admin_bp = Blueprint("admin", __name__)
 admin_bp.register_error_handler(SQLAlchemyError, admin_db_error)
@@ -738,6 +739,51 @@ def ad_stats():
     placement_out = [{"placement": k, **v} for k, v in sorted(by_placement.items())]
 
     return jsonify({"ads": ads_out, "daily": daily_out, "by_placement": placement_out})
+
+
+# ── ad frequency (shared by web and Android) ─────────────────────────────────
+
+# Upper bounds keep a typo from hiding ads for days or locking users in.
+_AD_GAP_MAX_MINUTES = 24 * 60
+_AD_COUNTDOWN_MAX_SECONDS = 30
+
+
+def _bounded_int(v, lo: int, hi: int) -> int | None:
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return None
+    return n if lo <= n <= hi else None
+
+
+@admin_bp.get("/api/admin/ad-settings")
+@auth.role_required("editor")
+def get_ad_settings():
+    return jsonify({"ad_settings": ad_settings_dto(db.session.get(AdSettings, 1))})
+
+
+@admin_bp.put("/api/admin/ad-settings")
+@auth.role_required("editor")
+def set_ad_settings():
+    j = request.get_json(silent=True) or {}
+    s = db.session.get(AdSettings, 1)
+    if s is None:
+        s = AdSettings(id=1,
+                       interstitial_gap_minutes=AdSettings.DEFAULT_GAP_MINUTES,
+                       countdown_seconds=AdSettings.DEFAULT_COUNTDOWN_SECONDS)
+        db.session.add(s)
+    if "interstitial_gap_minutes" in j:
+        gap = _bounded_int(j.get("interstitial_gap_minutes"), 0, _AD_GAP_MAX_MINUTES)
+        if gap is None:
+            return jsonify({"error": f"المدة بين الإعلانات من 0 إلى {_AD_GAP_MAX_MINUTES} دقيقة"}), 400
+        s.interstitial_gap_minutes = gap
+    if "countdown_seconds" in j:
+        cd = _bounded_int(j.get("countdown_seconds"), 0, _AD_COUNTDOWN_MAX_SECONDS)
+        if cd is None:
+            return jsonify({"error": f"العداد من 0 إلى {_AD_COUNTDOWN_MAX_SECONDS} ثانية"}), 400
+        s.countdown_seconds = cd
+    db.session.commit()
+    return jsonify({"ad_settings": ad_settings_dto(s)})
 
 
 # ── app version gate ─────────────────────────────────────────────────────────

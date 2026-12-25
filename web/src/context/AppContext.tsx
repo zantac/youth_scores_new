@@ -1,5 +1,6 @@
 'use client';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { DEFAULT_AD_SETTINGS } from '@/lib/types';
 import type { ConfigData, CompetitionData, AdItem } from '@/lib/types';
 import { fetchConfig, fetchCompetition } from '@/lib/api';
 import { initNotifications } from '@/lib/notifications';
@@ -64,7 +65,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [newNewsCount, setNewNewsCount]     = useState(0);
   const [newVenuesCount, setNewVenuesCount] = useState(0);
   const cache      = useRef(new Map<string, CompetitionData>());
-  const shownAds   = useRef(new Set<string>());
+  const shownAds   = useRef(new Set<number>());
 
   const clearAd = useCallback(() => setPendingAd(null), []);
 
@@ -77,7 +78,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       (a.placement ?? 'interstitial') !== 'feed');
     if (!valid.length) return null;
 
-    let pool = valid.filter(a => !shownAds.current.has(a.name));
+    let pool = valid.filter(a => !shownAds.current.has(a.id));
     if (!pool.length) {
       shownAds.current.clear();
       pool = valid;
@@ -87,7 +88,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const w = (a: AdItem) => Math.max(1, a.weight ?? 1);
     let r = Math.random() * pool.reduce((s, a) => s + w(a), 0);
     const ad = pool.find(a => (r -= w(a)) < 0) ?? pool[pool.length - 1];
-    shownAds.current.add(ad.name);
+    shownAds.current.add(ad.id);
     return ad;
   }, []);
 
@@ -122,8 +123,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         sessionStorage.setItem('lastInterstitialComp', compKey);
       } catch { /* sessionStorage unavailable — fall through and show */ }
     }
+    // The frequency cap from the server (same rule as the app): after one
+    // interstitial, none for `interstitial_gap_minutes`. In localStorage so it
+    // holds across the full-page reloads and other tabs.
+    const gapMs = (cfg?.ad_settings ?? DEFAULT_AD_SETTINGS).interstitial_gap_minutes * 60_000;
+    if (gapMs > 0) {
+      try {
+        const last = Number(localStorage.getItem('lastInterstitialAt') ?? 0);
+        if (Date.now() - last < gapMs) return;
+      } catch { /* storage unavailable — fall through and show */ }
+    }
     const ad = pickAd(cfg);
-    if (ad) setPendingAd(ad);
+    if (!ad) return;
+    try { localStorage.setItem('lastInterstitialAt', String(Date.now())); } catch { /* best effort */ }
+    setPendingAd(ad);
   }, [pickAd]);
 
   // Persist preferences

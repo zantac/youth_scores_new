@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +7,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/models/config_model.dart';
 import '../../core/providers/app_provider.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/ad_pick.dart';
 import '../../core/utils/cloudinary.dart';
 import '../../core/utils/safe_launch.dart';
 
@@ -21,22 +21,30 @@ class AdInterstitialScreen extends StatefulWidget {
     required this.dataUrl,
   });
 
-  /// Open [destinationBuilder], showing the interstitial ad first whenever there
-  /// is a live interstitial ad — i.e. on every competition open, mirroring the
-  /// website. Falls straight through to the destination when there are no ads.
+  // When the last interstitial showed, and which ad, for this app session.
+  static DateTime? _lastShownAt;
+  static int? _lastAdId;
+
+  /// Open [destinationBuilder], showing the interstitial ad first when there is
+  /// a live interstitial ad and the admin's gap (ad_settings, the same rule the
+  /// website follows) has passed since the last one. Otherwise falls straight
+  /// through to the destination.
   static void open(
     BuildContext context, {
     required String dataUrl,
     required WidgetBuilder destinationBuilder,
   }) {
-    final ads = context
-            .read<AppProvider>()
-            .config
-            ?.ads
+    final config = context.read<AppProvider>().config;
+    final ads = config?.ads
             .where((a) => a.isLive && a.showsOn('interstitial'))
             .toList() ??
         const [];
-    if (ads.isNotEmpty) {
+    final gap = Duration(
+        minutes: (config?.adSettings ?? AdSettings.defaults).gapMinutes);
+    final last = _lastShownAt;
+    final due = last == null || DateTime.now().difference(last) >= gap;
+    if (ads.isNotEmpty && due) {
+      _lastShownAt = DateTime.now();
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -53,22 +61,10 @@ class AdInterstitialScreen extends StatefulWidget {
   State<AdInterstitialScreen> createState() => _AdInterstitialScreenState();
 }
 
-/// Pick an ad weighted by its `weight` (higher weight → shown more often).
-AdItem _weightedPick(List<AdItem> ads) {
-  int w(AdItem a) => a.weight > 0 ? a.weight : 1;
-  final total = ads.fold<int>(0, (s, a) => s + w(a));
-  var r = Random().nextInt(total);
-  for (final a in ads) {
-    r -= w(a);
-    if (r < 0) return a;
-  }
-  return ads.last;
-}
-
 class _AdInterstitialScreenState extends State<AdInterstitialScreen>
     with SingleTickerProviderStateMixin {
-  int _countdown = 5;
-  bool _canClose = false;
+  late int _countdown;
+  late bool _canClose;
   Timer? _timer;
   late AnimationController _pulseController;
   AdItem? _ad;
@@ -78,33 +74,41 @@ class _AdInterstitialScreenState extends State<AdInterstitialScreen>
     super.initState();
 
     // Pick a live interstitial ad up front so we can log its impression once.
-    final ads = context
-            .read<AppProvider>()
-            .config
-            ?.ads
+    final config = context.read<AppProvider>().config;
+    final ads = config?.ads
             .where((a) => a.isLive && a.showsOn('interstitial'))
             .toList() ??
         const [];
-    if (ads.isNotEmpty) _ad = _weightedPick(ads);
+    // Don't show the same ad twice in a row when there is another to show.
+    final fresh = ads.where((a) => a.id != AdInterstitialScreen._lastAdId);
+    _ad = weightedPickAd(fresh.isNotEmpty ? fresh.toList() : ads);
+    AdInterstitialScreen._lastAdId = _ad?.id;
+
+    _countdown = (config?.adSettings ?? AdSettings.defaults).countdownSeconds;
+    _canClose = _countdown <= 0;
 
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 600),
-    )..repeat(reverse: true);
+    );
 
-    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (!mounted) { t.cancel(); return; }
-      setState(() {
-        if (_countdown > 1) {
-          _countdown--;
-        } else {
-          _countdown = 0;
-          _canClose = true;
-          _pulseController.stop();
-          t.cancel();
-        }
+    // A 0-second countdown (admin setting) means closable at once.
+    if (!_canClose) {
+      _pulseController.repeat(reverse: true);
+      _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+        if (!mounted) { t.cancel(); return; }
+        setState(() {
+          if (_countdown > 1) {
+            _countdown--;
+          } else {
+            _countdown = 0;
+            _canClose = true;
+            _pulseController.stop();
+            t.cancel();
+          }
+        });
       });
-    });
+    }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;

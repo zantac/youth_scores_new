@@ -3,6 +3,7 @@ class ConfigData {
   final List<Venue> venues;
   final List<NewsItem> news;
   final List<AdItem> ads;
+  final AdSettings adSettings;
   final AppVersion? appVersion;
 
   const ConfigData({
@@ -10,6 +11,7 @@ class ConfigData {
     required this.venues,
     required this.news,
     required this.ads,
+    this.adSettings = AdSettings.defaults,
     this.appVersion,
   });
 
@@ -31,6 +33,9 @@ class ConfigData {
         .whereType<Map<String, dynamic>>()
         .map(AdItem.fromJson)
         .toList(),
+    adSettings: json['ad_settings'] is Map<String, dynamic>
+        ? AdSettings.fromJson(json['ad_settings'] as Map<String, dynamic>)
+        : AdSettings.defaults,
     appVersion: json['app_version'] is Map<String, dynamic>
         ? AppVersion.fromJson(json['app_version'] as Map<String, dynamic>)
         : null,
@@ -396,6 +401,35 @@ class AdItem {
     format: json['format']?.toString() ?? 'banner',
     expireDate: json['expire_date']?.toString(),
   );
+}
+
+/// How often the fullscreen ad may show — one rule for the app and the website,
+/// set in the admin and served with the config.
+class AdSettings {
+  /// Minutes after one interstitial before the next; 0 = every competition open.
+  final int gapMinutes;
+
+  /// Seconds before the interstitial can be closed.
+  final int countdownSeconds;
+
+  const AdSettings({required this.gapMinutes, required this.countdownSeconds});
+
+  /// Used until the config (or an older cached copy without the field) says
+  /// otherwise. Same numbers as the server defaults.
+  static const defaults = AdSettings(gapMinutes: 3, countdownSeconds: 5);
+
+  factory AdSettings.fromJson(Map<String, dynamic> json) {
+    int n(Object? v, int d) {
+      final x = v is int ? v : int.tryParse('${v ?? ''}');
+      return x != null && x >= 0 ? x : d;
+    }
+
+    return AdSettings(
+      gapMinutes: n(json['interstitial_gap_minutes'], defaults.gapMinutes),
+      countdownSeconds:
+          n(json['countdown_seconds'], defaults.countdownSeconds),
+    );
+  }
 }
 
 class AppVersion {
