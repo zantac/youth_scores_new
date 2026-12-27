@@ -83,6 +83,13 @@ function ManageContent() {
     <div className="space-y-4">
       <Link href="/admin" className="text-sm text-hint hover:text-aqua">← {tt('الإدارة', 'Admin')}</Link>
       <h1 className="text-xl font-black text-text">{nm(comp.name, comp.name_en)}</h1>
+      {/* Static page (public/guide/), so a plain link with a full page load. */}
+      <a href="/guide/#ologin"
+        className="flex items-center gap-2 bg-aqua/[0.06] border border-aqua/30 rounded-xl px-3 py-2 text-xs font-bold text-aqua hover:bg-aqua/10 transition-colors">
+        <span aria-hidden="true">🎬</span>
+        <span className="flex-1">{tt('شروحات مصورة للمنظمين: اعتماد اللاعبين، جدول المباريات، النتائج والجوائز', 'Step-by-step guides for organizers: approvals, fixtures, results and awards')}</span>
+        <span aria-hidden="true">{tt('‹', '›')}</span>
+      </a>
       <div className="flex items-center gap-1 border-b border-bdr overflow-x-auto no-scrollbar">
         {tabs.map(t => (
           <button key={t} onClick={() => selectTab(t)}
