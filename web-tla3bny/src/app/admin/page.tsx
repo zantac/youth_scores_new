@@ -56,6 +56,13 @@ function AdminContent() {
     return (
       <div className="space-y-4">
         <h1 className="text-xl font-black text-text">{tt('بطولاتي', 'My Competitions')}</h1>
+        {/* Static page (public/guide/), so a plain link with a full page load. */}
+        <a href="/guide/#ologin"
+          className="flex items-center gap-2 bg-aqua/[0.06] border border-aqua/30 rounded-xl px-3 py-2 text-xs font-bold text-aqua hover:bg-aqua/10 transition-colors">
+          <span aria-hidden="true">🎬</span>
+          <span className="flex-1">{tt('شروحات مصورة للمنظمين: اعتماد اللاعبين، جدول المباريات، النتائج والجوائز', 'Step-by-step guides for organizers: approvals, fixtures, results and awards')}</span>
+          <span aria-hidden="true">{tt('‹', '›')}</span>
+        </a>
         {competitions.length === 0 ? <EmptyState icon="🏆" text={tt('لا بطولات مسندة إليك', 'No competitions assigned')} /> : (
           <div className="space-y-2">
             {competitions.map(c => (
