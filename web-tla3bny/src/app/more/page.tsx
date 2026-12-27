@@ -16,6 +16,17 @@ export default function MorePage() {
         sub={tt('البطولات والفرق واللاعبون الذين تتابعهم', 'Competitions, teams and players you follow')}
         chevron={chevron}
       />
+      {/* The guide is a plain static page (public/guide/), not a Next route, so it
+          is reached with a full page load (`external`) rather than client routing. */}
+      <MoreTile
+        href="/guide/"
+        external
+        emoji="🎬"
+        title={tt('شروحات مصورة', 'Step-by-step guides')}
+        sub={tt('إزاي تفتح حساب أكاديميتك، تضيف فرقك ولاعبينك، وتبعت التشكيلة',
+                'Open your academy account, add teams and players, send lineups')}
+        chevron={chevron}
+      />
       <MoreTile
         href="/contact"
         emoji="💬"
@@ -49,11 +60,12 @@ export default function MorePage() {
   );
 }
 
-function MoreTile({ href, emoji, title, sub, chevron }: {
-  href: string; emoji: string; title: string; sub: string; chevron: string;
+function MoreTile({ href, emoji, title, sub, chevron, external = false }: {
+  href: string; emoji: string; title: string; sub: string; chevron: string; external?: boolean;
 }) {
+  const Tag = external ? 'a' : Link;
   return (
-    <Link
+    <Tag
       href={href}
       className="flex items-center gap-3 bg-gradient-to-b from-cardBg to-cardBg2 border border-bdr rounded-xl px-4 py-3.5 transition-all hover:border-aqua/30 active:opacity-80"
     >
@@ -65,6 +77,6 @@ function MoreTile({ href, emoji, title, sub, chevron }: {
         <span className="block text-hint text-xs mt-0.5">{sub}</span>
       </span>
       <span className="text-hint text-lg">{chevron}</span>
-    </Link>
+    </Tag>
   );
 }
