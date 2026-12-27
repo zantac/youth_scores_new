@@ -149,6 +149,13 @@ function AcademyDashboard({ token, refresh }: { token: string; refresh: () => Pr
 
   return (
     <div className="space-y-4">
+      {/* Static page (public/guide/), so a plain link with a full page load. */}
+      <a href="/guide/"
+        className="flex items-center gap-2 bg-aqua/[0.06] border border-aqua/30 rounded-xl px-3 py-2 text-xs font-bold text-aqua hover:bg-aqua/10 transition-colors">
+        <span aria-hidden="true">🎬</span>
+        <span className="flex-1">{tt('شروحات مصورة: إزاي تضيف فرقك ولاعبينك وتشترك في البطولات', 'Step-by-step guides: add your teams and players, join competitions')}</span>
+        <span aria-hidden="true">{tt('‹', '›')}</span>
+      </a>
       <div className="flex items-center gap-1 border-b border-bdr overflow-x-auto no-scrollbar">
         {tabs.map(t => (
           <button key={t.key} onClick={() => selectTab(t.key)}

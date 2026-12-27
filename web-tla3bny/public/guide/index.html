@@ -1,0 +1,1329 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>شرح تلاعبني — خطوة بخطوة</title>
+<meta name="description" content="شرح تلاعبني للأكاديميات خطوة بخطوة: فتح الحساب، ملف الأكاديمية، الفرق، طلب الاشتراك في بطولة، اللاعبين وأوراقهم، الجهاز الفني، وتشكيلة المباراة." />
+<meta name="theme-color" content="#070B14" />
+<link rel="icon" href="/favicon.png" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="تلاعبني" />
+<meta property="og:title" content="شرح تلاعبني — خطوة بخطوة" />
+<meta property="og:description" content="اتعلّم تفتح حساب أكاديميتك، تضيف فرقك ولاعبينك، تشترك في بطولة، وتبعت التشكيلة — بالصور المتحركة." />
+<meta property="og:image" content="/banner.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<!-- A plain static page (not a Next route): the tutorials are data played by the
+     small engine at the bottom, the same one the ClubHub guide uses. Labels and
+     screens follow web-tla3bny (register, dashboard, TeamManage,
+     CompetitionRegistration, SubCompetitionAbout, LineupBuilder) — when one of
+     those changes visibly, update the matching tutorial here. -->
+<style>
+:root{
+  --bg:#070B14; --surf:#101B2F; --surf2:#16233C; --line:#222E42;
+  --text:#EAF2FF; --text2:#8FB8D8; --muted:#8595B5; --acc:#1EE0FF; --on-acc:#04121A;
+  --gold:#FFC24B; --win:#2FD996; --loss:#FF5D6E;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Cairo',system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden;
+  background-image:radial-gradient(900px 480px at 15% -8%,rgba(30,224,255,.10),transparent 60%),radial-gradient(760px 440px at 92% 2%,rgba(255,194,75,.06),transparent 58%);background-repeat:no-repeat}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:0 22px}
+
+/* nav */
+nav{position:sticky;top:0;z-index:20;background:rgba(7,11,20,.88);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.nav-in{display:flex;align-items:center;justify-content:space-between;height:62px;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:20px}
+.brand img{width:36px;height:36px;border-radius:11px;flex:none}
+.links{display:flex;align-items:center;gap:12px;font-weight:700;color:var(--muted);font-size:15px}
+.lang{border:1px solid rgba(30,224,255,.4);border-radius:10px;padding:4px 11px;font-weight:800;color:var(--acc);background:var(--surf);font-size:13px;cursor:pointer}
+.btn{display:inline-flex;align-items:center;gap:8px;border-radius:12px;font-weight:800;font-size:14.5px;padding:8px 16px;border:1px solid transparent;white-space:nowrap;cursor:pointer}
+.btn-g{background:linear-gradient(to left,var(--acc),rgba(30,224,255,.85));color:var(--on-acc)}
+.home{border:1px solid var(--line);border-radius:12px;padding:6px 12px;color:var(--text);white-space:nowrap;background:var(--surf)}
+@media(max-width:600px){.links{gap:7px;font-size:13.5px}.btn{padding:7px 11px;font-size:13px}.home{padding:6px 9px}.lang{padding:4px 9px}}
+@media(max-width:420px){.brand>span{display:none}}
+
+/* header */
+.top{padding:44px 0 22px;text-align:center}
+.top h1{font-size:42px;font-weight:900;line-height:1.25}
+.top h1 em{font-style:normal;color:var(--acc)}
+.top p{color:var(--muted);font-size:17.5px;max-width:660px;margin:10px auto 0}
+.cats{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:22px}
+.cat{background:var(--surf);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:9px 18px;font-weight:900;font-size:15px;cursor:pointer}
+.cat.on{background:var(--acc);color:var(--on-acc);border-color:transparent}
+.cat[disabled]{opacity:.55;cursor:default}
+.cat small{font-size:11px;font-weight:700;opacity:.85}
+
+/* the order an academy goes through, each stop opens its tutorial */
+.road{margin:22px auto 0;max-width:980px;background:linear-gradient(to bottom,var(--surf),var(--surf2));border:1px solid var(--line);border-radius:18px;padding:12px 14px;text-align:start}
+.road h3{font-size:14px;font-weight:900;color:var(--gold);margin-bottom:8px}
+.road ol{list-style:none;display:flex;flex-wrap:wrap;gap:6px;counter-reset:rd}
+.road li{counter-increment:rd;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800;color:var(--text2);background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:999px;padding:4px 10px 4px 6px;cursor:pointer}
+html[dir="ltr"] .road li{padding:4px 6px 4px 10px}
+.road li::before{content:counter(rd);width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:rgba(30,224,255,.14);color:var(--acc);font-size:11.5px;font-weight:900;flex:none}
+.road li.wt{color:var(--gold);border-style:dashed;cursor:default}
+.road li.wt::before{background:rgba(255,194,75,.14);color:var(--gold)}
+.road li:not(.wt):hover{border-color:rgba(30,224,255,.5);color:var(--text)}
+@media(max-width:900px){.road ol{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.road ol::-webkit-scrollbar{display:none}.road li{flex:none}}
+
+/* tutorial picker */
+.pick{display:block;margin:20px 0 8px}
+.pick[hidden]{display:none}
+.grps{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.grp{display:inline-flex;align-items:center;gap:6px;background:var(--surf);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:8px 14px;font-weight:800;font-size:14px;cursor:pointer;transition:.2s}
+.grp i{font-style:normal;font-size:16px}
+.grp small{font-size:11px;font-weight:900;background:rgba(255,255,255,.08);border-radius:999px;padding:1px 7px;color:var(--muted)}
+.grp.on{background:rgba(30,224,255,.12);border-color:rgba(30,224,255,.7)}
+.grp.on small{background:var(--acc);color:var(--on-acc)}
+.gpanel{display:none;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:18px;background:rgba(255,255,255,.02)}
+.gpanel.on{display:grid}
+.pk{background:var(--surf);border:1px solid var(--line);border-radius:16px;padding:9px 6px;text-align:center;cursor:pointer;color:var(--text);transition:.2s}
+.pk i{display:block;font-style:normal;font-size:21px;margin-bottom:2px}
+.pk b{display:block;font-size:13.5px;font-weight:800;line-height:1.35}
+.pk.on{background:rgba(30,224,255,.10);border-color:rgba(30,224,255,.6)}
+@media(max-width:900px){.grps{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;margin:0 -16px;padding-inline:16px}.grps::-webkit-scrollbar{display:none}.grp{flex:none;padding:7px 11px;font-size:13px}
+  .gpanel{grid-template-columns:repeat(3,minmax(0,1fr));padding:8px;gap:6px}.pk{min-width:0;padding:8px 4px}.pk b{font-size:12.5px;overflow-wrap:anywhere}.top h1{font-size:31px}.top p{font-size:15.5px}.top{padding:26px 0 10px}}
+
+/* player */
+.player{display:grid;grid-template-columns:1fr 340px;gap:48px;align-items:start;padding:24px 0 70px}
+section.player{display:none}section.player.on{display:grid}
+.steps-col h2{font-size:28px;font-weight:900;margin-bottom:4px}
+.steps-col .sub{color:var(--muted);margin-bottom:16px}
+.slist{list-style:none;display:grid;gap:8px;counter-reset:st;position:relative;max-height:470px;overflow-y:auto;padding-inline-end:6px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+.slist li{display:flex;gap:12px;align-items:flex-start;background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:11px 14px;cursor:pointer;font-weight:700;font-size:15.5px;transition:background .25s,border-color .25s}
+.slist li::before{counter-increment:st;content:counter(st);flex:0 0 28px;height:28px;border-radius:9px;display:grid;place-items:center;font-weight:900;font-size:14px;background:rgba(30,224,255,.12);color:var(--acc)}
+.slist li.on{background:rgba(30,224,255,.08);border-color:rgba(30,224,255,.55)}
+.slist li.on::before{background:var(--acc);color:var(--on-acc)}
+.slist li.done{color:var(--muted)}
+.slist li .tip,.pcap .pt .tip{display:block;font-size:13px;color:var(--muted);font-weight:600}
+.ctrl{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.cb{background:var(--surf2);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:8px 14px;font-weight:800;font-size:14px;cursor:pointer}
+.cb.pr{background:var(--acc);color:var(--on-acc);border-color:transparent}
+.note{margin-top:14px;font-size:13.5px;color:var(--muted);background:rgba(255,194,75,.06);border:1px solid rgba(255,194,75,.25);border-radius:12px;padding:9px 12px}
+.note b{color:var(--gold)}
+.pcap{width:320px;max-width:100%;margin:14px auto 0;background:var(--surf);border:1px solid rgba(30,224,255,.45);border-radius:16px;padding:10px 14px;min-height:74px}
+.pcap .pn{display:block;color:var(--acc);font-weight:900;font-size:13px}
+.pcap .pt{display:block;font-weight:800;font-size:15.5px;line-height:1.55}
+.snav{display:flex;align-items:center;gap:6px;width:320px;max-width:100%;margin:0 auto 10px}
+.snav .pp{flex:none;width:34px;height:34px;border-radius:50%;background:var(--acc);color:var(--on-acc);border:0;font-weight:900;font-size:14px;cursor:pointer}
+.snums{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;flex:1;padding:3px 2px}
+.snums::-webkit-scrollbar{display:none}
+.snums button{flex:none;width:30px;height:30px;border-radius:50%;border:1.5px solid var(--line);background:var(--surf);color:var(--muted);font-weight:900;font-size:13px;cursor:pointer;transition:background .2s,transform .2s}
+.snums button.done{background:rgba(30,224,255,.14);color:var(--acc);border-color:transparent}
+.snums button.on{background:var(--acc);color:var(--on-acc);border-color:var(--acc);transform:scale(1.12)}
+@media(max-width:900px){.player{grid-template-columns:1fr;gap:22px}.phone-col{order:-1;scroll-margin-top:72px}.slist{max-height:none;overflow:visible}
+  .pcap{margin-top:10px;padding:8px 12px;min-height:0}.pcap .pt{font-size:14.5px}}
+
+/* ---------- the phone: a dark-theme tla3bny ---------- */
+.pbox{margin:0 auto;position:relative;direction:ltr}
+.phone{position:relative;width:320px;height:640px;transform-origin:top left;direction:rtl;border-radius:44px;background:var(--bg);border:10px solid #1a2436;box-shadow:0 40px 80px rgba(0,0,0,.55),0 0 0 1px rgba(30,224,255,.08);overflow:hidden;color:var(--text);font-size:12px;line-height:1.5}
+html[dir="ltr"] .phone{direction:ltr}
+.scr{position:absolute;inset:0;background:var(--bg);display:none;flex-direction:column}
+.scr.on{display:flex}
+.tb{height:62px;padding:22px 10px 0;display:flex;align-items:center;justify-content:space-between;direction:ltr;border-bottom:1px solid var(--line);background:rgba(7,11,20,.95);flex:none}
+.tb .l{display:flex;gap:4px}
+.tb .l span{font-size:10px;border:1px solid var(--line);background:var(--surf);border-radius:7px;padding:2px 6px;line-height:1.4}
+.tb .l span:first-child{color:var(--acc);border-color:rgba(30,224,255,.4);font-weight:800}
+.tb .r{font-size:10.5px;font-weight:800;color:var(--acc);border:1px solid rgba(30,224,255,.4);border-radius:8px;padding:3px 10px;background:var(--surf)}
+.body{flex:1;overflow:hidden;padding:10px;position:relative}
+.sc{transition:transform .5s ease}
+.bnav{flex:none;display:flex;border-top:1px solid var(--line);background:var(--surf);padding:4px 0 10px}
+.bnav div{flex:1;display:flex;flex-direction:column;align-items:center;font-size:8.5px;color:var(--muted);gap:1px}
+.bnav div i{font-style:normal;font-size:15px}
+.bnav div.on{color:var(--acc);font-weight:800}
+.cd{background:linear-gradient(to bottom,var(--surf),var(--surf2));border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:8px}
+.cd.ac{border-color:rgba(30,224,255,.3);background:rgba(30,224,255,.04)}
+.ttl{font-weight:900;font-size:13px;margin-bottom:6px}
+.h1{font-weight:900;font-size:15px}
+.hint{font-size:9.5px;color:var(--muted);line-height:1.45;margin-top:2px}
+.teal{color:var(--text2)}
+.acc{color:var(--acc)}
+.row{display:flex;align-items:center;gap:8px}
+.row .grow{flex:1;min-width:0}
+.tabs{display:flex;border-bottom:1px solid var(--line);margin-bottom:8px;overflow:hidden;white-space:nowrap}
+.tabs span{padding:6px 8px;font-weight:800;font-size:11px;color:var(--text2);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs span.on{color:var(--acc);border-color:var(--acc)}
+.tabs.sm span{padding:5px 6px;font-size:10px}
+.fld{margin-top:7px}
+.fld label{display:block;font-size:10px;color:var(--text2);font-weight:800;margin-bottom:2px}
+.fld .v{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:5px 8px;min-height:27px;font-size:11.5px;font-weight:700;unicode-bidi:plaintext;text-align:start;white-space:pre-wrap;overflow-wrap:anywhere}
+.fld.ta .v{min-height:44px}
+.fld.sel .v{position:relative;padding-inline-end:18px}
+.fld.sel .v::after{content:"▾";position:absolute;inset-inline-end:7px;top:5px;color:var(--muted)}
+.fld .v:empty::before{content:attr(data-ph);color:var(--muted);font-weight:600}
+html[lang="en"] .fld .v[data-ph-en]:empty::before{content:attr(data-ph-en)}
+.fld.focus .v{border-color:var(--acc);box-shadow:0 0 0 2px rgba(30,224,255,.15)}
+.fld.focus .v::after{content:"";display:inline-block;width:1.5px;height:12px;background:var(--acc);vertical-align:-2px;margin-inline-start:1px;animation:blink 1s steps(1) infinite}
+.fld.sel.focus .v::after{content:"▾";width:auto;height:auto;background:none;animation:none}
+@keyframes blink{50%{opacity:0}}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.file{display:inline-flex;align-items:center;gap:6px;font-size:10px;color:var(--muted)}
+.file b{background:var(--surf2);color:var(--text2);border-radius:7px;padding:3px 8px;font-weight:800}
+.pbtn{display:block;text-align:center;background:linear-gradient(to left,var(--acc),rgba(30,224,255,.85));color:var(--on-acc);font-weight:900;font-size:12px;border-radius:10px;padding:7px 10px;margin-top:8px}
+.pbtn.in{display:inline-block;padding:5px 14px}
+.obtn{display:inline-block;font-size:10px;font-weight:800;color:var(--acc);border:1px solid rgba(30,224,255,.4);border-radius:8px;padding:3px 8px}
+.obtn.g{color:var(--win);border-color:rgba(47,217,150,.4)}
+.obtn.r{color:var(--loss);border-color:rgba(255,93,110,.4)}
+.lnk{color:var(--acc);font-weight:800}
+.av{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:12px;font-weight:900;background:rgba(30,224,255,.12);color:var(--acc)}
+.av.lg{width:44px;height:44px;border-radius:12px;font-size:20px}
+.crest{background:linear-gradient(135deg,#1EE0FF,#0b6f84);color:#04121A}
+.pill{font-size:9px;font-weight:800;border-radius:999px;padding:1px 7px;border:1px solid;white-space:nowrap}
+.pill.gold{color:var(--gold);background:rgba(255,194,75,.1);border-color:rgba(255,194,75,.3)}
+.pill.win{color:var(--win);background:rgba(47,217,150,.1);border-color:rgba(47,217,150,.3)}
+.pill.mut{color:var(--muted);background:rgba(133,149,181,.1);border-color:rgba(133,149,181,.3)}
+.pill.acc{color:var(--acc);background:rgba(30,224,255,.1);border-color:rgba(30,224,255,.3)}
+.ok{color:var(--win);font-weight:900;font-size:12px}
+.warn{font-size:9.5px;color:var(--gold);margin-top:4px}
+.ph{width:46px;height:46px;border-radius:9px;border:1px dashed var(--line);display:grid;place-items:center;color:var(--muted);font-size:17px;flex:none}
+.img{width:46px;height:46px;border-radius:9px;display:grid;place-items:center;font-size:20px;flex:none;border:1px solid var(--line)}
+.i1{background:linear-gradient(135deg,#1d6b3a,#2fb366)}.i2{background:linear-gradient(135deg,#123d6b,#2f7fd9)}.i3{background:linear-gradient(135deg,#6b4a12,#d99a2f)}
+.lrow{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(34,46,66,.6)}
+.lrow:first-of-type{border-top:0}
+.lrow b{display:block;font-size:11.5px}
+.lrow small{display:block;font-size:9.5px;color:var(--muted)}
+.ico{color:var(--muted);font-size:12px}
+.doc{display:flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:5px 7px;margin-top:5px;font-size:10.5px}
+.doc .grow{flex:1}
+.hero{display:flex;gap:10px;align-items:center}
+.hero .grow>span{display:block;margin-top:2px}
+.hero .grow>span.pill{display:inline-block}
+.hero .logo{width:58px;height:58px;border-radius:12px;display:grid;place-items:center;font-size:26px;background:rgba(30,224,255,.1);flex:none}
+.fee{font-weight:900;font-size:13px}
+.dl{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}
+.dl div{display:flex;justify-content:space-between;border-bottom:1px solid rgba(34,46,66,.6);padding-bottom:2px;font-size:9.5px}
+.dl dt{color:var(--text2);font-weight:800}
+.tm{display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin-top:5px}
+.mrow{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.mrow .t{flex:1;display:flex;align-items:center;gap:5px;font-weight:800;font-size:10.5px;min-width:0}
+.mrow .t:last-child{justify-content:flex-end}
+.mrow .sv{font-weight:900;color:var(--acc);font-size:11px;background:var(--bg);border-radius:7px;padding:2px 6px}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--surf2);border:1px solid var(--line);border-radius:999px;padding:1px 7px 1px 2px;font-size:9.5px;font-weight:800}
+html[dir="ltr"] .chip{padding:1px 2px 1px 7px}
+.chip .av{width:16px;height:16px;font-size:8px}
+.step2{display:flex;gap:3px;font-size:9px;font-weight:800}
+.step2 span{border:1px solid var(--line);border-radius:999px;padding:0 6px;color:var(--muted)}
+.step2 span.on{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
+/* pitch */
+.pitch{position:relative;height:300px;border-radius:12px;background:repeating-linear-gradient(to bottom,#13703f 0 30px,#16804a 30px 60px);border:2px solid rgba(255,255,255,.25);margin-top:6px;overflow:hidden}
+.pitch::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:2px solid rgba(255,255,255,.25)}
+.pitch::after{content:"";position:absolute;left:50%;top:50%;width:60px;height:60px;margin:-30px 0 0 -30px;border:2px solid rgba(255,255,255,.25);border-radius:50%}
+.slot{position:absolute;width:56px;margin-left:-28px;text-align:center;z-index:1;transform:translateY(-50%)}
+.slot i{display:grid;place-items:center;margin:0 auto;width:30px;height:30px;border-radius:50%;font-style:normal;font-weight:900;font-size:9px;background:rgba(0,0,0,.35);border:2px dashed rgba(255,255,255,.6);color:#fff}
+.slot span{display:block;font-size:8.5px;font-weight:800;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap}
+.slot .nm{display:none}
+.slot.is-on i{background:#fff;color:#0b5a32;border:2px solid var(--acc)}
+.slot.is-on .nm{display:block}.slot.is-on .cd2{display:none}
+/* sheet (bottom picker) */
+.ov{position:absolute;inset:0;z-index:6;background:rgba(0,0,0,.6);display:none;align-items:flex-end}
+.ov.is-on{display:flex}
+.ov.mid{align-items:center;padding:14px}
+.sheet{width:100%;background:linear-gradient(to bottom,var(--surf),var(--surf2));border:1px solid var(--line);border-radius:18px 18px 0 0;max-height:78%;display:flex;flex-direction:column;animation:up .3s ease;overflow:hidden}
+.ov.mid .sheet{border-radius:16px}
+.sheet .sh{padding:9px 12px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:6px;font-weight:900;font-size:12px;order:-2}
+.sheet .sl{padding:4px 8px 10px;overflow:hidden}
+.sheet .opt{display:flex;align-items:center;gap:8px;padding:6px 6px;border-radius:9px;font-weight:800;font-size:11px}
+.sheet .opt small{display:block;color:var(--muted);font-weight:600;font-size:9px}
+.sheet .opt .grow{flex:1}
+.sheet .opt.used{opacity:.45}
+.ck{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--muted);flex:none}
+.opt.is-on{background:rgba(30,224,255,.1)}
+.opt.is-on .ck{background:var(--acc);border-color:var(--acc);box-shadow:inset 0 0 0 3px var(--surf)}
+.cnt{order:-1;display:flex;align-items:center;justify-content:space-between;padding:6px 12px;border-bottom:1px solid var(--line);font-size:10.5px;font-weight:800;color:var(--muted)}
+.sl{counter-reset:pk}
+.sl .opt.is-on{counter-increment:pk}
+.cnt .n::before{content:counter(pk)}
+.done-b{background:linear-gradient(to left,var(--acc),rgba(30,224,255,.85));color:var(--on-acc);border-radius:8px;padding:2px 12px;font-weight:900;font-size:11px}
+@keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+/* show / hide by a step flag: .vis appears when its flag is on, .hid disappears */
+.vis[data-on]:not(.is-on){display:none!important}
+.hid[data-on].is-on{display:none!important}
+.vis.is-on{animation:pop .35s ease}
+@keyframes pop{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:none}}
+/* status that changes in place */
+.stx[data-on]:not(.is-on) .s-on{display:none}
+.stx[data-on].is-on .s-off{display:none}
+
+/* snackbar */
+.snack{position:absolute;left:12px;right:12px;bottom:58px;z-index:7;background:#0f5c43;border:1px solid rgba(47,217,150,.5);color:#eafff6;border-radius:12px;padding:9px 12px;font-weight:800;font-size:11.5px;transform:translateY(calc(100% + 80px));transition:transform .35s ease}
+.phone.snack-on .snack{transform:none}
+
+/* pointer */
+.cur{position:absolute;z-index:9;width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:50%;background:rgba(255,194,75,.32);border:2.5px solid var(--gold);left:50%;top:70%;
+  transition:left .7s cubic-bezier(.4,.1,.2,1),top .7s cubic-bezier(.4,.1,.2,1),opacity .3s;pointer-events:none;opacity:0}
+.cur.show{opacity:1}
+.cur.tap::after{content:"";position:absolute;inset:-12px;border-radius:50%;border:3px solid var(--gold);animation:ripple .55s ease-out forwards}
+@keyframes ripple{from{opacity:1;transform:scale(.4)}to{opacity:0;transform:scale(1.3)}}
+.hl{outline:2.5px solid rgba(255,194,75,.9);outline-offset:2px;border-radius:9px}
+@media(prefers-reduced-motion:reduce){.cur,.snack,.sc{transition:none}}
+
+footer{border-top:1px solid var(--line);padding:26px 0;color:var(--muted);font-size:14px}
+.foot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.foot a{color:var(--acc);font-weight:800}
+template{display:none}
+</style>
+</head>
+<body>
+<nav><div class="wrap nav-in">
+  <a class="brand" href="/"><img src="/icon.png" alt="" /><span data-en="tla3bny">تلاعبني</span></a>
+  <div class="links">
+    <a class="home" href="/" data-en="🏠 Home">🏠 الرئيسية</a>
+    <button type="button" class="lang" id="langBtn">EN</button>
+    <a class="btn btn-g" href="/register/" data-en="Register your academy">سجّل أكاديميتك</a>
+  </div>
+</div></nav>
+
+<header class="top"><div class="wrap">
+  <h1 data-en="Learn tla3bny <em>step by step</em>">اتعلّم تلاعبني <em>خطوة بخطوة</em></h1>
+  <p data-en="Animated guides for everything an academy does — from opening the account to the match lineup. Press play, or click any step.">شروحات بالصور المتحركة لكل حاجة بتعملها الأكاديمية — من فتح الحساب لحد تشكيلة المباراة. شغّل الشرح، أو اضغط على أي خطوة.</p>
+  <div class="cats" role="tablist">
+    <button type="button" class="cat on" role="tab" aria-selected="true" data-cat="acad" data-en="🏫 Academies">🏫 الأكاديميات</button>
+    <button type="button" class="cat" role="tab" disabled data-cat="org" data-en="🏆 Organizers <small>Coming soon</small>">🏆 المنظمون <small>قريبًا</small></button>
+  </div>
+
+  <div class="road">
+    <h3 data-en="The order every academy follows">الترتيب اللي بتمشي عليه أي أكاديمية</h3>
+    <ol>
+      <li data-go="register" data-en="Open an account">افتح حساب</li>
+      <li data-go="profile" data-en="Complete your page">كمّل صفحتك</li>
+      <li data-go="team" data-en="Add a team">ضيف فريق</li>
+      <li data-go="join" data-en="Request to join a competition">اطلب الاشتراك في بطولة</li>
+      <li class="wt" data-en="⏳ The organizer approves the team">⏳ المنظم يوافق على الفريق</li>
+      <li data-go="player" data-en="Add players">ضيف اللاعبين</li>
+      <li data-go="coach" data-en="Add the coaching staff">ضيف الجهاز الفني</li>
+      <li data-go="regplayer" data-en="Enter players with their papers">سجّل اللاعبين بأوراقهم</li>
+      <li class="wt" data-en="⏳ The organizer approves each player">⏳ المنظم يعتمد كل لاعب</li>
+      <li data-go="lineup" data-en="Send the match lineup">ابعت تشكيلة المباراة</li>
+    </ol>
+  </div>
+
+  <div class="pick" id="pick" data-cat="acad">
+    <div class="grps">
+      <button class="grp" data-g="a1"><i>🏫</i><span data-en="Account &amp; page">الحساب والصفحة</span><small>3</small></button>
+      <button class="grp" data-g="a2"><i>🏆</i><span data-en="Teams &amp; competitions">الفرق والبطولات</span><small>2</small></button>
+      <button class="grp" data-g="a3"><i>🧒</i><span data-en="Players &amp; staff">اللاعبون والجهاز</span><small>3</small></button>
+      <button class="grp" data-g="a4"><i>⚽</i><span data-en="Matches">المباريات</span><small>1</small></button>
+    </div>
+    <div class="gpanel" data-g="a1">
+      <button class="pk" data-tut="register"><i>🔑</i><b data-en="Open an academy account">فتح حساب أكاديمية</b></button>
+      <button class="pk" data-tut="profile"><i>✨</i><b data-en="Make your page a showcase">صفحتك دعاية لأكاديميتك</b></button>
+      <button class="pk" data-tut="staffbranch"><i>📍</i><b data-en="Managers &amp; branches">المسؤولون والفروع</b></button>
+    </div>
+    <div class="gpanel" data-g="a2">
+      <button class="pk" data-tut="team"><i>🛡️</i><b data-en="Add a team">إضافة فريق</b></button>
+      <button class="pk" data-tut="join"><i>📨</i><b data-en="Request to join a competition">طلب الاشتراك في بطولة</b></button>
+    </div>
+    <div class="gpanel" data-g="a3">
+      <button class="pk" data-tut="player"><i>🧒</i><b data-en="Add a player to the team">إضافة لاعب للفريق</b></button>
+      <button class="pk" data-tut="coach"><i>🧢</i><b data-en="Add the coaching staff">إضافة الجهاز الفني</b></button>
+      <button class="pk" data-tut="regplayer"><i>📄</i><b data-en="Enter a player with papers">تسجيل لاعب بأوراقه</b></button>
+    </div>
+    <div class="gpanel" data-g="a4">
+      <button class="pk" data-tut="lineup"><i>📋</i><b data-en="The match lineup">تشكيلة المباراة</b></button>
+    </div>
+  </div>
+</div></header>
+
+<main class="wrap">
+
+  <!-- ============ 1. register (app/register/page.tsx) ============ -->
+  <section class="player on" data-tut="register">
+    <div class="steps-col">
+      <h2 data-en="Open an academy account">فتح حساب أكاديمية</h2>
+      <p class="sub" data-en="Registration is open to any academy, and the account works right away — no waiting.">التسجيل متاح لأي أكاديمية، والحساب بيشتغل فورًا — من غير انتظار.</p>
+      <ol class="slist"></ol>
+      <div class="ctrl">
+        <button class="cb pr" data-act="play" data-en="⏸ Pause">⏸ إيقاف</button>
+        <button class="cb" data-act="prev" data-en="Previous">السابق</button>
+        <button class="cb" data-act="next" data-en="Next">التالي</button>
+        <button class="cb" data-act="restart" data-en="↺ From the start">↺ من الأول</button>
+      </div>
+      <p class="note" data-en="<b>The account is for academy owners only</b> — players and parents don’t need one to follow results.">⚠️ <b>الحساب لأصحاب الأكاديميات بس</b> — اللاعبين وأولياء الأمور مش محتاجين حساب عشان يتابعوا النتايج.</p>
+    </div>
+    <div class="phone-col">
+      <div class="phone" aria-hidden="true">
+        <div class="scr" data-scr="home">
+          <div data-inc="top-out"></div>
+          <div class="body">
+            <div class="cd"><div class="ttl" data-en="Today’s matches">مباريات النهارده</div>
+              <div class="mrow"><span class="t"><span class="av">ن</span><span data-en="Nile">النيل</span></span><span class="sv">2 - 1</span><span class="t"><span data-en="Delta">الدلتا</span><span class="av">د</span></span></div>
+              <div class="mrow" style="margin-top:6px"><span class="t"><span class="av">ف</span><span data-en="Pharaohs">الفراعنة</span></span><span class="sv">17:00</span><span class="t"><span data-en="Eagles">النسور</span><span class="av">ص</span></span></div>
+            </div>
+            <div class="cd"><div class="ttl" data-en="Latest news">آخر الأخبار</div><div class="hint" data-en="Cairo Youth League kicks off on Friday">انطلاق دوري القاهرة للناشئين يوم الجمعة</div></div>
+          </div>
+          <div data-inc="nav" data-act="home"></div>
+        </div>
+        <div class="scr" data-scr="login">
+          <div data-inc="top-out"></div>
+          <div class="body"><div style="text-align:center;margin:14px 0 10px"><div class="av lg crest" style="margin:0 auto">ت</div><div class="h1" style="margin-top:6px" data-en="Sign in">تسجيل الدخول</div></div>
+            <div class="cd">
+              <div class="fld"><label data-en="Username or email">اسم المستخدم أو البريد</label><div class="v"></div></div>
+              <div class="fld"><label data-en="Password">كلمة المرور</label><div class="v"></div></div>
+              <span class="pbtn" data-en="Sign in">دخول</span>
+            </div>
+            <div style="text-align:center;font-size:11px;color:var(--muted)"><span data-en="No account?">ليس لديك حساب؟</span> <span class="lnk" data-t="toreg" data-en="Register">سجّل أكاديميتك</span></div>
+            <div class="hint" style="text-align:center" data-en="Accounts are for academy owners only, not players.">إنشاء الحساب مخصّص لأصحاب الأكاديميات فقط، وليس للاعبين.</div>
+          </div>
+          <div data-inc="nav"></div>
+        </div>
+        <div class="scr" data-scr="reg">
+          <div data-inc="top-out"></div>
+          <div class="body"><div class="sc">
+            <div style="text-align:center"><div class="h1" data-en="Register academy">تسجيل أكاديمية</div><div class="hint" data-en="Open to any academy — your account works right away">التسجيل متاح لأي أكاديمية — حسابك يشتغل فورًا</div></div>
+            <div class="cd">
+              <div class="fld" data-f="name"><label data-en="Academy name">اسم الأكاديمية</label><div class="v"></div></div>
+              <div class="fld" data-f="name_en"><label data-en="Name in English (optional)">الاسم بالإنجليزية (اختياري)</label><div class="v"></div></div>
+              <div class="two">
+                <div class="fld" data-f="user"><label data-en="Username">اسم المستخدم</label><div class="v"></div></div>
+                <div class="fld" data-f="pass"><label data-en="Password">كلمة المرور</label><div class="v"></div></div>
+              </div>
+              <div class="hint" data-en="This username is what you sign in with — keep it.">اسم المستخدم ده اللي هتدخل بيه — احفظه.</div>
+              <div class="fld" data-f="phone"><label data-en="Phone *">الهاتف *</label><div class="v"></div></div>
+              <div class="fld" data-f="wa"><label data-en="WhatsApp">واتساب</label><div class="v"></div></div>
+              <div class="hint" data-en="The phone number is required — it is how an organizer reaches you.">الهاتف مطلوب — منظم البطولة بيتواصل بيه معاك.</div>
+              <div class="fld" data-f="fb"><label data-en="Facebook page">صفحة فيسبوك</label><div class="v"></div></div>
+              <div class="fld" data-f="email"><label data-en="Email (optional)">البريد الإلكتروني (اختياري)</label><div class="v"></div></div>
+              <div class="fld"><label data-en="Logo (optional)">الشعار (اختياري)</label>
+                <div class="row"><span class="file" data-t="logo"><b data-en="Choose file">اختيار ملف</b></span><span class="av crest vis" data-on="logo">★</span></div></div>
+              <div style="border-top:1px solid var(--line);margin-top:8px;padding-top:6px">
+                <div class="acc" style="font-weight:800;font-size:10.5px" data-en="Profile details (optional)">بيانات الملف (اختياري)</div>
+                <div class="fld" data-f="place"><label data-en="Training place">مكان التدريب</label><div class="v" data-ph="مثال: نادي الجزيرة، ملعب 2" data-ph-en="e.g. Gezira Club, Pitch 2"></div></div>
+                <div class="fld" data-f="addr"><label data-en="Address">العنوان</label><div class="v" data-ph="المدينة / الحي" data-ph-en="City / district"></div></div>
+                <div class="fld ta" data-f="about"><label data-en="About the academy">نبذة عن الأكاديمية</label><div class="v" data-ph="الفئات، سنوات الخبرة، الإنجازات…" data-ph-en="Age groups, years of experience, achievements…"></div></div>
+              </div>
+              <span class="pbtn" data-t="create" data-en="Create account">إنشاء الحساب</span>
+            </div>
+          </div></div>
+          <div data-inc="nav"></div>
+        </div>
+        <div class="scr" data-scr="dash">
+          <div data-inc="top-in"></div>
+          <div class="body">
+            <div class="tabs"><span class="on" data-en="Academy Info">معلومات الأكاديمية</span><span data-en="Teams">الفرق</span></div>
+            <div class="cd"><div class="row"><span class="av lg crest">★</span><span class="h1" data-en="Academy profile">ملف الأكاديمية</span></div>
+              <div class="fld"><label data-en="Name">الاسم</label><div class="v" data-v="name"></div></div>
+              <div class="fld"><label data-en="Phone">الهاتف</label><div class="v" data-v="phone"></div></div>
+            </div>
+            <div class="cd"><div class="ttl" data-en="Sign-in details">بيانات الدخول</div><div class="fld"><label data-en="Username">اسم المستخدم</label><div class="v" data-v="user"></div></div></div>
+          </div>
+          <div data-inc="nav"></div>
+        </div>
+        <div class="snack"></div><div class="cur"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 2. profile (dashboard ProfileEditor + app/academy/page.tsx) ============ -->
+  <section class="player" data-tut="profile">
+    <div class="steps-col">
+      <h2 data-en="Make your page a showcase">صفحتك دعاية لأكاديميتك</h2>
+      <p class="sub" data-en="Every academy has a public page that parents and other clubs open. The more you fill in, the better it looks.">كل أكاديمية ليها صفحة عامة بيفتحها أولياء الأمور والأندية التانية. كل ما تكمّل بياناتها، شكلها بيبقى أحلى.</p>
+      <ol class="slist"></ol>
+      <div class="ctrl">
+        <button class="cb pr" data-act="play" data-en="⏸ Pause">⏸ إيقاف</button>
+        <button class="cb" data-act="prev" data-en="Previous">السابق</button>
+        <button class="cb" data-act="next" data-en="Next">التالي</button>
+        <button class="cb" data-act="restart" data-en="↺ From the start">↺ من الأول</button>
+      </div>
+      <p class="note" data-en="<b>Tip:</b> a clear logo, three good photos and a short “about” make the biggest difference.">💡 <b>نصيحة:</b> شعار واضح، و٣ صور حلوة، ونبذة قصيرة — دول اللي بيفرقوا في شكل الصفحة.</p>
+    </div>
+    <div class="phone-col">
+      <div class="phone" aria-hidden="true">
+        <div class="scr" data-scr="home">
+          <div data-inc="top-in"></div>
+          <div class="body"><div class="cd"><div class="ttl" data-en="Today’s matches">مباريات النهارده</div>
+            <div class="mrow"><span class="t"><span class="av">ن</span><span data-en="Nile">النيل</span></span><span class="sv">2 - 1</span><span class="t"><span data-en="Delta">الدلتا</span><span class="av">د</span></span></div></div></div>
+          <div data-inc="nav" data-act="home"></div>
+        </div>
+        <div class="scr" data-scr="dash">
+          <div data-inc="top-in"></div>
+          <div class="body"><div class="sc">
+            <div class="tabs"><span class="on" data-t="tinfo" data-en="Academy Info">معلومات الأكاديمية</span><span data-en="Teams">الفرق</span></div>
+            <div class="cd">
+              <div class="row"><span class="av lg"><span class="hid" data-on="logo">🏫</span><span class="vis" data-on="logo" style="font-size:22px">★</span></span><span class="h1" data-en="Academy profile">ملف الأكاديمية</span></div>
+              <div class="fld"><label data-en="Name">الاسم</label><div class="v" data-en="Stars Academy">أكاديمية النجوم</div></div>
+              <div class="fld"><label data-en="Phone">الهاتف</label><div class="v">01012345678</div></div>
+              <div class="fld" data-f="wa"><label data-en="WhatsApp">واتساب</label><div class="v"></div></div>
+              <div class="fld" data-f="fb"><label data-en="Facebook">فيسبوك</label><div class="v"></div></div>
+              <div class="fld ta" data-f="about"><label data-en="About the academy">نبذة عن الأكاديمية</label><div class="v"></div></div>
+              <div class="fld"><label data-en="Academy photos (up to 3)">صور الأكاديمية (حتى 3)</label>
+                <div class="row"><span class="img i1 vis" data-on="p1">🏟️</span><span class="img i2 vis" data-on="p2">⚽</span><span class="img i3 vis" data-on="p3">🏆</span><span class="ph hid" data-on="p3" data-t="addph">+</span></div></div>
+              <div class="row" style="margin-top:8px"><span class="file" data-t="logo"><span data-en="Logo:">الشعار:</span><b data-en="Choose file">اختيار ملف</b></span><span class="grow"></span><span class="pbtn in" data-t="save" data-en="Save">حفظ</span><span class="ok vis" data-on="saved">✓</span></div>
+            </div>
+          </div></div>
+          <div data-inc="nav"></div>
+        </div>
+        <div class="scr" data-scr="list">
+          <div data-inc="top-in"></div>
+          <div class="body">
+            <div class="h1" style="margin-bottom:8px" data-en="Academies">الأكاديميات</div>
+            <div class="cd row" data-t="mine"><span class="av lg crest">★</span><span class="grow"><b data-en="Stars Academy">أكاديمية النجوم</b><span class="hint" style="display:block" data-en="📍 Nasr City · 2 teams">📍 مدينة نصر · 2 فريق</span></span><span class="acc">‹</span></div>
+            <div class="cd row"><span class="av lg">🏫</span><span class="grow"><b data-en="Nile Academy">أكاديمية النيل</b><span class="hint" style="display:block" data-en="📍 Maadi · 3 teams">📍 المعادي · 3 فريق</span></span><span class="acc">‹</span></div>
+            <div class="cd row"><span class="av lg">🏫</span><span class="grow"><b data-en="Pharaohs Academy">أكاديمية الفراعنة</b><span class="hint" style="display:block" data-en="📍 Giza · 1 team">📍 الجيزة · 1 فريق</span></span><span class="acc">‹</span></div>
+          </div>
+          <div data-inc="nav" data-act="acad"></div>
+        </div>
+        <div class="scr" data-scr="page">
+          <div data-inc="top-in"></div>
+          <div class="body"><div class="sc">
+            <div class="cd"><div class="hero"><span class="logo crest">★</span><span class="grow"><span class="h1" style="display:block" data-en="Stars Academy">أكاديمية النجوم</span><span class="hint" data-en="📍 Nasr City branch">📍 فرع مدينة نصر</span><span class="acc" style="display:block;font-size:10px;font-weight:800" data-en="2 teams">2 فريق</span></span></div>
+              <div class="teal" style="font-size:10.5px;margin-top:6px" data-v="about"></div>
+              <div class="row" style="margin-top:8px"><span class="obtn g" data-en="💬 Chat on WhatsApp">💬 تواصل واتساب</span><span class="obtn" data-en="Facebook">فيسبوك</span></div>
+            </div>
+            <div class="cd"><div class="ttl" data-en="Teams">الفرق</div><div class="lrow"><span class="av">⚽</span><b class="grow" data-en="Stars Academy 2014">أكاديمية النجوم 2014</b></div><div class="lrow"><span class="av">⚽</span><b class="grow" data-en="Stars Academy 2015">أكاديمية النجوم 2015</b></div></div>
+            <div class="cd"><div class="ttl" data-en="Photos">صور</div><div class="row"><span class="img i1" style="width:80px;height:60px">🏟️</span><span class="img i2" style="width:80px;height:60px">⚽</span><span class="img i3" style="width:80px;height:60px">🏆</span></div></div>
+          </div></div>
+          <div data-inc="nav" data-act="acad"></div>
+        </div>
+        <div class="snack"></div><div class="cur"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 3. managers & branches (ManagersEditor, BranchesEditor) ============ -->
+  <section class="player" data-tut="staffbranch">
+    <div class="steps-col">
+      <h2 data-en="Managers &amp; branches">المسؤولون والفروع</h2>
+      <p class="sub" data-en="Show who runs the academy and where you train — both appear on your public page.">ورّي مين اللي بيدير الأكاديمية، وأماكن التمرين — الاتنين بيظهروا في صفحتك العامة.</p>
+      <ol class="slist"></ol>
+      <div class="ctrl">
+        <button class="cb pr" data-act="play" data-en="⏸ Pause">⏸ إيقاف</button>
+        <button class="cb" data-act="prev" data-en="Previous">السابق</button>
+        <button class="cb" data-act="next" data-en="Next">التالي</button>
+        <button class="cb" data-act="restart" data-en="↺ From the start">↺ من الأول</button>
+      </div>
+      <p class="note" data-en="Each one has ✎ to edit and 🗑 to delete.">كل مسؤول وكل فرع جنبه ✎ للتعديل و🗑 للحذف.</p>
+    </div>
+    <div class="phone-col">
+      <div class="phone" aria-hidden="true">
+        <div class="scr" data-scr="dash">
+          <div data-inc="top-in"></div>
+          <div class="body"><div class="sc">
+            <div class="tabs"><span class="on" data-en="Academy Info">معلومات الأكاديمية</span><span data-en="Teams">الفرق</span></div>
+            <div class="cd"><div class="row"><span class="av lg crest">★</span><span class="h1" data-en="Academy profile">ملف الأكاديمية</span></div><div class="fld"><label data-en="Name">الاسم</label><div class="v" data-en="Stars Academy">أكاديمية النجوم</div></div></div>
+            <div class="cd"><div class="ttl" data-en="Sign-in details">بيانات الدخول</div><div class="fld"><label data-en="Username">اسم المستخدم</label><div class="v">stars.academy</div></div></div>
+            <div class="cd">
+              <div class="ttl" data-en="Managers">المسؤولون</div>
+              <div class="lrow vis" data-on="m1"><span class="av">م</span><span class="grow"><b><span data-v="m1n"></span> <span class="teal" style="font-weight:600" data-v="m1r"></span></b></span><span class="ico">✎ 🗑</span></div>
+              <div class="fld" data-f="mname"><div class="v" data-ph="الاسم" data-ph-en="Name"></div></div>
+              <div class="fld" data-f="mrole"><div class="v" data-ph="الوظيفة" data-ph-en="Role"></div></div>
+              <div class="fld" data-f="mphone"><div class="v" data-ph="الهاتف" data-ph-en="Phone"></div></div>
+              <div class="row" style="margin-top:6px"><span class="av"><span class="hid" data-on="mph">؟</span><span class="vis" data-on="mph">🙂</span></span><span class="file" data-t="mphoto"><span class="teal" style="font-weight:800" data-en="Manager photo">صورة المسؤول</span><b data-en="Choose">اختيار</b></span></div>
+              <div class="hint" data-en="Head-and-shoulders photo — the face must be clearly visible.">صورة للرأس وجزء من الكتفين، والوجه ظاهر بوضوح.</div>
+              <span class="pbtn in" data-t="madd" data-en="Add manager">إضافة مسؤول</span>
+            </div>
+            <div class="cd">
+              <div class="ttl" data-en="Branches">الفروع</div>
+              <div class="hint" data-en="Add your academy branches and their locations to show on your page.">أضِف فروع أكاديميتك وأماكنها لتظهر في صفحتك.</div>
+              <div class="lrow vis" data-on="b1"><span class="grow"><b>📍 <span data-v="b1n"></span> <span class="teal" style="font-weight:600">· <span data-v="b1g"></span></span></b><small data-v="b1a"></small></span><span class="ico">✎ 🗑</span></div>
+              <div class="fld" data-f="bname"><div class="v" data-ph="اسم الفرع" data-ph-en="Branch name"></div></div>
+              <div class="fld sel" data-f="gov" data-t="gov"><div class="v" data-ph="المحافظة" data-ph-en="Governorate"></div></div>
+              <div class="fld" data-f="bphone"><div class="v" data-ph="الهاتف" data-ph-en="Phone"></div></div>
+              <div class="fld" data-f="baddr"><div class="v" data-ph="العنوان" data-ph-en="Address"></div></div>
+              <div class="fld" data-f="bmap"><div class="v" data-ph="رابط الخريطة" data-ph-en="Map link"></div></div>
+              <span class="pbtn in" data-t="badd" data-en="Add branch">إضافة فرع</span>
+            </div>
+          </div></div>
+          <div data-inc="nav"></div>
+          <div class="ov" data-on="govs"><div class="sheet"><div class="sh" data-en="Governorate">المحافظة</div><div class="sl">
+            <div class="opt" data-en="Alexandria">الإسكندرية</div><div class="opt is-sel" data-t="cairo" data-en="Cairo">القاهرة</div><div class="opt" data-en="Giza">الجيزة</div><div class="opt" data-en="Qalyubia">القليوبية</div><div class="opt" data-en="Dakahlia">الدقهلية</div></div></div></div>
+        </div>
+        <div class="snack"></div><div class="cur"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 4. add a team (dashboard AddTeam + TeamCard) ============ -->
+  <section class="player" data-tut="team">
+    <div class="steps-col">
+      <h2 data-en="Add a team">إضافة فريق</h2>
+      <p class="sub" data-en="A team holds all your players of one age (for example born 2014). Add one for every age you play.">الفريق بيضم كل لاعبينك من سن واحد (مثلًا مواليد 2014). ضيف فريق لكل سن بتلعب بيه.</p>
+      <ol class="slist"></ol>
+      <div class="ctrl">
+        <button class="cb pr" data-act="play" data-en="⏸ Pause">⏸ إيقاف</button>
+        <button class="cb" data-act="prev" data-en="Previous">السابق</button>
+        <button class="cb" data-act="next" data-en="Next">التالي</button>
+        <button class="cb" data-act="restart" data-en="↺ From the start">↺ من الأول</button>
+      </div>
+      <p class="note" data-en="Splitting into classes (A/B) is decided by each competition when you subscribe — not on the team.">التقسيم لمجموعات (أ/ب) بتحدده كل بطولة وقت الاشتراك — مش الفريق.</p>
+    </div>
+    <div class="phone-col">
+      <div class="phone" aria-hidden="true">
+        <div class="scr" data-scr="info">
+          <div data-inc="top-in"></div>
+          <div class="body">
+            <div class="tabs"><span class="on" data-en="Academy Info">معلومات الأكاديمية</span><span data-t="tteams" data-en="Teams">الفرق</span></div>
+            <div class="cd"><div class="row"><span class="av lg crest">★</span><span class="h1" data-en="Academy profile">ملف الأكاديمية</span></div><div class="fld"><label data-en="Name">الاسم</label><div class="v" data-en="Stars Academy">أكاديمية النجوم</div></div></div>
+          </div>
+          <div data-inc="nav"></div>
+        </div>
+        <div class="scr" data-scr="teams">
+          <div data-inc="top-in"></div>
+          <div class="body"><div class="sc">
+            <div class="tabs"><span data-en="Academy Info">معلومات الأكاديمية</span><span class="on" data-en="Teams">الفرق</span></div>
+            <div class="cd">
+              <div class="fld sel" data-f="age" data-t="age"><label data-en="Age">الفئة</label><div class="v" data-ph="—"></div></div>
+              <div class="hint" data-en="A team is a container for all your players of this age. Splitting into classes (A/B) is decided by each competition when you subscribe — not on the team.">الفريق وعاء لكل لاعبي هذه الفئة. القسمة إلى مجموعات (أ/ب) تحدّدها كل بطولة عند الاشتراك، لا الفريق.</div>
+              <div class="row" style="align-items:flex-start;margin-top:6px">
+                <div><div class="fld" style="margin-top:0"><label data-en="Team photo">صورة الفريق</label></div><span class="ph hid" data-on="tph" data-t="tphoto">+</span><span class="img i2 vis" data-on="tph">🛡️</span></div>
+                <div class="grow"><div class="fld ta" data-f="tdesc" style="margin-top:0"><label data-en="Short description">نبذة عن الفريق</label><div class="v" data-ph="نبذة قصيرة…" data-ph-en="Short blurb…"></div></div></div>
+              </div>
+              <span class="pbtn" data-t="tadd" data-en="Add team">إضافة فريق</span>
+            </div>
+            <div class="hint hid" data-on="t1" style="text-align:center;padding:8px" data-en="No teams yet">لا فرق بعد</div>
+            <div class="cd vis" data-on="t1">
+              <div class="row"><span class="ico">▸</span><b class="grow acc" style="font-size:11.5px"><span class="hid" data-on="tn">أكاديمية النجوم 2014</span><span class="vis" data-on="tn" data-v="tname"></span></b><span class="acc" data-t="tedit">✎</span><span class="lnk" style="font-size:9.5px" data-t="tacc" data-en="Manager login">حساب مدير الفريق</span><span class="ico">🗑</span></div>
+              <div class="vis" data-on="ted" style="border-top:1px solid var(--line);margin-top:6px;padding-top:4px">
+                <div class="fld" data-f="tname"><label data-en="Team name">اسم الفريق</label><div class="v" data-ph="أكاديمية النجوم 2014" data-ph-en="Stars Academy 2014"></div></div>
+                <div class="hint" data-en="Leave blank to keep the automatic name (academy + age). Set a distinct name when you have two teams in the same age — e.g. “Red” and “Blue”.">اتركه فاضي علشان يبقى الاسم التلقائي (الأكاديمية + الفئة). حطّ اسم مميّز لو عندك فريقين في نفس الفئة، زي «أحمر» و«أزرق».</div>
+                <span class="pbtn in" data-t="tsave" data-en="Save">حفظ</span>
+              </div>
+              <div class="vis" data-on="ta" style="margin-top:6px">
+                <div class="hint" data-en="Create a username and password and hand them to the team manager.">اعمل اسم مستخدم وكلمة مرور وسلّمهم لمدير الفريق.</div>
+                <div class="two"><div class="fld" data-f="tu"><div class="v" data-ph="اسم المستخدم" data-ph-en="Username"></div></div><div class="fld" data-f="tp"><div class="v" data-ph="كلمة المرور" data-ph-en="Password"></div></div></div>
+                <span class="pbtn in" data-t="accsave" data-en="Save">حفظ</span>
+              </div>
+            </div>
+          </div></div>
+          <div data-inc="nav"></div>
+          <div class="ov" data-on="ages"><div class="sheet"><div class="sh" data-en="Age">الفئة</div><div class="sl">
+            <div class="opt">2012</div><div class="opt">2013</div><div class="opt" data-t="a2014">2014</div><div class="opt">2015</div><div class="opt">2016</div></div></div></div>
+        </div>
+        <div class="snack"></div><div class="cur"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 5. request to join (competitions page + SubCompetitionAbout) ============ -->
+  <section class="player" data-tut="join">
+    <div class="steps-col">
+      <h2 data-en="Request to join a competition">طلب الاشتراك في بطولة</h2>
+      <p class="sub" data-en="Find the competition, open the age that fits your team, read its rules and papers, then send the request.">دوّر على البطولة، افتح المنافسة اللي بسن فريقك، اقرا قوانينها وأوراقها، وابعت الطلب.</p>
+      <ol class="slist"></ol>
+      <div class="ctrl">
+        <button class="cb pr" data-act="play" data-en="⏸ Pause">⏸ إيقاف</button>
+        <button class="cb" data-act="prev" data-en="Previous">السابق</button>
+        <button class="cb" data-act="next" data-en="Next">التالي</button>
+        <button class="cb" data-act="restart" data-en="↺ From the start">↺ من الأول</button>
+      </div>
+      <p class="note" data-en="<b>No players or staff until approval:</b> the “Add player” and “Add staff” buttons appear once the organizer approves your team.">⚠️ <b>مفيش لاعبين ولا جهاز قبل الموافقة:</b> زراير «إضافة لاعب» و«إضافة للجهاز» بتظهر بعد ما المنظم يوافق على فريقك.</p>
+    </div>
+    <div class="phone-col">
+      <div class="phone" aria-hidden="true">
+        <div class="scr" data-scr="home">
+          <div data-inc="top-in"></div>
+          <div class="body"><div class="cd"><div class="ttl" data-en="Today’s matches">مباريات النهارده</div>
+            <div class="mrow"><span class="t"><span class="av">ن</span><span data-en="Nile">النيل</span></span><span class="sv">2 - 1</span><span class="t"><span data-en="Delta">الدلتا</span><span class="av">د</span></span></div></div></div>
+          <div data-inc="nav" data-act="home"></div>
+        </div>
+        <div class="scr" data-scr="comps">
+          <div data-inc="top-in"></div>
+          <div class="body">
+            <div class="h1" style="margin-bottom:8px" data-en="Competitions">البطولات</div>
+            <div class="cd"><div class="row"><span class="grow"><b class="acc">2026/2027</b><span class="hint" style="display:block" data-en="2 competitions">2 بطولة</span></span><span class="pill win" data-en="● Live">● جارية</span><span class="acc">▲</span></div>
+              <div class="tm" data-t="comp"><span class="av lg">🏆</span><span class="grow"><b data-en="Cairo Youth League">دوري القاهرة للناشئين</b><span class="hint" style="display:block" data-en="4 ages">4 فئات</span></span></div>
+              <div class="tm"><span class="av lg">🏆</span><span class="grow"><b data-en="Winter Cup">كأس الشتاء</b><span class="hint" style="display:block" data-en="2 ages">2 فئات</span></span></div>
+            </div>
+          </div>
+          <div data-inc="nav" data-act="comps"></div>
+        </div>
+        <div class="scr" data-scr="comp">
+          <div data-inc="top-in"></div>
+          <div class="body">
+            <div class="cd"><div class="hero"><span class="logo">🏆</span><span class="grow"><span class="h1" data-en="Cairo Youth League">دوري القاهرة للناشئين</span><span class="hint" style="display:block">2026/2027</span></span></div></div>
+            <div class="tabs"><span class="stx" data-on="subs"><span class="s-off acc" data-en="About">عن البطولة</span><span class="s-on" data-en="About">عن البطولة</span></span><span class="stx" data-on="subs" data-t="tsubs"><span class="s-off" data-en="Competitions">المنافسات</span><span class="s-on acc" data-en="Competitions">المنافسات</span></span><span data-en="News">الأخبار</span></div>
+            <div class="vis" data-on="subs">
+              <div class="cd row"><span class="av lg">🏆</span><span class="grow"><b data-en="Premier League">الدوري الممتاز</b><span class="hint" style="display:block" data-en="4 ages">4 فئات</span></span><span class="acc">▲</span></div>
+              <div class="cd" style="padding:0 10px;margin-top:-6px">
+                <div class="lrow"><span class="grow">2013</span><span class="acc">‹</span></div>
+                <div class="lrow" data-t="c14"><span class="grow">2014</span><span class="acc">‹</span></div>
+                <div class="lrow"><span class="grow">2015</span><span class="acc">‹</span></div>
+                <div class="lrow"><span class="grow">2016</span><span class="acc">‹</span></div>
+              </div>
+            </div>
+            <div class="hid" data-on="subs"><div class="cd"><div class="ttl" data-en="About this competition">عن البطولة</div><div class="hint" data-en="The league for Cairo academies, every Friday.">دوري أكاديميات القاهرة، كل جمعة.</div></div></div>
+          </div>
+          <div data-inc="nav" data-act="comps"></div>
+        </div>
+        <div class="scr" data-scr="sub">
+          <div data-inc="top-in"></div>
+          <div class="body"><div class="sc">
+            <div class="cd"><div class="hero"><span class="logo">🏆</span><span class="grow"><span class="h1" style="display:block" data-en="Premier League">الدوري الممتاز</span><span class="pill acc">2014</span></span></div></div>
+            <div class="tabs sm"><span class="on" data-en="About">عن المنافسة</span><span data-en="Matches">المباريات</span><span data-en="Table">الترتيب</span><span data-en="Stats">الإحصائيات</span></div>
+            <div class="cd ac">
+              <div class="row"><span class="grow"><b class="acc" data-en="💳 Subscription">💳 الاشتراك</b><span class="hint" style="display:block" data-en="Visible to academies only">تظهر للأكاديميات فقط</span></span><span class="fee" data-en="1,500 EGP / team">1,500 ج.م / لكل فريق</span></div>
+              <span class="pbtn hid" data-on="pick" data-t="req" data-en="Request to join">طلب الاشتراك</span>
+              <div class="vis" data-on="pick"><div class="hid" data-on="sent">
+                <div class="teal" style="font-weight:800;font-size:10.5px;margin-top:6px" data-en="Choose the team to enter">اختر الفريق المشترك</div>
+                <div class="tm" data-t="myteam"><span class="av">⚽</span><span class="grow"><b data-en="Stars Academy 2014">أكاديمية النجوم 2014</b><small class="hint" style="display:block">2014</small></span><span class="acc" style="font-size:16px">＋</span></div>
+                <div class="hint" data-en="Cancel">إلغاء</div>
+              </div></div>
+              <div class="ok vis" data-on="sent" style="margin-top:6px;font-size:11px" data-en="✓ Request sent — awaiting the organizer’s approval">✓ تم إرسال طلب الاشتراك، في انتظار موافقة المنظم</div>
+            </div>
+            <div class="cd"><div class="ttl" data-en="Competition rules">قوانين المنافسة</div>
+              <dl class="dl">
+                <div><dt data-en="Registration deadline">آخر موعد للتسجيل</dt><dd data-en="15 Jan">15 يناير</dd></div>
+                <div><dt data-en="Squad list">قائمة الفريق</dt><dd>20</dd></div>
+                <div><dt data-en="On pitch">الأساسيون</dt><dd>7</dd></div>
+                <div><dt data-en="Substitutes">البدلاء</dt><dd>5</dd></div>
+                <div><dt data-en="Periods">الأشواط</dt><dd>2</dd></div>
+                <div><dt data-en="Period minutes">دقائق الشوط</dt><dd>25</dd></div>
+                <div><dt data-en="Lineup deadline (min)">مهلة التشكيلة (دقيقة)</dt><dd>60</dd></div>
+                <div><dt data-en="Formation">الخطة</dt><dd data-en="Required">مطلوب</dd></div>
+              </dl></div>
+            <div class="cd"><div class="ttl" data-en="Player registration papers">أوراق تسجيل اللاعب</div>
+              <div class="hint" data-en="Every player in this competition must upload these to be approved.">كل لاعب في هذه المنافسة لازم يرفع الأوراق دي عشان يتم اعتماده.</div>
+              <div class="teal" style="margin-top:4px">📄 <span data-en="Birth certificate">شهادة الميلاد</span></div>
+              <div class="teal">📄 <span data-en="Parent’s ID card">بطاقة ولي الأمر</span></div>
+            </div>
+          </div></div>
+          <div data-inc="nav" data-act="comps"></div>
+        </div>
+        <div class="scr" data-scr="entry">
+          <div data-inc="top-in"></div>
+          <div class="body">
+            <div class="tabs"><span data-en="Academy Info">معلومات الأكاديمية</span><span class="on" data-en="Teams">الفرق</span></div>
+            <div class="cd"><div class="row"><span class="ico">▾</span><b class="grow acc" data-en="Stars Academy 2014">أكاديمية النجوم 2014</b></div>
+              <div class="tabs sm" style="margin-top:6px"><span data-en="Coaching staff">الجهاز الفني</span><span data-en="Players">اللاعبون</span><span class="on" data-en="Competitions &amp; registration">البطولات والتسجيل</span></div>
+              <div class="tm stx" data-on="appr"><span class="grow"><b data-en="Cairo Youth League · Premier League">دوري القاهرة للناشئين · الدوري الممتاز</b><small class="hint" style="display:block"><span class="s-off" data-en="Waiting for the organiser to approve the team’s entry">بانتظار موافقة المنظّم على اشتراك الفريق</span><span class="s-on" data-en="Approved — register your players here">تمت الموافقة — سجّل لاعبينك هنا</span></small></span><span class="pill gold s-off" data-en="Pending">قيد الموافقة</span><span class="pill win s-on" data-en="Active">مفعّل</span></div>
+            </div>
+          </div>
+          <div data-inc="nav"></div>
+        </div>
+        <div class="snack"></div><div class="cur"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 6. add a player (TeamManage › players) ============ -->
+  <section class="player" data-tut="player">
+    <div class="steps-col">
+      <h2 data-en="Add a player to the team">إضافة لاعب للفريق</h2>
+      <p class="sub" data-en="The squad is your team’s permanent list. A player is added once and can then be entered in any competition.">التشكيلة دي قايمة فريقك الدايمة. اللاعب بيتضاف مرة واحدة، وبعدها تسجّله في أي بطولة.</p>
+      <ol class="slist"></ol>
+      <div class="ctrl">
+        <button class="cb pr" data-act="play" data-en="⏸ Pause">⏸ إيقاف</button>
+        <button class="cb" data-act="prev" data-en="Previous">السابق</button>
+        <button class="cb" data-act="next" data-en="Next">التالي</button>
+        <button class="cb" data-act="restart" data-en="↺ From the start">↺ من الأول</button>
+      </div>
+      <p class="note" data-en="<b>“Add player” appears only after the organizer approves your team</b> in a competition. After the registration deadline, players can’t be added or edited from the academy.">⚠️ <b>زرار «إضافة لاعب» بيظهر بس بعد ما المنظم يوافق على فريقك</b> في بطولة. وبعد آخر موعد للتسجيل مش هتقدر تضيف أو تعدّل لاعبين من الأكاديمية.</p>
+    </div>
+    <div class="phone-col">
+      <div class="phone" aria-hidden="true">
+        <div class="scr" data-scr="teams">
+          <div data-inc="top-in"></div>
+          <div class="body"><div class="sc">
+            <div class="tabs"><span data-en="Academy Info">معلومات الأكاديمية</span><span class="on" data-en="Teams">الفرق</span></div>
+            <div class="cd"><div class="row"><span class="ico" data-t="open"><span class="hid" data-on="op">▸</span><span class="vis" data-on="op">▾</span></span><b class="grow acc" data-en="Stars Academy 2014">أكاديمية النجوم 2014</b><span class="acc">✎</span><span class="lnk" style="font-size:9.5px" data-en="Manager login">حساب مدير الفريق</span></div>
+              <div class="vis" data-on="op">
+                <div class="tabs sm" style="margin-top:6px"><span data-en="Coaching staff">الجهاز الفني</span><span class="on" data-en="Players">اللاعبون</span><span data-en="Competitions &amp; registration">البطولات والتسجيل</span></div>
+                <div class="row"><b class="grow" data-en="Players (squad)">اللاعبون (تشكيلة الفريق)</b><span class="obtn hid" data-on="form" data-t="add" data-en="+ Add player">+ إضافة لاعب</span></div>
+                <div class="lrow"><span class="av">ع</span><span class="grow"><b data-en="Omar Khaled">عمر خالد</b><small data-en="Goalkeeper · #1">حارس مرمى · #1</small></span><span class="teal" style="font-size:9.5px" data-en="Edit">تعديل</span><span class="lnk" style="font-size:9.5px" data-en="Profile">الملف</span></div>
+                <div class="lrow vis" data-on="p1"><span class="av">🙂</span><span class="grow"><b data-v="name"></b><small><span data-v="pos"></span> · #<span data-v="num"></span></small></span><span class="teal" style="font-size:9.5px" data-en="Edit">تعديل</span><span class="lnk" style="font-size:9.5px" data-en="Profile">الملف</span></div>
+                <div class="cd ac vis" data-on="form" style="margin-top:6px">
+                  <div class="acc" style="font-weight:800;font-size:10.5px" data-en="Add a player to the squad">إضافة لاعب للتشكيلة</div>
+                  <div class="fld" data-f="name"><label data-en="Name">الاسم</label><div class="v"></div></div>
+                  <div class="fld" data-f="name_en"><label data-en="Name (English)">الاسم بالإنجليزية</label><div class="v"></div></div>
+                  <div class="fld" data-f="nid"><label data-en="National ID">الرقم القومي</label><div class="v" data-ph="١٤ رقمًا"></div>
+                    <div class="hint" data-en="Required — verifies the player’s identity and stops the same child being entered in one competition by more than one academy.">مطلوب — يُستخدم للتحقق من هوية اللاعب ومنع تسجيله في نفس البطولة مع أكثر من أكاديمية.</div></div>
+                  <div class="fld sel" data-f="pos" data-t="pos"><label data-en="Position">المركز</label><div class="v" data-ph="اختر المركز" data-ph-en="Select position"></div></div>
+                  <div class="fld" data-f="num"><label data-en="Jersey number">رقم القميص</label><div class="v"></div></div>
+                  <div class="fld" data-f="dob"><label data-en="Date of birth">تاريخ الميلاد</label><div class="v"></div>
+                    <div class="hint" data-en="Required — the player must be born in 2014 or later (the team’s age).">مطلوب — يجب أن يكون اللاعب من مواليد 2014 أو أحدث (عمر الفريق).</div></div>
+                  <div class="fld"><label data-en="Photo (required)">الصورة (مطلوبة)</label><div class="row"><span class="file" data-t="photo"><b data-en="Choose file">اختيار ملف</b></span><span class="av vis" data-on="ph">🙂</span></div>
+                    <div class="hint" data-en="A recent head-and-shoulders photo with the face clearly visible — required, used to verify identity.">صورة حديثة للرأس وجزء من الكتفين مع ظهور الوجه بوضوح — إلزامية وتُستخدم للتحقق من الهوية.</div></div>
+                  <div class="row"><span class="pbtn in" data-t="save" data-en="Add player">إضافة لاعب</span><span class="hint" data-en="Cancel">إلغاء</span></div>
+                </div>
+              </div>
+            </div>
+          </div></div>
+          <div data-inc="nav"></div>
+          <div class="ov" data-on="poss"><div class="sheet"><div class="sh" data-en="Position">المركز</div><div class="sl">
+            <div class="opt" data-en="Goalkeeper (GK)">حارس مرمى (GK)</div><div class="opt" data-en="Centre Back (CB)">قلب دفاع (CB)</div><div class="opt" data-en="Central Midfielder (CM)">وسط (CM)</div><div class="opt" data-en="Left Winger (LW)">جناح أيسر (LW)</div><div class="opt" data-t="st" data-en="Striker (ST)">مهاجم (ST)</div></div></div></div>
+        </div>
+        <div class="snack"></div><div class="cur"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 7. coaching staff (TeamManage › coaches) ============ -->
+  <section class="player" data-tut="coach">
+    <div class="steps-col">
+      <h2 data-en="Add the coaching staff">إضافة الجهاز الفني</h2>
+      <p class="sub" data-en="Coaches, assistants, goalkeeper coaches… each gets a public page with their photo, licence and career.">المدرب والمساعد ومدرب الحراس… كل واحد ليه صفحة عامة فيها صورته ورخصته ومسيرته.</p>
+      <ol class="slist"></ol>
+      <div class="ctrl">
+        <button class="cb pr" data-act="play" data-en="⏸ Pause">⏸ إيقاف</button>
+        <button class="cb" data-act="prev" data-en="Previous">السابق</button>
+        <button class="cb" data-act="next" data-en="Next">التالي</button>
+        <button class="cb" data-act="restart" data-en="↺ From the start">↺ من الأول</button>
+      </div>
+      <p class="note" data-en="Like players, staff can be added once the organizer approves the team in a competition.">زي اللاعبين، الجهاز الفني بيتضاف بعد ما المنظم يوافق على الفريق في بطولة.</p>
+    </div>
+    <div class="phone-col">
+      <div class="phone" aria-hidden="true">
+        <div class="scr" data-scr="teams">
+          <div data-inc="top-in"></div>
+          <div class="body"><div class="sc">
+            <div class="tabs"><span data-en="Academy Info">معلومات الأكاديمية</span><span class="on" data-en="Teams">الفرق</span></div>
+            <div class="cd"><div class="row"><span class="ico">▾</span><b class="grow acc" data-en="Stars Academy 2014">أكاديمية النجوم 2014</b><span class="acc">✎</span></div>
+              <div class="tabs sm" style="margin-top:6px"><span class="stx" data-on="tc" data-t="tcoach"><span class="s-off" data-en="Coaching staff">الجهاز الفني</span><span class="s-on acc" data-en="Coaching staff">الجهاز الفني</span></span><span class="stx" data-on="tc"><span class="s-off acc" data-en="Players">اللاعبون</span><span class="s-on" data-en="Players">اللاعبون</span></span><span data-en="Competitions &amp; registration">البطولات والتسجيل</span></div>
+              <div class="hid" data-on="tc"><div class="lrow"><span class="av">ع</span><span class="grow"><b data-en="Omar Khaled">عمر خالد</b><small data-en="Goalkeeper · #1">حارس مرمى · #1</small></span></div><div class="lrow"><span class="av">ي</span><span class="grow"><b data-en="Youssef Ahmed">يوسف أحمد</b><small data-en="Striker · #9">مهاجم · #9</small></span></div></div>
+              <div class="vis" data-on="tc">
+                <div class="row"><b class="grow" data-en="Coaching staff">الجهاز الفني</b><span class="obtn hid" data-on="form" data-t="add" data-en="+ Add staff">+ إضافة للجهاز</span></div>
+                <div class="lrow vis" data-on="c1"><span class="av">🧢</span><span class="grow"><b data-v="name"></b><small><span data-v="role"></span> · <span data-v="lic"></span></small></span><span class="teal" style="font-size:9.5px" data-en="Edit">تعديل</span><span class="ico">🗑</span></div>
+                <div class="cd ac vis" data-on="form" style="margin-top:6px"><div>
+                  <div class="acc" style="font-weight:800;font-size:10.5px" data-en="Add coaching staff">إضافة للجهاز الفني</div>
+                  <div class="fld" data-f="name"><label data-en="Name">الاسم</label><div class="v"></div></div>
+                  <div class="fld" data-f="name_en"><label data-en="Name (English)">الاسم بالإنجليزية</label><div class="v"></div></div>
+                  <div class="fld" data-f="role"><label data-en="Role">الوظيفة</label><div class="v" data-ph="مدرب" data-ph-en="Coach"></div></div>
+                  <div class="fld" data-f="lic"><label data-en="Coaching licence">الرخصة التدريبية</label><div class="v" data-ph="مثال: رخصة B" data-ph-en="e.g. Licence B"></div></div>
+                  <div class="fld" data-f="phone"><label data-en="Phone">الهاتف</label><div class="v"></div></div>
+                  <div class="fld ta" data-f="bio"><label data-en="Career brief">نبذة عن المسيرة</label><div class="v" data-ph="خبرة المدرب، الأندية السابقة، الإنجازات…" data-ph-en="Experience, former clubs, achievements…"></div></div>
+                  <div class="hint" data-en="Photo: head-and-shoulders, the face must be clearly visible.">الصورة: للرأس وجزء من الكتفين، والوجه ظاهر بوضوح.</div>
+                  <div class="row" style="margin-top:4px"><span class="file" data-t="photo"><b data-en="Choose file">اختيار ملف</b></span><span class="av vis" data-on="ph">🧢</span><span class="grow"></span><span class="pbtn in" style="margin-top:0" data-t="save" data-en="Add">إضافة</span></div>
+                </div></div>
+              </div>
+            </div>
+          </div></div>
+          <div data-inc="nav"></div>
+        </div>
+        <div class="scr" data-scr="coachpage">
+          <div data-inc="top-in"></div>
+          <div class="body">
+            <div class="cd"><div class="hero"><span class="logo">🧢</span><span class="grow"><span class="h1" style="display:block" data-v="name"></span><span class="pill acc" data-v="role"></span> <span class="pill mut" data-v="lic"></span></span></div>
+              <div class="teal" style="margin-top:6px;font-size:10.5px" data-v="bio"></div></div>
+            <div class="cd row"><span class="av">⚽</span><b class="grow" data-en="Stars Academy 2014">أكاديمية النجوم 2014</b></div>
+          </div>
+          <div data-inc="nav"></div>
+        </div>
+        <div class="snack"></div><div class="cur"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 8. enter a player in a competition (CompetitionRegistration) ============ -->
+  <section class="player" data-tut="regplayer">
+    <div class="steps-col">
+      <h2 data-en="Enter a player with papers">تسجيل لاعب في البطولة بأوراقه</h2>
+      <p class="sub" data-en="Adding a player to the squad doesn’t enter him in a competition. Each competition asks for its own papers, and the organizer approves every player by hand.">إضافة اللاعب للتشكيلة مش معناها إنه اتسجل في البطولة. كل بطولة ليها أوراقها، والمنظم بيعتمد كل لاعب بنفسه.</p>
+      <ol class="slist"></ol>
+      <div class="ctrl">
+        <button class="cb pr" data-act="play" data-en="⏸ Pause">⏸ إيقاف</button>
+        <button class="cb" data-act="prev" data-en="Previous">السابق</button>
+        <button class="cb" data-act="next" data-en="Next">التالي</button>
+        <button class="cb" data-act="restart" data-en="↺ From the start">↺ من الأول</button>
+      </div>
+      <p class="note" data-en="<b>Once approved, the player’s details and papers are locked</b> for the academy — this protects against impersonation. For a correction, message the organizer from “Chat with organizers”.">🔒 <b>بعد الاعتماد، بيانات اللاعب وأوراقه بتتقفل</b> على الأكاديمية — ده لحماية البطولة من التلاعب. لو محتاج تصحيح، كلّم المنظم من «محادثات المنظمين».</p>
+    </div>
+    <div class="phone-col">
+      <div class="phone" aria-hidden="true">
+        <div class="scr" data-scr="teams">
+          <div data-inc="top-in"></div>
+          <div class="body"><div class="sc">
+            <div class="tabs"><span data-en="Academy Info">معلومات الأكاديمية</span><span class="on" data-en="Teams">الفرق</span></div>
+            <div class="cd"><div class="row"><span class="ico">▾</span><b class="grow acc" data-en="Stars Academy 2014">أكاديمية النجوم 2014</b><span class="acc">✎</span></div>
+              <div class="tabs sm" style="margin-top:6px"><span data-en="Coaching staff">الجهاز الفني</span><span class="stx" data-on="tc"><span class="s-off acc" data-en="Players">اللاعبون</span><span class="s-on" data-en="Players">اللاعبون</span></span><span class="stx" data-on="tc" data-t="tcomp"><span class="s-off" data-en="Competitions &amp; registration">البطولات والتسجيل</span><span class="s-on acc" data-en="Competitions &amp; registration">البطولات والتسجيل</span></span></div>
+              <div class="hid" data-on="tc"><div class="lrow"><span class="av">ع</span><span class="grow"><b data-en="Omar Khaled">عمر خالد</b><small data-en="Goalkeeper · #1">حارس مرمى · #1</small></span></div><div class="lrow"><span class="av">ي</span><span class="grow"><b data-en="Youssef Ahmed">يوسف أحمد</b><small data-en="Striker · #9">مهاجم · #9</small></span></div></div>
+              <div class="vis" data-on="tc">
+                <div class="row"><b class="grow" style="font-size:11px" data-en="Cairo Youth League · Premier League">دوري القاهرة للناشئين · الدوري الممتاز</b><span class="teal" style="font-weight:800;font-size:10px" data-en="5 / 20 players">5 / 20 لاعب</span></div>
+                <div class="hint" data-en="Papers required for this competition: Birth certificate, Parent’s ID card">الأوراق المطلوبة لهذه البطولة: <span style="color:var(--text)">شهادة الميلاد، بطاقة ولي الأمر</span></div>
+                <div class="cd" style="margin-top:6px">
+                  <div class="row"><span class="av">🙂</span><span class="grow"><b data-en="Youssef Ahmed">يوسف أحمد</b><small class="hint" style="display:block" data-en="Striker · #9">مهاجم · #9</small></span>
+                    <span class="pill mut hid" data-on="sent" data-en="Not entered">غير مسجّل</span>
+                    <span class="pill gold vis" data-on="pend" data-en="Pending">بانتظار الاعتماد</span>
+                    <span class="pill win vis" data-on="appr" data-en="Approved">معتمد</span></div>
+                  <div class="hid" data-on="appr">
+                    <div class="doc" data-t="d1"><span class="grow"><span data-en="Birth certificate">شهادة الميلاد</span> <span class="ok vis" data-on="d1">✓</span></span><span class="file"><b data-en="Choose file">اختيار ملف</b></span></div>
+                    <div class="doc" data-t="d2"><span class="grow"><span data-en="Parent’s ID card">بطاقة ولي الأمر</span> <span class="ok vis" data-on="d2">✓</span></span><span class="file"><b data-en="Choose file">اختيار ملف</b></span></div>
+                    <div class="warn hid" data-on="d2"><span data-en="Upload all required papers to enable entry. Missing:">ارفع كل الأوراق المطلوبة لتفعيل التسجيل. الأوراق الناقصة:</span> <span class="hid" data-on="d1" data-en="Birth certificate,">شهادة الميلاد،</span> <span data-en="Parent’s ID card">بطاقة ولي الأمر</span></div>
+                    <div class="row hid" data-on="sent"><span class="pbtn in" data-t="enter" data-en="Enter in competition">تسجيل في البطولة</span></div>
+                    <div class="row vis" data-on="sent" style="margin-top:6px;gap:5px"><span class="obtn" style="opacity:.45" data-en="Upload / update papers">رفع/تحديث الأوراق</span><span class="obtn r" data-en="Withdraw">سحب</span></div>
+                  </div>
+                </div>
+                <div class="cd"><div class="row"><span class="av">ع</span><span class="grow"><b data-en="Omar Khaled">عمر خالد</b><small class="hint" style="display:block" data-en="Goalkeeper · #1">حارس مرمى · #1</small></span><span class="pill win" data-en="Approved">معتمد</span></div></div>
+              </div>
+            </div>
+          </div></div>
+          <div data-inc="nav"></div>
+        </div>
+        <div class="snack"></div><div class="cur"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 9. match lineup (team page › matches › match › LineupBuilder) ============ -->
+  <section class="player" data-tut="lineup">
+    <div class="steps-col">
+      <h2 data-en="The match lineup">تشكيلة المباراة</h2>
+      <p class="sub" data-en="Pick the starters and substitutes from your approved players, then place them on the pitch in a formation.">اختار الأساسيين والبدلاء من لاعبينك المعتمدين، وبعدين حطّهم في الملعب على خطة.</p>
+      <ol class="slist"></ol>
+      <div class="ctrl">
+        <button class="cb pr" data-act="play" data-en="⏸ Pause">⏸ إيقاف</button>
+        <button class="cb" data-act="prev" data-en="Previous">السابق</button>
+        <button class="cb" data-act="next" data-en="Next">التالي</button>
+        <button class="cb" data-act="restart" data-en="↺ From the start">↺ من الأول</button>
+      </div>
+      <p class="note" data-en="<b>Send it before the “lineup deadline”</b> in the competition rules. Only approved players are listed, and a punished player is marked “Banned” and can’t be picked. The team manager’s own login can send the lineup too.">⏰ <b>ابعت التشكيلة قبل «مهلة التشكيلة»</b> المكتوبة في قوانين المنافسة. اللي بيظهروا هم اللاعبين المعتمدين بس، واللاعب الموقوف مكتوب جنبه «معاقَب» ومينفعش يتختار. وحساب مدير الفريق يقدر يبعت التشكيلة برضه.</p>
+    </div>
+    <div class="phone-col">
+      <div class="phone" aria-hidden="true">
+        <div class="scr" data-scr="team">
+          <div data-inc="top-in"></div>
+          <div class="body">
+            <div class="cd"><div class="hero"><span class="logo">🛡️</span><span class="grow"><span class="h1" style="display:block" data-en="Stars Academy 2014">أكاديمية النجوم 2014</span><span class="pill acc">2014</span></span></div></div>
+            <div class="tabs"><span class="stx" data-on="tm"><span class="s-off acc" data-en="Staff &amp; Players">الجهاز الفني واللاعبون</span><span class="s-on" data-en="Staff &amp; Players">الجهاز الفني واللاعبون</span></span><span class="stx" data-on="tm" data-t="tmatches"><span class="s-off" data-en="Matches">المباريات</span><span class="s-on acc" data-en="Matches">المباريات</span></span><span data-en="Manage">إدارة الفريق</span></div>
+            <div class="hid" data-on="tm"><div class="ttl" data-en="Coaching staff">الجهاز الفني</div><div class="cd row"><span class="av">🧢</span><b class="grow" data-en="Mahmoud Saeed">محمود سعيد</b></div><div class="ttl" data-en="Players">اللاعبون</div><div class="cd row"><span class="av">ي</span><b class="grow" data-en="Youssef Ahmed">يوسف أحمد</b></div></div>
+            <div class="vis" data-on="tm">
+              <div class="cd"><div class="hint" data-en="Fri 16 Jan · Premier League 2014">الجمعة 16 يناير · الدوري الممتاز 2014</div>
+                <div class="mrow" data-t="match"><span class="t"><span class="av crest">★</span><span data-en="Stars">النجوم</span></span><span class="sv">17:00</span><span class="t"><span data-en="Nile">النيل</span><span class="av">ن</span></span></div></div>
+              <div class="cd" style="opacity:.6"><div class="hint" data-en="Fri 23 Jan">الجمعة 23 يناير</div><div class="mrow"><span class="t"><span class="av">ف</span><span data-en="Pharaohs">الفراعنة</span></span><span class="sv">16:00</span><span class="t"><span data-en="Stars">النجوم</span><span class="av crest">★</span></span></div></div>
+            </div>
+          </div>
+          <div data-inc="nav"></div>
+        </div>
+        <div class="scr" data-scr="match">
+          <div data-inc="top-in"></div>
+          <div class="body">
+            <div class="cd"><div class="mrow"><span class="t" style="flex-direction:column"><span class="av crest">★</span><b data-en="Stars">النجوم</b></span><span class="sv">17:00</span><span class="t" style="flex-direction:column"><span class="av">ن</span><b data-en="Nile">النيل</b></span></div></div>
+            <div class="tabs"><span class="on" data-en="Lineup">التشكيلة</span></div>
+            <div class="hid" data-on="saved"><div class="cd row" style="border-style:dashed;border-color:rgba(30,224,255,.4)" data-t="addl"><span class="grow"><b data-en="Stars Academy 2014">أكاديمية النجوم 2014</b><small class="hint" style="display:block" data-en="No lineup yet">لا تشكيلة بعد</small></span><span class="acc" style="font-weight:800" data-en="Add lineup →">إضافة التشكيلة ←</span></div></div>
+            <div class="vis" data-on="saved"><div class="cd" style="padding:6px"><div class="row"><b class="grow" data-en="Stars Academy 2014">أكاديمية النجوم 2014</b><span class="obtn" data-en="Edit">تعديل</span></div><div class="teal" style="font-size:9.5px">2-3-1 (7s)</div>
+              <div class="pitch" style="height:200px" data-inc="pitch" data-full="1"></div></div></div>
+          </div>
+          <div data-inc="nav"></div>
+        </div>
+        <div class="scr" data-scr="b1">
+          <div data-inc="top-in"></div>
+          <div class="body">
+            <div class="hint">← <span data-en="Back to match">الرجوع للمباراة</span></div>
+            <div class="row"><b class="grow h1" style="font-size:12.5px" data-en="Lineup · Stars 2014">التشكيلة · النجوم 2014</b><span class="step2"><span class="on" data-en="1 · Select">١ · الاختيار</span><span data-en="2 · Formation">٢ · الخطة</span></span></div>
+            <div class="hint" data-en="Starters: 7 · Subs: up to 5 · Total: 12 · Formation required">أساسيون: 7 · بدلاء: حتى 5 · إجمالي: 12 · <span style="color:var(--loss)">الخطة مطلوبة</span></div>
+            <div class="row" style="margin-top:8px"><b class="grow" data-en="Starters">الأساسيون</b><span class="pill mut" data-v="nst" data-d="0 / 7"></span><span class="lnk" data-t="pst" data-en="+ Select">+ اختيار</span></div>
+            <div class="chips" style="margin-top:4px">
+              <span class="hint hid" data-on="k1" data-en="No starters selected">لا يوجد أساسيون</span>
+              <span class="chip vis" data-on="k1"><span class="av">ع</span><span data-en="Omar">عمر</span></span><span class="chip vis" data-on="k2"><span class="av">م</span><span data-en="Mazen">مازن</span></span><span class="chip vis" data-on="k3"><span class="av">س</span><span data-en="Seif">سيف</span></span><span class="chip vis" data-on="k4"><span class="av">آ</span><span data-en="Adam">آدم</span></span><span class="chip vis" data-on="k5"><span class="av">ك</span><span data-en="Karim">كريم</span></span><span class="chip vis" data-on="k6"><span class="av">ع</span><span data-en="Ali">علي</span></span><span class="chip vis" data-on="k7"><span class="av">ي</span><span data-en="Youssef">يوسف</span></span>
+            </div>
+            <div class="row" style="margin-top:10px"><b class="grow" data-en="Substitutes">البدلاء</b><span class="pill mut" data-v="nsb" data-d="0 / 5"></span><span class="lnk" data-t="psb" data-en="+ Add">+ إضافة</span></div>
+            <div class="chips" style="margin-top:4px">
+              <span class="hint hid" data-on="b8" data-en="No substitutes selected">لا يوجد بدلاء</span>
+              <span class="chip vis" data-on="b8"><span class="av">ز</span><span data-en="Ziad">زياد</span></span><span class="chip vis" data-on="b9"><span class="av">ح</span><span data-en="Hamza">حمزة</span></span><span class="chip vis" data-on="b10"><span class="av">م</span><span data-en="Marwan">مروان</span></span>
+            </div>
+            <div class="row" style="margin-top:12px;flex-wrap:wrap"><span class="pbtn in" style="margin-top:0" data-t="next2" data-en="Next: Formation →">التالي: الخطة ←</span><span class="hint" data-en="🗑 Clear all">🗑 مسح الكل</span></div>
+          </div>
+          <div data-inc="nav"></div>
+          <div class="ov" data-on="shst"><div class="sheet"><div class="sh"><span data-en="Select starters">اختر الأساسيين</span></div>
+            <div class="sl">
+              <div class="opt" data-t="o1" data-on="k1"><span class="ck"></span><span class="av">ع</span><span class="grow" data-en="Omar Khaled<small>Goalkeeper · #1</small>">عمر خالد<small>حارس مرمى · #1</small></span></div>
+              <div class="opt" data-t="o2" data-on="k2"><span class="ck"></span><span class="av">م</span><span class="grow" data-en="Mazen Tarek<small>Centre Back · #4</small>">مازن طارق<small>قلب دفاع · #4</small></span></div>
+              <div class="opt" data-t="o3" data-on="k3"><span class="ck"></span><span class="av">س</span><span class="grow" data-en="Seif Mohamed<small>Centre Back · #5</small>">سيف محمد<small>قلب دفاع · #5</small></span></div>
+              <div class="opt" data-t="o4" data-on="k4"><span class="ck"></span><span class="av">آ</span><span class="grow" data-en="Adam Hassan<small>Left Midfielder · #11</small>">آدم حسن<small>وسط أيسر · #11</small></span></div>
+              <div class="opt" data-t="o5" data-on="k5"><span class="ck"></span><span class="av">ك</span><span class="grow" data-en="Karim Walid<small>Central Midfielder · #8</small>">كريم وليد<small>وسط · #8</small></span></div>
+              <div class="opt" data-t="o6" data-on="k6"><span class="ck"></span><span class="av">ع</span><span class="grow" data-en="Ali Sameh<small>Right Midfielder · #7</small>">علي سامح<small>وسط أيمن · #7</small></span></div>
+              <div class="opt" data-t="o7" data-on="k7"><span class="ck"></span><span class="av">ي</span><span class="grow" data-en="Youssef Ahmed<small>Striker · #9</small>">يوسف أحمد<small>مهاجم · #9</small></span></div>
+              <div class="opt used"><span class="ck"></span><span class="av">ط</span><span class="grow" data-en="Taha Nabil<small>Banned</small>">طه نبيل<small style="color:var(--loss)">معاقَب</small></span></div>
+            </div>
+            <div class="cnt"><span><span class="n"></span> / 7</span><span class="done-b" data-t="dst" data-en="Done">تم</span></div>
+          </div></div>
+          <div class="ov" data-on="shsb"><div class="sheet"><div class="sh"><span data-en="Select substitutes">اختر البدلاء</span></div>
+            <div class="sl">
+              <div class="opt used"><span class="ck"></span><span class="av">ع</span><span class="grow" data-en="Omar Khaled<small>selected in other group</small>">عمر خالد<small>مختار في المجموعة الأخرى</small></span></div>
+              <div class="opt used"><span class="ck"></span><span class="av">م</span><span class="grow" data-en="Mazen Tarek<small>selected in other group</small>">مازن طارق<small>مختار في المجموعة الأخرى</small></span></div>
+              <div class="opt" data-t="o8" data-on="b8"><span class="ck"></span><span class="av">ز</span><span class="grow" data-en="Ziad Mostafa<small>Centre Back · #3</small>">زياد مصطفى<small>قلب دفاع · #3</small></span></div>
+              <div class="opt" data-t="o9" data-on="b9"><span class="ck"></span><span class="av">ح</span><span class="grow" data-en="Hamza Ehab<small>Central Midfielder · #6</small>">حمزة إيهاب<small>وسط · #6</small></span></div>
+              <div class="opt" data-t="o10" data-on="b10"><span class="ck"></span><span class="av">م</span><span class="grow" data-en="Marwan Adel<small>Striker · #10</small>">مروان عادل<small>مهاجم · #10</small></span></div>
+              <div class="opt"><span class="ck"></span><span class="av">ب</span><span class="grow" data-en="Bassem Fathy<small>Guest · 2015</small>">باسم فتحي<small>ضيف · 2015</small></span></div>
+            </div>
+            <div class="cnt"><span><span class="n"></span> / 5</span><span class="done-b" data-t="dsb" data-en="Done">تم</span></div>
+          </div></div>
+        </div>
+        <div class="scr" data-scr="b2">
+          <div data-inc="top-in"></div>
+          <div class="body">
+            <div class="row"><b class="grow h1" style="font-size:12.5px" data-en="Lineup · Stars 2014">التشكيلة · النجوم 2014</b><span class="step2"><span data-en="1 · Select">١ · الاختيار</span><span class="on" data-en="2 · Formation">٢ · الخطة</span></span></div>
+            <div class="hint">← <span data-en="Back to selection">رجوع للاختيار</span></div>
+            <div class="row" style="margin-top:4px"><span class="teal" style="font-weight:800;font-size:10.5px" data-en="Formation">الخطة</span><div class="fld sel" data-f="form" data-t="form" style="margin:0;width:118px"><div class="v" data-ph="3-2-1 (7s)"></div></div><span class="hint" style="flex:1" data-en="Tap a position to assign">اضغط على مركز لاختيار لاعب</span></div>
+            <div class="pitch" data-inc="pitch"></div>
+            <div class="row" style="margin-top:8px"><span class="pbtn in" style="margin-top:0" data-t="save" data-en="Save lineup">حفظ التشكيلة</span></div>
+          </div>
+          <div data-inc="nav"></div>
+          <div class="ov" data-on="forms"><div class="sheet"><div class="sh" data-en="Formation">الخطة</div><div class="sl">
+            <div class="opt" data-t="f231">2-3-1 (7s)</div><div class="opt">3-2-1 (7s)</div><div class="opt">2-2-2 (7s)</div><div class="opt">3-1-2 (7s)</div></div></div></div>
+          <div class="ov" data-on="slotp"><div class="sheet"><div class="sh"><span data-en="Select for GK">اختر لاعبًا لـ GK</span><span class="ico">×</span></div><div class="sl">
+            <div class="opt" data-t="pgk"><span class="av">ع</span><span class="grow" data-en="Omar Khaled<small>Goalkeeper · #1</small>">عمر خالد<small>حارس مرمى · #1</small></span></div>
+            <div class="opt"><span class="av">م</span><span class="grow" data-en="Mazen Tarek<small>Centre Back · #4</small>">مازن طارق<small>قلب دفاع · #4</small></span></div>
+            <div class="opt"><span class="av">س</span><span class="grow" data-en="Seif Mohamed<small>Centre Back · #5</small>">سيف محمد<small>قلب دفاع · #5</small></span></div>
+            <div class="opt"><span class="av">ك</span><span class="grow" data-en="Karim Walid<small>Central Midfielder · #8</small>">كريم وليد<small>وسط · #8</small></span></div></div></div></div>
+        </div>
+        <div class="snack"></div><div class="cur"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap foot">
+  <span data-en="tla3bny — youth football competitions">تلاعبني — بطولات كرة القدم للناشئين</span>
+  <span><a href="/register/" data-en="Register your academy">سجّل أكاديميتك</a> · <a href="/contact/" data-en="Contact us">تواصل معنا</a></span>
+</div></footer>
+
+<!-- shared phone chrome, stamped into every [data-inc] before the players start -->
+<template id="tpl-top-out"><div class="tb"><div class="l"><span>EN</span><span>🌙</span><span>🔍</span><span>🔔</span></div><span class="r" data-t="login" data-en="🔑 Login">🔑 دخول</span></div></template>
+<template id="tpl-top-in"><div class="tb"><div class="l"><span>EN</span><span>🌙</span><span>🔍</span><span>🔔</span></div><span class="r" data-t="acct" data-en="My Account">حسابي</span></div></template>
+<template id="tpl-nav"><div class="bnav"><div data-k="home" data-t="nav-home"><i>🏠</i><span data-en="Home">الرئيسية</span></div><div data-k="comps" data-t="nav-comps"><i>🏆</i><span data-en="Competitions">البطولات</span></div><div data-k="acad" data-t="nav-acad"><i>🏫</i><span data-en="Academies">الأكاديميات</span></div><div data-k="news"><i>📰</i><span data-en="News">الأخبار</span></div><div data-k="more"><i>☰</i><span data-en="More">المزيد</span></div></div></template>
+<!-- 2-3-1 (7s): GK bottom, CB1 CB2, LM CM RM, ST top (PitchView layout) -->
+<template id="tpl-pitch"><div class="slot" style="left:50%;top:88%" data-t="sgk" data-on="sgk"><i><span class="cd2">GK</span><span class="nm">1</span></i><span class="nm" data-en="Omar">عمر</span></div><div class="slot" style="left:32%;top:67%" data-on="sall"><i><span class="cd2">CB</span><span class="nm">4</span></i><span class="nm" data-en="Mazen">مازن</span></div><div class="slot" style="left:68%;top:67%" data-on="sall"><i><span class="cd2">CB</span><span class="nm">5</span></i><span class="nm" data-en="Seif">سيف</span></div><div class="slot" style="left:20%;top:40%" data-on="sall"><i><span class="cd2">LM</span><span class="nm">11</span></i><span class="nm" data-en="Adam">آدم</span></div><div class="slot" style="left:50%;top:44%" data-on="sall"><i><span class="cd2">CM</span><span class="nm">8</span></i><span class="nm" data-en="Karim">كريم</span></div><div class="slot" style="left:80%;top:40%" data-on="sall"><i><span class="cd2">RM</span><span class="nm">7</span></i><span class="nm" data-en="Ali">علي</span></div><div class="slot" style="left:50%;top:15%" data-on="sall"><i><span class="cd2">ST</span><span class="nm">9</span></i><span class="nm" data-en="Youssef">يوسف</span></div></template>
+
+<script>
+/* ---------- tutorials: steps are data, the engine below plays them ----------
+   cap: [Arabic, English] caption ('<span class="tip">' adds a hint line)
+   st: state at the start of the step · act: what the pointer does · after: state once done
+   act: tap (one target) | taps (several; a tap on a [data-on] tick box, or {t,on}, turns that flag on)
+        | type/types | wait | then (another act to play right after)
+   State keys: scr (screen), scroll, snack, set (fill fields without typing);
+   any other key is a flag that shows/hides [data-on] elements. */
+var TUTORIALS={
+  register:{steps:[
+    {cap:['من الصفحة الرئيسية اضغط «دخول» فوق','On the home page, tap “Login” at the top'],st:{scr:'home'},act:{tap:'login'},after:{scr:'login'}},
+    {cap:['تحت، اضغط «سجّل أكاديميتك»','At the bottom, tap “Register”'],act:{tap:'toreg'},after:{scr:'reg'}},
+    {cap:['اسم الأكاديمية','The academy name'],act:{type:'name',v:['أكاديمية النجوم','أكاديمية النجوم']}},
+    {cap:['الاسم بالإنجليزي (اختياري)<span class="tip">بيظهر للي فاتحين الموقع بالإنجليزي</span>','The name in English (optional)<span class="tip">shown to visitors using the site in English</span>'],act:{type:'name_en',v:['Stars Academy','Stars Academy']}},
+    {cap:['اسم المستخدم<span class="tip">ده اللي هتدخل بيه كل مرة — احفظه</span>','A username<span class="tip">this is what you sign in with — keep it</span>'],act:{type:'user',v:['stars.academy','stars.academy']}},
+    {cap:['كلمة المرور<span class="tip">٤ خانات على الأقل — أرقام أو حروف</span>','A password<span class="tip">at least 4 characters — numbers or letters</span>'],act:{type:'pass',v:['2580','2580'],secret:1}},
+    {cap:['رقم الهاتف — مطلوب<span class="tip">منظم البطولة بيتواصل معاك عليه</span>','Phone — required<span class="tip">the organizer reaches you on it</span>'],act:{type:'phone',v:['01012345678','01012345678']}},
+    {cap:['واتساب<span class="tip">بيعمل زرار «تواصل واتساب» في صفحتك لأولياء الأمور</span>','WhatsApp<span class="tip">adds a “Chat on WhatsApp” button to your page for parents</span>'],st:{scroll:150},act:{type:'wa',v:['01012345678','01012345678']}},
+    {cap:['صفحة الفيسبوك والإيميل (اختياري)','Facebook page and email (optional)'],act:{types:[{type:'fb',v:['facebook.com/stars.academy','facebook.com/stars.academy']},{type:'email',v:['stars@gmail.com','stars@gmail.com']}]}},
+    {cap:['الشعار: اختار صورة<span class="tip">هتقصّها مربعة قبل الرفع — خليه واضح على خلفية سادة</span>','Logo: pick an image<span class="tip">you crop it square before upload — keep it clear on a plain background</span>'],st:{scroll:300},act:{tap:'logo'},after:{logo:1}},
+    {cap:['بيانات الملف: مكان التدريب والعنوان<span class="tip">اختيارية، بس بتخلي صفحتك كاملة من أول يوم</span>','Profile details: training place and address<span class="tip">optional, but they make your page complete from day one</span>'],st:{scroll:430},act:{types:[{type:'place',v:['نادي السكة الحديد، ملعب 2','Railway Club, Pitch 2']},{type:'addr',v:['مدينة نصر، القاهرة','Nasr City, Cairo']}]}},
+    {cap:['نبذة عن الأكاديمية<span class="tip">الفئات، سنين الخبرة، الإنجازات</span>','About the academy<span class="tip">age groups, years of experience, achievements</span>'],act:{type:'about',v:['ناشئين من مواليد 2012 لـ 2017 — مدربين معتمدين','Youth players born 2012–2017 — licensed coaches']}},
+    {cap:['اضغط «إنشاء الحساب»','Tap “Create account”'],act:{tap:'create'},after:{scr:'dash',scroll:0,snack:['حسابك اشتغل — أهلًا بيك في تلاعبني','Your account is live — welcome to tla3bny']}},
+    {cap:['دخلت على «حسابي» على طول<span class="tip">من هنا تكمّل صفحتك وتضيف فرقك</span>','You land straight in “My Account”<span class="tip">from here you complete your page and add your teams</span>'],act:{wait:2200}}
+  ]},
+  profile:{steps:[
+    {cap:['من فوق اضغط «حسابي»','At the top, tap “My Account”'],st:{scr:'home'},act:{tap:'acct'},after:{scr:'dash'}},
+    {cap:['تبويب «معلومات الأكاديمية» ← كارت «ملف الأكاديمية»','“Academy Info” tab → the “Academy profile” card'],act:{tap:'tinfo'}},
+    {cap:['واتساب<span class="tip">بيظهر في صفحتك زرار «تواصل واتساب»</span>','WhatsApp<span class="tip">puts a “Chat on WhatsApp” button on your page</span>'],act:{type:'wa',v:['01012345678','01012345678']}},
+    {cap:['صفحة الفيسبوك<span class="tip">بيظهر زرار «فيسبوك» جنب الواتساب</span>','Your Facebook page<span class="tip">adds a “Facebook” button next to WhatsApp</span>'],act:{type:'fb',v:['facebook.com/stars.academy','facebook.com/stars.academy']}},
+    {cap:['نبذة عن الأكاديمية<span class="tip">أول حاجة ولي الأمر بيقراها — اكتب الفئات والمدربين والإنجازات</span>','About the academy<span class="tip">the first thing a parent reads — ages, coaches, achievements</span>'],st:{scroll:120},act:{type:'about',v:['أكاديمية كرة قدم للناشئين من مواليد 2012 لـ 2017. مدربين معتمدين، وأبطال دوري القاهرة 2025.','A youth football academy for players born 2012–2017. Licensed coaches, Cairo League champions 2025.']}},
+    {cap:['صور الأكاديمية: اضغط ＋<span class="tip">لحد ٣ صور — الملعب، التمرين، الفريق بالكأس</span>','Academy photos: tap ＋<span class="tip">up to 3 — the pitch, training, the team with a trophy</span>'],st:{scroll:250},act:{taps:[{t:'addph',on:'p1'},{t:'addph',on:'p2'},{t:'addph',on:'p3'}]}},
+    {cap:['الشعار: «اختيار ملف»<span class="tip">لو ما رفعتوش وقت التسجيل</span>','Logo: “Choose file”<span class="tip">if you didn’t add it when registering</span>'],act:{tap:'logo'},after:{logo:1}},
+    {cap:['اضغط «حفظ» — وتظهر ✓','Tap “Save” — a ✓ appears'],act:{tap:'save'},after:{saved:1}},
+    {cap:['يلا نشوف صفحتك: من تحت اختار «الأكاديميات»','Let’s see your page: tap “Academies” at the bottom'],act:{tap:'nav-acad'},after:{scr:'list',scroll:0}},
+    {cap:['اضغط على أكاديميتك','Tap your academy'],act:{tap:'mine'},after:{scr:'page',set:{f:'about',v:['أكاديمية كرة قدم للناشئين من مواليد 2012 لـ 2017. مدربين معتمدين، وأبطال دوري القاهرة 2025.','A youth football academy for players born 2012–2017. Licensed coaches, Cairo League champions 2025.']}}},
+    {cap:['دي صفحتك اللي بيشوفها الناس: الشعار، النبذة، زراير التواصل، الفرق والصور','This is the page people see: logo, about, contact buttons, teams and photos'],act:{wait:2000}},
+    {cap:['شارك لينك الصفحة على جروبات أولياء الأمور — بتظهر بالشعار والاسم','Share the page link in parents’ groups — it previews with your logo and name'],st:{scroll:150},act:{wait:2400}}
+  ]},
+  staffbranch:{steps:[
+    {cap:['من «حسابي» ← «معلومات الأكاديمية»، انزل لكارت «المسؤولون»','In “My Account” → “Academy Info”, scroll to “Managers”'],st:{scr:'dash',scroll:150},act:{wait:900}},
+    {cap:['اسم المسؤول ووظيفته<span class="tip">صاحب الأكاديمية، المدير الفني، الإداري…</span>','The manager’s name and role<span class="tip">owner, technical director, administrator…</span>'],act:{types:[{type:'mname',v:['كابتن أحمد علي','Coach Ahmed Ali']},{type:'mrole',v:['المدير الفني','Technical director']}]}},
+    {cap:['رقم الهاتف','Phone number'],act:{type:'mphone',v:['01098765432','01098765432']}},
+    {cap:['صورة المسؤول<span class="tip">للرأس والكتفين، والوش واضح</span>','The manager’s photo<span class="tip">head and shoulders, face clearly visible</span>'],act:{tap:'mphoto'},after:{mph:1}},
+    {cap:['اضغط «إضافة مسؤول» — وظهر في القايمة','Tap “Add manager” — he’s in the list'],act:{tap:'madd'},after:{m1:1,mph:0,set:[{f:'m1n',v:['كابتن أحمد علي','Coach Ahmed Ali']},{f:'m1r',v:['المدير الفني','Technical director']},{f:'mname',v:['','']},{f:'mrole',v:['','']},{f:'mphone',v:['','']}]}},
+    {cap:['انزل لكارت «الفروع» — اسم الفرع','Scroll to “Branches” — the branch name'],st:{scroll:470},act:{type:'bname',v:['فرع مدينة نصر','Nasr City branch']}},
+    {cap:['اختار المحافظة','Choose the governorate'],act:{tap:'gov'},after:{govs:1}},
+    {cap:['«القاهرة»','“Cairo”'],act:{tap:'cairo'},after:{govs:0,set:{f:'gov',v:['القاهرة','Cairo']}}},
+    {cap:['الهاتف والعنوان','Phone and address'],act:{types:[{type:'bphone',v:['01055554444','01055554444']},{type:'baddr',v:['ملعب السكة الحديد، شارع الطيران','Railway pitch, El-Tayaran St.']}]}},
+    {cap:['رابط الخريطة<span class="tip">من جوجل مابس: «مشاركة» ← «نسخ الرابط» — بيعمل زرار «الموقع» لولي الأمر</span>','The map link<span class="tip">from Google Maps: Share → Copy link — gives parents a “Location” button</span>'],act:{type:'bmap',v:['maps.app.goo.gl/xyz','maps.app.goo.gl/xyz']}},
+    {cap:['اضغط «إضافة فرع» — والفرع ظهر فوق<span class="tip">واسمه بيظهر تحت اسم الأكاديمية في صفحتك</span>','Tap “Add branch” — it appears above<span class="tip">its name shows under your academy name on your page</span>'],act:{tap:'badd'},after:{b1:1,scroll:380,set:[{f:'b1n',v:['فرع مدينة نصر','Nasr City branch']},{f:'b1g',v:['القاهرة','Cairo']},{f:'b1a',v:['ملعب السكة الحديد، شارع الطيران','Railway pitch, El-Tayaran St.']},{f:'bname',v:['','']},{f:'gov',v:['','']},{f:'bphone',v:['','']},{f:'baddr',v:['','']},{f:'bmap',v:['','']}]}},
+    {cap:['ضيف كل فروعك بنفس الطريقة','Add every branch the same way'],act:{wait:2000}}
+  ]},
+  team:{steps:[
+    {cap:['من «حسابي» افتح تبويب «الفرق»','In “My Account”, open the “Teams” tab'],st:{scr:'info'},act:{tap:'tteams'},after:{scr:'teams'}},
+    {cap:['اختار «الفئة» — سنة ميلاد الفريق','Choose the “Age” — the team’s birth year'],act:{tap:'age'},after:{ages:1}},
+    {cap:['مثلًا 2014<span class="tip">الفريق ده هيضم كل لاعبينك مواليد 2014 أو أصغر</span>','For example 2014<span class="tip">this team holds all your players born 2014 or younger</span>'],act:{tap:'a2014'},after:{ages:0,set:{f:'age',v:['2014','2014']}}},
+    {cap:['صورة الفريق (اختياري)<span class="tip">صورة الفريق بالطقم — بتظهر في صفحة الفريق</span>','Team photo (optional)<span class="tip">the team in kit — shown on the team page</span>'],act:{tap:'tphoto'},after:{tph:1}},
+    {cap:['نبذة عن الفريق (اختياري)','A short description (optional)'],act:{type:'tdesc',v:['فريق النجوم مواليد 2014 — وصيف دوري الشتاء','Stars 2014 — Winter League runners-up']}},
+    {cap:['اضغط «إضافة فريق» — والفريق ظهر تحت<span class="tip">اسمه بيتعمل تلقائي: الأكاديمية + الفئة</span>','Tap “Add team” — it appears below<span class="tip">its name is automatic: academy + age</span>'],act:{tap:'tadd'},after:{t1:1,tph:0,set:[{f:'age',v:['','']},{f:'tdesc',v:['','']}]}},
+    {cap:['عندك فريقين بنفس السن؟ اضغط ✎ وسمّي كل واحد<span class="tip">زي «أحمر» و«أزرق» — أو سيبه فاضي للاسم التلقائي</span>','Two teams of the same age? Tap ✎ and name each<span class="tip">e.g. “Red” and “Blue” — or leave blank for the automatic name</span>'],st:{scroll:160},act:{tap:'tedit'},after:{ted:1}},
+    {cap:['اكتب الاسم واضغط «حفظ»','Type the name and tap “Save”'],act:{type:'tname',v:['النجوم 2014 - أحمر','Stars 2014 - Red'],then:{tap:'tsave'}},after:{ted:0,tn:1}},
+    {cap:['«حساب مدير الفريق»: اسم مستخدم وكلمة مرور للمدرب<span class="tip">يدخل بيه ويدير لاعبين الفريق ويبعت التشكيلة — من غير ما يشوف باقي الأكاديمية</span>','“Manager login”: a username and password for the coach<span class="tip">he signs in to manage this team’s players and send lineups — without seeing the rest of the academy</span>'],act:{tap:'tacc'},after:{ta:1}},
+    {cap:['اكتبهم واضغط «حفظ» — وسلّمهم للمدرب','Type them, tap “Save” — and hand them to the coach'],act:{types:[{type:'tu',v:['stars2014','stars2014']},{type:'tp',v:['1414','1414'],secret:1}]}},
+    {cap:['اضغط «حفظ»','Tap “Save”'],act:{tap:'accsave'},after:{ta:0,snack:['تم حفظ حساب مدير الفريق','Team manager login saved']}}
+  ]},
+  join:{steps:[
+    {cap:['من تحت اختار «البطولات»','Tap “Competitions” at the bottom'],st:{scr:'home'},act:{tap:'nav-comps'},after:{scr:'comps'}},
+    {cap:['افتح الموسم واضغط على البطولة','Open the season and tap the competition'],act:{tap:'comp'},after:{scr:'comp'}},
+    {cap:['تبويب «المنافسات»<span class="tip">البطولة ممكن يبقى فيها أكتر من منافسة، وكل منافسة ليها سن</span>','The “Competitions” tab<span class="tip">a competition can hold several brackets, each for one age</span>'],act:{tap:'tsubs'},after:{subs:1}},
+    {cap:['اختار السن اللي يناسب فريقك — 2014<span class="tip">فريق أصغر ممكن يلعب في سن أكبر، بس الأكبر مينفعش</span>','Pick your team’s age — 2014<span class="tip">a younger team may play up; an older one can’t</span>'],act:{tap:'c14'},after:{scr:'sub'}},
+    {cap:['في «عن المنافسة» هتلاقي رسوم الاشتراك لكل فريق','“About” shows the subscription fee per team'],act:{wait:1600}},
+    {cap:['انزل: اقرا القوانين — اللاعبين، الأشواط، مهلة التشكيلة','Scroll: read the rules — players, periods, lineup deadline'],st:{scroll:170},act:{wait:2200}},
+    {cap:['والأوراق المطلوبة لكل لاعب<span class="tip">جهّزها من دلوقتي — هترفعها لكل لاعب وقت تسجيله</span>','And the papers every player needs<span class="tip">get them ready now — you upload them for each player</span>'],st:{scroll:330},act:{wait:2200}},
+    {cap:['اطلع فوق واضغط «طلب الاشتراك»','Back up, tap “Request to join”'],st:{scroll:0},act:{tap:'req'},after:{pick:1}},
+    {cap:['اختار الفريق اللي هيشترك<span class="tip">بيظهر بس فرقك اللي من نفس السن أو أصغر</span>','Choose the team to enter<span class="tip">only your teams of this age or younger are listed</span>'],act:{tap:'myteam'},after:{sent:1}},
+    {cap:['الطلب اتبعت ✓ — مستني موافقة المنظم','Request sent ✓ — waiting for the organizer'],act:{wait:2000}},
+    {cap:['في «حسابي» ← «الفرق» ← فريقك ← «البطولات والتسجيل» هتلاقيه «قيد الموافقة»<span class="tip">ولو المنظم هو اللي ضافك، هتلاقي دعوة فيها «قبول» و«رفض»</span>','In “My Account” → “Teams” → your team → “Competitions & registration” it shows “Pending”<span class="tip">if the organizer added you, you get an invitation with “Accept” / “Decline”</span>'],st:{scr:'entry',scroll:0},act:{wait:2600}},
+    {cap:['أول ما يوافق — تقدر تضيف لاعبينك والجهاز الفني وتسجّلهم','Once approved — add your players and staff and enter them'],act:{wait:600},after:{appr:1}}
+  ]},
+  player:{steps:[
+    {cap:['من «حسابي» ← «الفرق»، اضغط ▸ جنب الفريق','In “My Account” → “Teams”, tap ▸ next to the team'],st:{scr:'teams'},act:{tap:'open'},after:{op:1}},
+    {cap:['تبويب «اللاعبون» — اضغط «+ إضافة لاعب»','“Players” tab — tap “+ Add player”'],act:{tap:'add'},after:{form:1}},
+    {cap:['اسم اللاعب بالعربي','The player’s name in Arabic'],act:{type:'name',v:['يوسف أحمد','يوسف أحمد']}},
+    {cap:['والاسم بالإنجليزي','And in English'],act:{type:'name_en',v:['Youssef Ahmed','Youssef Ahmed']}},
+    {cap:['الرقم القومي — ١٤ رقم<span class="tip">مطلوب: بيمنع إن نفس الطفل يتسجل في البطولة مع أكاديميتين</span>','National ID — 14 digits<span class="tip">required: stops one child being entered by two academies</span>'],st:{scroll:110},act:{type:'nid',v:['31401010112345','31401010112345']}},
+    {cap:['المركز','The position'],st:{scroll:200},act:{tap:'pos'},after:{poss:1}},
+    {cap:['«مهاجم (ST)»<span class="tip">المركز بيساعد في ترتيب اللاعبين وقت التشكيلة</span>','“Striker (ST)”<span class="tip">the position helps sort players when building the lineup</span>'],act:{tap:'st'},after:{poss:0,set:{f:'pos',v:['مهاجم (ST)','Striker (ST)']}}},
+    {cap:['رقم القميص','Jersey number'],act:{type:'num',v:['9','9']}},
+    {cap:['تاريخ الميلاد<span class="tip">لازم مواليد 2014 أو أصغر — سن الفريق</span>','Date of birth<span class="tip">must be born 2014 or later — the team’s age</span>'],st:{scroll:300},act:{type:'dob',v:['2014-03-21','2014-03-21']}},
+    {cap:['الصورة — إلزامية<span class="tip">صورة حديثة للوش والكتفين — المنظم بيطابقها يوم الماتش</span>','Photo — required<span class="tip">a recent head-and-shoulders photo — the organizer checks it on match day</span>'],st:{scroll:390},act:{tap:'photo'},after:{ph:1}},
+    {cap:['اضغط «إضافة لاعب» — واللاعب ظهر في التشكيلة','Tap “Add player” — he’s in the squad'],act:{tap:'save'},after:{p1:1,form:0,scroll:0,set:[{f:'pos',v:['مهاجم','Striker']}]}},
+    {cap:['كرّر لكل لاعب — وبعدها سجّلهم في البطولة بأوراقهم<span class="tip">شوف شرح «تسجيل لاعب بأوراقه»</span>','Repeat for every player — then enter them with their papers<span class="tip">see “Enter a player with papers”</span>'],act:{wait:2400}}
+  ]},
+  coach:{steps:[
+    {cap:['افتح الفريق ← تبويب «الجهاز الفني»','Open the team → “Coaching staff” tab'],st:{scr:'teams'},act:{tap:'tcoach'},after:{tc:1}},
+    {cap:['اضغط «+ إضافة للجهاز»','Tap “+ Add staff”'],act:{tap:'add'},after:{form:1}},
+    {cap:['الاسم بالعربي والإنجليزي','The name in Arabic and English'],act:{types:[{type:'name',v:['محمود سعيد','محمود سعيد']},{type:'name_en',v:['Mahmoud Saeed','Mahmoud Saeed']}]}},
+    {cap:['الوظيفة<span class="tip">مدرب، مدرب مساعد، مدرب حراس، إداري…</span>','The role<span class="tip">coach, assistant, goalkeeper coach, team manager…</span>'],st:{scroll:120},act:{type:'role',v:['المدير الفني','Head coach']}},
+    {cap:['الرخصة التدريبية (اختياري)','Coaching licence (optional)'],act:{type:'lic',v:['رخصة C','Licence C']}},
+    {cap:['الهاتف','Phone'],st:{scroll:200},act:{type:'phone',v:['01011112222','01011112222']}},
+    {cap:['نبذة عن المسيرة<span class="tip">بتظهر في صفحته — الأندية اللي دربها وإنجازاته</span>','Career brief<span class="tip">shown on his page — clubs he coached and achievements</span>'],act:{type:'bio',v:['لاعب سابق بنادي الترسانة، ومدرب ناشئين من 2015.','Former Tersana player, coaching youth since 2015.']}},
+    {cap:['الصورة<span class="tip">للرأس والكتفين، والوش واضح</span>','Photo<span class="tip">head and shoulders, face clearly visible</span>'],st:{scroll:300},act:{tap:'photo'},after:{ph:1}},
+    {cap:['اضغط «إضافة» — وظهر في الجهاز الفني','Tap “Add” — he’s on the staff'],act:{tap:'save'},after:{c1:1,form:0,scroll:0}},
+    {cap:['وليه صفحة عامة باسمه — بتتفتح من صفحة الفريق','He gets a public page — opened from the team page'],st:{scr:'coachpage'},act:{wait:2600}}
+  ]},
+  regplayer:{steps:[
+    {cap:['افتح الفريق ← تبويب «البطولات والتسجيل»','Open the team → “Competitions & registration” tab'],st:{scr:'teams'},act:{tap:'tcomp'},after:{tc:1}},
+    {cap:['كارت لكل بطولة فريقك مشترك فيها: العدد المسموح والأوراق المطلوبة','A card for each competition: the player limit and the required papers'],act:{wait:2200}},
+    {cap:['كل لاعب في التشكيلة ظاهر «غير مسجّل» — ارفع أوراقه<span class="tip">صورة واضحة أو PDF</span>','Each squad player shows “Not entered” — upload his papers<span class="tip">a clear photo or a PDF</span>'],st:{scroll:60},act:{tap:'d1'},after:{d1:1}},
+    {cap:['والورقة التانية — زرار التسجيل بيشتغل لما كل الأوراق تكمل','And the second one — entry unlocks when every paper is in'],act:{tap:'d2'},after:{d2:1}},
+    {cap:['اضغط «تسجيل في البطولة»','Tap “Enter in competition”'],act:{tap:'enter'},after:{sent:1,pend:1}},
+    {cap:['بقى «بانتظار الاعتماد»<span class="tip">لسه تقدر «تسحبه» أو تحدّث أوراقه لحد ما يتعتمد</span>','Now “Pending”<span class="tip">you can still withdraw him or update papers until approval</span>'],act:{wait:2200}},
+    {cap:['المنظم بيراجع الصورة والأوراق ويعتمد كل لاعب بنفسه','The organizer checks the photo and papers and approves each player by hand'],act:{wait:2000},after:{pend:0,appr:1}},
+    {cap:['«معتمد» ✓ — اللاعب جاهز يتختار في التشكيلة<span class="tip">لو اترفض هيظهر السبب — ارفع الورقة الصح من «رفع/تحديث الأوراق»</span>','“Approved” ✓ — he can now be picked in lineups<span class="tip">if rejected, the reason shows — upload the right paper with “Upload / update papers”</span>'],act:{wait:2600}}
+  ]},
+  lineup:{steps:[
+    {cap:['افتح صفحة فريقك (من «حسابي» ← «الفرق» اضغط اسم الفريق) ← «المباريات»','Open your team page (“My Account” → “Teams” → tap the team name) → “Matches”'],st:{scr:'team'},act:{tap:'tmatches'},after:{tm:1}},
+    {cap:['اضغط على المباراة','Tap the match'],act:{tap:'match'},after:{scr:'match'}},
+    {cap:['تبويب «التشكيلة» ← «إضافة التشكيلة»','“Lineup” tab → “Add lineup”'],act:{tap:'addl'},after:{scr:'b1'}},
+    {cap:['الخطوة ١: «+ اختيار» جنب الأساسيين','Step 1: “+ Select” next to Starters'],act:{tap:'pst'},after:{shst:1}},
+    {cap:['علّم على الأساسيين<span class="tip">العدد فوق بيقولك قد إيه مسموح — اللاعب «المعاقَب» مقفول</span>','Tick the starters<span class="tip">the counter shows how many are allowed — a “Banned” player is locked</span>'],act:{taps:['o1','o2','o3','o4','o5','o6','o7']}},
+    {cap:['اضغط «تم»','Tap “Done”'],act:{tap:'dst'},after:{shst:0,set:{f:'nst',v:['7 / 7','7 / 7']}}},
+    {cap:['البدلاء: «+ إضافة»','Substitutes: “+ Add”'],act:{tap:'psb'},after:{shsb:1}},
+    {cap:['علّم على البدلاء<span class="tip">الأساسيين مقفولين هنا — واللاعب «الضيف» من فريق أصغر ينفع يتختار</span>','Tick the substitutes<span class="tip">starters are locked here — a “Guest” from a younger team can be picked</span>'],act:{taps:['o8','o9','o10']}},
+    {cap:['«تم»','“Done”'],act:{tap:'dsb'},after:{shsb:0,set:{f:'nsb',v:['3 / 5','3 / 5']}}},
+    {cap:['«التالي: الخطة»<span class="tip">لو الخطة مش مطلوبة في البطولة، تقدر «تحفظ بدون خطة»</span>','“Next: Formation”<span class="tip">if the formation isn’t required, you can “Save without formation”</span>'],act:{tap:'next2'},after:{scr:'b2'}},
+    {cap:['الخطوة ٢: اختار الخطة','Step 2: choose the formation'],act:{tap:'form'},after:{forms:1}},
+    {cap:['«2-3-1» لـ ٧ لاعبين<span class="tip">بيظهر بس الخطط اللي على عدد لاعبين البطولة</span>','“2-3-1” for 7 players<span class="tip">only formations matching the competition’s players are listed</span>'],act:{tap:'f231'},after:{forms:0,set:{f:'form',v:['2-3-1 (7s)','2-3-1 (7s)']}}},
+    {cap:['اضغط على مركز في الملعب — مثلًا الحارس','Tap a position on the pitch — the goalkeeper'],act:{tap:'sgk'},after:{slotp:1}},
+    {cap:['اختار اللاعب<span class="tip">أصحاب نفس المركز بيظهروا الأول</span>','Pick the player<span class="tip">players of that position are listed first</span>'],act:{tap:'pgk'},after:{slotp:0,sgk:1}},
+    {cap:['كمّل باقي المراكز بنفس الطريقة','Fill the other positions the same way'],act:{wait:900},after:{sall:1}},
+    {cap:['اضغط «حفظ التشكيلة»','Tap “Save lineup”'],act:{tap:'save'},after:{scr:'match',saved:1,snack:['✓ تم الحفظ','✓ Saved']}},
+    {cap:['التشكيلة ظاهرة في صفحة المباراة — وتقدر «تعدّل» لحد المهلة','The lineup shows on the match page — “Edit” it until the deadline'],act:{wait:2600}}
+  ]}
+};
+
+(function(){
+  var root=document.documentElement;
+  function L(){return root.lang==='en'?1:0;}
+  function wait(ms){return new Promise(function(r){setTimeout(r,ms);});}
+
+  /* stamp the shared chrome (top bar, bottom nav, pitch) into each phone */
+  document.querySelectorAll('[data-inc]').forEach(function(slot){
+    var tpl=document.getElementById('tpl-'+slot.getAttribute('data-inc'));if(!tpl)return;
+    var frag=tpl.content.cloneNode(true),act=slot.getAttribute('data-act');
+    if(act){var on=frag.querySelector('[data-k="'+act+'"]');if(on)on.classList.add('on');}
+    if(slot.classList.contains('pitch')){
+      if(slot.getAttribute('data-full'))frag.querySelectorAll('.slot').forEach(function(x){x.classList.add('is-on');x.removeAttribute('data-on');x.removeAttribute('data-t');});
+      slot.removeAttribute('data-inc');slot.appendChild(frag);
+    }else slot.parentNode.replaceChild(frag,slot);
+  });
+
+  function Player(sec,tut){
+    var ph=sec.querySelector('.phone'),cur=ph.querySelector('.cur'),list=sec.querySelector('.slist');
+    var steps=tut.steps,i=0,playing=true,token=0,inView=false;
+    var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if(reduce)playing=false;
+    var playBtn=sec.querySelector('[data-act=play]');
+    var pcap=document.createElement('div');pcap.className='pcap';pcap.setAttribute('aria-live','polite');
+    pcap.innerHTML='<span class="pn"></span><span class="pt"></span>';
+    var pbox=document.createElement('div');pbox.className='pbox';ph.parentNode.insertBefore(pbox,ph);pbox.appendChild(ph);
+    var snav=document.createElement('div');snav.className='snav';
+    var pp=document.createElement('button');pp.type='button';pp.className='pp';snav.appendChild(pp);
+    var nums=document.createElement('div');nums.className='snums';snav.appendChild(nums);
+    steps.forEach(function(_,k){var b=document.createElement('button');b.type='button';b.textContent=k+1;
+      b.addEventListener('click',function(){go(k);});nums.appendChild(b);});
+    pp.addEventListener('click',function(){setPlay(!playing);if(playing)go(i);});
+    pbox.parentNode.insertBefore(snav,pbox);
+    pbox.parentNode.appendChild(pcap);
+    // shrink the 320x640 phone so it and its caption fit the screen under the top bar
+    var scale=1;
+    function fit(){
+      var col=pbox.parentNode,nav=document.querySelector('nav');
+      var availH=window.innerHeight-(nav?nav.offsetHeight:0)-(window.innerWidth<900?164:90);
+      var availW=Math.max(200,col.clientWidth||320);
+      scale=Math.max(.55,Math.min(1,availH/640,availW/320));
+      ph.style.transform=scale<1?'scale('+scale+')':'';
+      pbox.style.width=(320*scale)+'px';pbox.style.height=(640*scale)+'px';
+      pcap.style.width=Math.max(260,320*scale)+'px';snav.style.width=Math.max(260,320*scale)+'px';
+    }
+    fit();addEventListener('resize',fit);
+
+    // the same data-t can sit on several screens (top bar, bottom nav): use the one showing
+    function q(attr,id){var all=ph.querySelectorAll('['+attr+'="'+id+'"]');
+      for(var n=0;n<all.length;n++)if(all[n].offsetParent!==null)return all[n];return all[0]||null;}
+    function buildList(){
+      list.textContent='';
+      steps.forEach(function(s,k){
+        var li=document.createElement('li');li.innerHTML='<span>'+s.cap[L()]+'</span>';
+        li.addEventListener('click',function(){go(k);});list.appendChild(li);
+      });
+    }
+    function tapsOf(a){var t=a.taps||(a.tap?[a.tap]:[]);return a.then?t.concat(tapsOf(a.then)):t;}
+    function typesOf(a){var t=a.types||(a.type?[a]:[]);return a.then?t.concat(typesOf(a.then)):t;}
+    // a tap on an element with data-on (a tick box) turns its flag on
+    function tickOf(x){if(typeof x==='object')return x.on;var el=ph.querySelector('[data-t="'+x+'"][data-on]');return el?el.getAttribute('data-on'):null;}
+    function tapId(x){return typeof x==='object'?x.t:x;}
+    // state at the start of step k = every earlier step's st+act+after, then this step's st
+    function stateAt(k){
+      var s={scr:null,snack:0,scroll:0,vals:{}};
+      for(var j=0;j<=k;j++){
+        var st=steps[j];
+        // a tap step starts with the previous message gone, so it never hides the button being tapped
+        if(st.act&&tapsOf(st.act).length)s.snack=0;
+        if(st.st)apply(s,st.st);
+        if(j<k){
+          if(st.act){typesOf(st.act).forEach(function(x){s.vals[x.type]=x;});
+            if(st.act.taps)st.act.taps.forEach(function(id){var f=tickOf(id);if(f)s[f]=1;});}
+          if(st.after)apply(s,st.after);
+        }
+      }
+      return s;
+    }
+    function apply(s,o){for(var key in o){if(key==='set')[].concat(o.set).forEach(function(x){s.vals[x.f]=x;});else s[key]=o[key];}}
+    var RES={scr:1,snack:1,scroll:1,vals:1};
+    function fieldText(a,n){var v=a.v[L()];if(n!=null)v=v.slice(0,n);return a.secret?v.replace(/./g,'•'):v;}
+    function render(s){
+      ph.querySelectorAll('.scr').forEach(function(x){x.classList.toggle('on',x.getAttribute('data-scr')===s.scr);});
+      ph.querySelectorAll('.fld[data-f]').forEach(function(f){
+        var a=s.vals[f.getAttribute('data-f')];f.querySelector('.v').textContent=a?fieldText(a):'';f.classList.remove('focus');});
+      ph.querySelectorAll('[data-v]').forEach(function(x){var a=s.vals[x.getAttribute('data-v')];x.textContent=a&&a.v[L()]?fieldText(a):((L()&&x.getAttribute('data-d-en'))||x.getAttribute('data-d')||'');});
+      ph.querySelectorAll('[data-on]').forEach(function(x){x.classList.toggle('is-on',!!s[x.getAttribute('data-on')]);});
+      ph.querySelectorAll('.sc').forEach(function(el){el.style.transform=s.scroll?'translateY(-'+s.scroll+'px)':'';});
+      var sn=ph.querySelector('.snack');
+      if(s.snack){sn.textContent=s.snack[L()];ph.classList.add('snack-on');}else ph.classList.remove('snack-on');
+    }
+    function point(el){
+      var pr=ph.getBoundingClientRect(),r=el.getBoundingClientRect();
+      cur.style.left=((r.left-pr.left+r.width/2)/scale)+'px';cur.style.top=((r.top-pr.top+r.height/2)/scale)+'px';
+      cur.classList.add('show');
+    }
+    function mark(k){
+      [].forEach.call(list.children,function(li,j){li.classList.toggle('on',j===k);li.classList.toggle('done',j<k);});
+      pcap.querySelector('.pn').textContent=L()?('Step '+(k+1)+' of '+steps.length):('الخطوة '+(k+1)+' من '+steps.length);
+      pcap.querySelector('.pt').innerHTML=steps[k].cap[L()];
+      [].forEach.call(nums.children,function(b,j){b.classList.toggle('on',j===k);b.classList.toggle('done',j<k);
+        b.setAttribute('aria-label',(L()?'Step ':'الخطوة ')+(j+1));b.setAttribute('aria-current',j===k?'step':'false');});
+      var nb=nums.children[k];
+      if(nb){var nr=nums.getBoundingClientRect(),br=nb.getBoundingClientRect();
+        if(nr.width)nums.scrollBy({left:(br.left+br.width/2)-(nr.left+nr.width/2),behavior:reduce?'auto':'smooth'});}
+      var li=list.children[k];
+      if(li&&list.scrollHeight>list.clientHeight){
+        var top=li.offsetTop-list.clientHeight/2+li.offsetHeight/2;
+        try{list.scrollTo({top:top,behavior:reduce?'auto':'smooth'});}catch(e){list.scrollTop=top;}
+      }
+    }
+    async function doAct(a,s,t){
+      if(a.wait){await wait(reduce?0:a.wait);if(t!==token)return false;}
+      var tl=typesOf({types:a.types,type:a.type,v:a.v,secret:a.secret});
+      for(var q2=0;q2<tl.length;q2++){
+        var x=tl[q2],f=q('data-f',x.type),v=f.querySelector('.v'),full=x.v[L()];
+        point(f);await wait(reduce?0:650);if(t!==token)return false;
+        f.classList.add('focus');
+        for(var n=1;n<=full.length;n++){v.textContent=fieldText(x,n);await wait(reduce?0:70);if(t!==token)return false;}
+        await wait(250);f.classList.remove('focus');
+        s.vals[x.type]=x;
+      }
+      var taps=a.taps||(a.tap?[a.tap]:[]);
+      for(var p=0;p<taps.length;p++){
+        var el=q('data-t',tapId(taps[p]));if(!el)continue;
+        point(el);await wait(reduce?0:(a.taps?600:800));if(t!==token)return false;
+        el.classList.add('hl');cur.classList.remove('tap');void cur.offsetWidth;cur.classList.add('tap');
+        await wait(reduce?0:400);el.classList.remove('hl');if(t!==token)return false;
+        if(a.taps){var fl=tickOf(taps[p]);if(fl){s[fl]=1;render(s);}}
+      }
+      if(a.then){await wait(reduce?0:500);if(t!==token)return false;return doAct(a.then,s,t);}
+      return true;
+    }
+    async function run(k,t){
+      var s=stateAt(k);render(s);mark(k);
+      var st=steps[k];
+      await wait(reduce?0:500);if(t!==token)return;
+      if(!(await doAct(st.act||{},s,t)))return;
+      if(st.after){apply(s,st.after);render(s);}
+      await wait(reduce?0:1600);if(t!==token)return;
+      if(playing&&inView){
+        if(k<steps.length-1)go(k+1);
+        else{await wait(1800);if(t===token&&playing)go(0);}
+      }
+    }
+    function go(k){
+      i=Math.max(0,Math.min(k,steps.length-1));token++;
+      if(i===0)cur.classList.remove('show');
+      run(i,token);
+    }
+    function setPlay(p){playing=p;pp.textContent=p?'⏸':'▶';pp.setAttribute('aria-label',p?(L()?'Pause':'إيقاف'):(L()?'Play':'تشغيل'));
+      playBtn.textContent=p?(L()?'⏸ Pause':'⏸ إيقاف'):(L()?'▶ Play':'▶ تشغيل');playBtn.setAttribute('data-en',p?'⏸ Pause':'▶ Play');}
+    playBtn.addEventListener('click',function(){setPlay(!playing);if(playing)go(i);});
+    sec.querySelector('[data-act=prev]').addEventListener('click',function(){setPlay(false);go(i-1);});
+    sec.querySelector('[data-act=next]').addEventListener('click',function(){setPlay(false);go(i+1);});
+    sec.querySelector('[data-act=restart]').addEventListener('click',function(){setPlay(true);go(0);});
+    if('IntersectionObserver' in window){
+      new IntersectionObserver(function(es){var was=inView;inView=es[0].isIntersecting;if(inView&&!was&&playing)go(i);},{threshold:.35}).observe(ph);
+    }else inView=true;
+    buildList();setPlay(playing);
+    return {fit:fit,sec:sec,started:false,
+      relang:function(){buildList();setPlay(playing);if(this.started)go(i);},
+      restart:function(){this.started=true;setPlay(!reduce);go(0);}};
+  }
+
+  var players=[];
+  document.querySelectorAll('section.player').forEach(function(sec){
+    var t=TUTORIALS[sec.getAttribute('data-tut')];if(t)players.push(Player(sec,t));
+  });
+
+  /* tutorial picker; the hash (#register, #lineup, ...) opens one directly */
+  var pks=[].slice.call(document.querySelectorAll('.pk[data-tut]'));
+  var grps=[].slice.call(document.querySelectorAll('.grp[data-g]')),gpanels=[].slice.call(document.querySelectorAll('.gpanel[data-g]'));
+  function showGrp(g){
+    grps.forEach(function(b){b.classList.toggle('on',b.getAttribute('data-g')===g);});
+    gpanels.forEach(function(p){p.classList.toggle('on',p.getAttribute('data-g')===g);});
+    var cb=document.querySelector('.grp.on'),row=cb&&cb.parentNode;
+    if(row&&row.scrollWidth>row.clientWidth){var rr=row.getBoundingClientRect(),br=cb.getBoundingClientRect();row.scrollLeft+=(br.left+br.width/2)-(rr.left+rr.width/2);}
+  }
+  function showTut(id,scroll){
+    if(!players.some(function(p){return p.sec.getAttribute('data-tut')===id;}))id='register';
+    players.forEach(function(p){var on=p.sec.getAttribute('data-tut')===id;p.sec.classList.toggle('on',on);
+      if(on){p.fit();p.restart();
+        if(scroll){var c=window.innerWidth<900?p.sec.querySelector('.phone-col'):p.sec;if(c&&c.scrollIntoView)c.scrollIntoView({behavior:'smooth',block:'start'});}}});
+    pks.forEach(function(b){b.classList.toggle('on',b.getAttribute('data-tut')===id);});
+    var pb=document.querySelector('.pk[data-tut="'+id+'"]'),gp=pb&&pb.closest('.gpanel');if(gp)showGrp(gp.getAttribute('data-g'));
+    try{history.replaceState(null,'','#'+id);}catch(e){}
+  }
+  pks.forEach(function(b){b.addEventListener('click',function(){showTut(b.getAttribute('data-tut'),window.innerWidth<900);});});
+  grps.forEach(function(b){b.addEventListener('click',function(){var g=b.getAttribute('data-g'),open=b.classList.contains('on');
+    showGrp(g);var first=document.querySelector('.gpanel[data-g="'+g+'"] .pk[data-tut]');if(first&&!open)showTut(first.getAttribute('data-tut'),false);});});
+  document.querySelectorAll('.road li[data-go]').forEach(function(li){li.addEventListener('click',function(){showTut(li.getAttribute('data-go'),true);});});
+  showTut((location.hash||'#register').slice(1),false);
+
+  /* language: Arabic in the HTML, English in data-en; shares the app's 'locale' setting */
+  var btn=document.getElementById('langBtn');
+  var TITLE={ar:document.title,en:'tla3bny guide — step by step'};
+  function setLang(l){
+    var en=l==='en';root.lang=l;root.dir=en?'ltr':'rtl';
+    document.querySelectorAll('[data-en]').forEach(function(el){
+      if(!el.hasAttribute('data-ar'))el.setAttribute('data-ar',el.innerHTML);
+      el.innerHTML=el.getAttribute(en?'data-en':'data-ar');});
+    btn.textContent=en?'ع':'EN';document.title=TITLE[l];
+    try{localStorage.setItem('locale',l);}catch(e){}
+    players.forEach(function(p){p.relang();});
+  }
+  btn.addEventListener('click',function(){setLang(root.lang==='en'?'ar':'en');});
+  var start=null;try{start=new URLSearchParams(location.search).get('lang')||localStorage.getItem('locale');}catch(e){}
+  if(start==='en')setLang('en');
+})();
+</script>
+</body>
+</html>
