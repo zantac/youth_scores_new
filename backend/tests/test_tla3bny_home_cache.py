@@ -4,7 +4,6 @@ hits skip the DB while an admin's live refresh still sees fresh data."""
 
 import os
 import tempfile
-from datetime import datetime, timezone
 
 import pytest
 
@@ -77,8 +76,11 @@ def _seed_today_match(db):
     comp = Tla3bnyCompetition(name="Cup", season_id=season.id, status="active")
     db.session.add(comp)
     db.session.flush()
+    from app.api.tla3bny._helpers import _today_local
+    # /home lists the matches of *Cairo's* today; a UTC date is yesterday between
+    # midnight and 2 AM Cairo time, which made this test fail at night.
     m = Tla3bnyMatch(competition_id=comp.id, age_category_id=age.id, home_team_id=h.id,
-                     away_team_id=a.id, date=datetime.now(timezone.utc).date(),
+                     away_team_id=a.id, date=_today_local(),
                      status="scheduled")
     db.session.add(m)
     db.session.commit()
