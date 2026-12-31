@@ -1240,7 +1240,8 @@ export const tDeleteMatch = (token: string, id: number) =>
 // individually; ids the caller can't edit come back in `skipped`.
 export const tBulkUpdateMatches = (
   token: string, ids: number[],
-  patch: { date?: string; time?: string; venue?: string; round?: string; stage_id?: number; group_id?: number | null },
+  // null clears the date/time (back to TBD); an absent key leaves it.
+  patch: { date?: string | null; time?: string | null; venue?: string; round?: string; stage_id?: number; group_id?: number | null },
 ) => send<{ updated: number; skipped: number }>('PATCH', '/matches/bulk', { match_ids: ids, ...patch }, token);
 export const tBulkDeleteMatches = (token: string, ids: number[]) =>
   send<{ deleted: number; skipped: number }>('POST', '/matches/bulk-delete', { match_ids: ids }, token);

@@ -130,6 +130,29 @@ def test_bulk_update_leaves_unsent_fields_untouched(client):
     assert m.venue is None
 
 
+def test_bulk_update_null_clears_date_and_time(client):
+    """A postponed round goes back to "date TBD": null clears, while a key that
+    isn't sent (venue) is kept."""
+    app, db = client
+    c = app.test_client()
+    s = _seed(db)
+    c.patch("/api/tla3bny/matches/bulk", headers=_hdr(s), json={
+        "match_ids": [s["m1"], s["m2"]],
+        "date": "2026-11-01", "time": "18:30", "venue": "Main Pitch",
+    })
+    r = c.patch("/api/tla3bny/matches/bulk", headers=_hdr(s),
+                json={"match_ids": [s["m1"], s["m2"]], "date": None, "time": None})
+    assert r.status_code == 200
+    assert r.get_json() == {"updated": 2, "skipped": 0}
+    from app.models import Tla3bnyMatch
+    db.session.expire_all()
+    for mid in (s["m1"], s["m2"]):
+        m = db.session.get(Tla3bnyMatch, mid)
+        assert m.date is None
+        assert m.time is None
+        assert m.venue == "Main Pitch"
+
+
 def test_bulk_update_skips_unknown_ids(client):
     app, db = client
     c = app.test_client()

@@ -1252,6 +1252,10 @@ function MatchesTab({ token, comp }: { token: string; comp: TCompetition }) {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [bDate, setBDate] = useState('');
   const [bTime, setBTime] = useState('');
+  // A blank field means "keep it", so clearing needs its own switch: a whole
+  // round postponed with no new date yet goes back to "date TBD" in one step.
+  const [bNoDate, setBNoDate] = useState(false);
+  const [bNoTime, setBNoTime] = useState(false);
   const [bVenue, setBVenue] = useState('');
   const [bStageId, setBStageId] = useState('');
   const [bGroupId, setBGroupId] = useState('');
@@ -1285,7 +1289,7 @@ function MatchesTab({ token, comp }: { token: string; comp: TCompetition }) {
     // The ticked ids belong to the sub-competition we're leaving — drop them so
     // a bulk apply/delete can never hit the previous one's matches.
     setBulkMode(false); setSelected(new Set()); setConfirmBulkDel(false);
-    setBDate(''); setBTime(''); setBVenue(''); setBStageId(''); setBGroupId('');
+    setBDate(''); setBTime(''); setBNoDate(false); setBNoTime(false); setBVenue(''); setBStageId(''); setBGroupId('');
     setBulkMsg(null); setBulkErr(null);
   }, [cageId, comp.id]);
 
@@ -1341,7 +1345,7 @@ function MatchesTab({ token, comp }: { token: string; comp: TCompetition }) {
     setSelected(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s; });
   const exitBulk = () => {
     setBulkMode(false); setSelected(new Set()); setConfirmBulkDel(false);
-    setBDate(''); setBTime(''); setBVenue(''); setBStageId(''); setBGroupId('');
+    setBDate(''); setBTime(''); setBNoDate(false); setBNoTime(false); setBVenue(''); setBStageId(''); setBGroupId('');
     setBulkMsg(null); setBulkErr(null);
   };
   // Select-all works on the currently-shown (filtered) matches.
@@ -1362,9 +1366,11 @@ function MatchesTab({ token, comp }: { token: string; comp: TCompetition }) {
     if (selected.size === 0) return;
     setBulkErr(null); setBulkMsg(null); setBulkBusy(true);
     try {
-      const patch: { date?: string; time?: string; venue?: string; stage_id?: number; group_id?: number | null } = {};
-      if (bDate) patch.date = bDate;
-      if (bTime) patch.time = bTime;
+      const patch: { date?: string | null; time?: string | null; venue?: string; stage_id?: number; group_id?: number | null } = {};
+      if (bNoDate) patch.date = null;
+      else if (bDate) patch.date = bDate;
+      if (bNoTime) patch.time = null;
+      else if (bTime) patch.time = bTime;
       if (bVenue.trim()) patch.venue = bVenue.trim();
       // Stage and group travel together: a group only exists inside its stage,
       // so leaving the stage blank leaves placement untouched; a chosen stage
@@ -1377,7 +1383,7 @@ function MatchesTab({ token, comp }: { token: string; comp: TCompetition }) {
       setBulkMsg(tt(`✓ تم تحديث ${r.updated} مباراة`, `✓ Updated ${r.updated} matches`)
         + (r.skipped ? tt(` · تُخطّيت ${r.skipped}`, ` · ${r.skipped} skipped`) : ''));
       setSelected(new Set());
-      setBDate(''); setBTime(''); setBVenue(''); setBStageId(''); setBGroupId('');
+      setBDate(''); setBTime(''); setBNoDate(false); setBNoTime(false); setBVenue(''); setBStageId(''); setBGroupId('');
       reloadMatches();
     } catch (e) { setBulkErr(e instanceof Error ? e.message : String(e)); }
     finally { setBulkBusy(false); }
@@ -1546,8 +1552,20 @@ function MatchesTab({ token, comp }: { token: string; comp: TCompetition }) {
                 'Leave a field blank to keep it. Changing only the time keeps each match’s date.')}
           </p>
           <div className="grid grid-cols-2 gap-2">
-            <Field label={tt('التاريخ', 'Date')}><input type="date" value={bDate} onChange={e => setBDate(e.target.value)} className={inputCls} /></Field>
-            <Field label={tt('الوقت', 'Time')}><input type="time" value={bTime} onChange={e => setBTime(e.target.value)} className={inputCls} /></Field>
+            <Field label={tt('التاريخ', 'Date')}>
+              <input type="date" value={bDate} disabled={bNoDate} onChange={e => setBDate(e.target.value)} className={`${inputCls} disabled:opacity-40`} />
+              <label className="flex items-center gap-1.5 mt-1.5 text-teal text-[11px] cursor-pointer">
+                <input type="checkbox" checked={bNoDate} onChange={e => { setBNoDate(e.target.checked); setBDate(''); }} />
+                {tt('حفظ بدون تاريخ', 'Save without date')}
+              </label>
+            </Field>
+            <Field label={tt('الوقت', 'Time')}>
+              <input type="time" value={bTime} disabled={bNoTime} onChange={e => setBTime(e.target.value)} className={`${inputCls} disabled:opacity-40`} />
+              <label className="flex items-center gap-1.5 mt-1.5 text-teal text-[11px] cursor-pointer">
+                <input type="checkbox" checked={bNoTime} onChange={e => { setBNoTime(e.target.checked); setBTime(''); }} />
+                {tt('حفظ بدون توقيت', 'Save without time')}
+              </label>
+            </Field>
           </div>
           <Field label={tt('الملعب', 'Venue')}><input value={bVenue} onChange={e => setBVenue(e.target.value)} className={inputCls} /></Field>
           {stages.length > 0 && (
@@ -1575,7 +1593,7 @@ function MatchesTab({ token, comp }: { token: string; comp: TCompetition }) {
           {bulkErr && <ErrorNote>{bulkErr}</ErrorNote>}
           {bulkMsg && <p className="text-win text-[11px] bg-win/10 border border-win/30 rounded-lg px-3 py-2">{bulkMsg}</p>}
           <PrimaryButton onClick={applyBulk}
-            disabled={bulkBusy || selected.size === 0 || (!bDate && !bTime && !bVenue.trim() && !bStageId)}
+            disabled={bulkBusy || selected.size === 0 || (!bDate && !bTime && !bNoDate && !bNoTime && !bVenue.trim() && !bStageId)}
             className="w-full">
             {bulkBusy ? tt('…', '…') : tt(`تطبيق على ${selected.size} مباراة`, `Apply to ${selected.size} matches`)}
           </PrimaryButton>
