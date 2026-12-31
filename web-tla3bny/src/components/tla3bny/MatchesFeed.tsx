@@ -18,6 +18,12 @@ import { EmptyState, useTT } from './kit';
  */
 
 const STEP = 200; // matches pulled per direction per "load more"
+const TBD_LIMIT = 300; // dateless fixtures: a postponed round or two, not paged
+
+// Dateless fixtures still to be played (a stray dateless result stays out of
+// the "date not set yet" section).
+const unplayed = (ms: TMatch[]) =>
+  ms.filter(m => !['completed', 'finished', 'cancelled'].includes(m.status));
 
 // "Updated just now" / "Updated 5 min ago", for the pill above the list.
 function updatedLabel(at: number, tt: (ar: string, en: string) => string): string {
@@ -97,6 +103,9 @@ export default function MatchesFeed({ ads = [] }: { ads?: TAd[] }) {
 
   const [past, setPast] = useState<TMatch[]>([]);      // before today, newest first
   const [future, setFuture] = useState<TMatch[]>([]);  // today onwards, soonest first
+  // Fixtures with no date yet (a postponed round): no from/to window reaches
+  // them, so they're fetched apart and listed after the dated ones.
+  const [tbd, setTbd] = useState<TMatch[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [pastLimit, setPastLimit] = useState(STEP);
@@ -109,8 +118,9 @@ export default function MatchesFeed({ ads = [] }: { ads?: TAd[] }) {
     Promise.all([
       tMatches({ from: today, order: 'asc', limit: futureLimit }, token),
       tMatches({ to: shiftDay(today, -1), limit: pastLimit }, token),
+      tMatches({ tbd: 1, limit: TBD_LIMIT }, token),
     ])
-      .then(([f, p]) => { if (alive) { setFuture(f); setPast(p); setUpdatedAt(Date.now()); } })
+      .then(([f, p, n]) => { if (alive) { setFuture(f); setPast(p); setTbd(unplayed(n)); setUpdatedAt(Date.now()); } })
       .catch(() => { if (alive) setError(true); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
@@ -131,7 +141,8 @@ export default function MatchesFeed({ ads = [] }: { ads?: TAd[] }) {
     const refetch = () => Promise.all([
       tMatches({ from: today, order: 'asc', limit: futureLimit }, token),
       tMatches({ to: shiftDay(today, -1), limit: pastLimit }, token),
-    ]).then(([f, p]) => { setFuture(f); setPast(p); setUpdatedAt(Date.now()); }).catch(() => {});
+      tMatches({ tbd: 1, limit: TBD_LIMIT }, token),
+    ]).then(([f, p, n]) => { setFuture(f); setPast(p); setTbd(unplayed(n)); setUpdatedAt(Date.now()); }).catch(() => {});
     refetchRef.current = refetch;
     const onVisible = () => { if (document.visibilityState === 'visible') refetch(); };
     document.addEventListener('visibilitychange', onVisible);
@@ -153,13 +164,14 @@ export default function MatchesFeed({ ads = [] }: { ads?: TAd[] }) {
   // so the first match at/after now is the next one up.
   const anchorMatchId = useMemo<number | null>(() => {
     const ordered = dateGroups.flatMap(dg => dg.matches);
-    if (ordered.length === 0) return null;
+    if (ordered.length === 0) return tbd[0]?.id ?? null;
     const now = Date.now();
     const live = ordered.find(m => m.status === 'live');
     if (live) return live.id;
     const next = ordered.find(m => kickoffTs(m) >= now);
-    return (next ?? ordered[ordered.length - 1]).id;
-  }, [dateGroups]);
+    // Nothing dated ahead but a postponed round waits: land on it.
+    return (next ?? tbd[0] ?? ordered[ordered.length - 1]).id;
+  }, [dateGroups, tbd]);
 
   // Land on the nearest match after the first load, and keep it centred for a
   // brief settle window: content above the feed renders late (the news section
@@ -300,6 +312,47 @@ export default function MatchesFeed({ ads = [] }: { ads?: TAd[] }) {
   const hasMoreNewer = future.length >= futureLimit;
   const loadOlder = () => { pendingOlder.current = document.body.scrollHeight; setPastLimit(l => l + STEP); };
 
+  // Flat list ordered as given. A sub-competition header (tap → its matches
+  // tab) and a round sub-header are re-printed only when they change from the
+  // preceding match, so a run of the same sub-competition isn't repeated.
+  const renderRun = (list: TMatch[], adAfter: number) => (
+    list.map((m, i) => {
+      const prev = i > 0 ? list[i - 1] : null;
+      const compChanged  = !prev || subCompKey(prev) !== subCompKey(m);
+      const roundChanged = compChanged || (prev!.round ?? '') !== (m.round ?? '');
+      // Sub-competition's own name (falling back to the age so two
+      // unnamed brackets stay distinguishable).
+      const subName = m.sub_competition_name || m.age_category;
+      const href = `/competitions?comp=${m.competition_id}${m.competition_age_id ? `&cage=${m.competition_age_id}` : ''}&tab=matches`;
+      return (
+        <Fragment key={m.id}>
+          {/* Scroll anchor sits just above this match (and its headers)
+              so the first paint lands on the nearest match in time. */}
+          {m.id === anchorMatchId && <div ref={anchorRef} aria-hidden className="scroll-mt-[7.5rem]" />}
+          {compChanged && (
+            <Link href={href}
+              className="w-full flex items-center gap-2 bg-cardBg border border-aqua/30 rounded-xl px-3 py-2.5 active:bg-aqua/10 transition-colors">
+              <span className="text-base">🏆</span>
+              <span className="flex-1 min-w-0 leading-tight">
+                <span className="block text-aqua font-bold text-xs truncate">{m.competition_name}</span>
+                {subName && <span className="block text-teal text-[11px] truncate">{subName}</span>}
+              </span>
+              <span className="text-aqua text-sm shrink-0">{locale === 'ar' ? '‹' : '›'}</span>
+            </Link>
+          )}
+          {roundChanged && m.round && (
+            <div className="flex items-center gap-2 px-0.5">
+              <span className="text-teal text-[11px] font-bold">{m.round}</span>
+              <span className="flex-1 h-px bg-bdr/60" />
+            </div>
+          )}
+          <MatchRow m={m} hideRound />
+          {i + 1 === adAfter && <AdStrip ads={ads} className="py-1" />}
+        </Fragment>
+      );
+    })
+  );
+
   if (loading && ascending.length === 0) return <Spinner />;
   if (error) {
     return (
@@ -312,7 +365,7 @@ export default function MatchesFeed({ ads = [] }: { ads?: TAd[] }) {
       </div>
     );
   }
-  if (dateGroups.length === 0) return <EmptyState icon="📅" text={tt('لا مباريات', 'No matches')} />;
+  if (dateGroups.length === 0 && tbd.length === 0) return <EmptyState icon="📅" text={tt('لا مباريات', 'No matches')} />;
 
   return (
     <div className="space-y-5">
@@ -389,44 +442,26 @@ export default function MatchesFeed({ ads = [] }: { ads?: TAd[] }) {
                 header (tap → its matches tab) and a round sub-header are
                 re-printed only when they change from the preceding match, so a
                 run of the same sub-competition isn't repeated needlessly. */}
-            {dg.matches.map((m, i) => {
-              const prev = i > 0 ? dg.matches[i - 1] : null;
-              const compChanged  = !prev || subCompKey(prev) !== subCompKey(m);
-              const roundChanged = compChanged || (prev!.round ?? '') !== (m.round ?? '');
-              // Sub-competition's own name (falling back to the age so two
-              // unnamed brackets stay distinguishable).
-              const subName = m.sub_competition_name || m.age_category;
-              const href = `/competitions?comp=${m.competition_id}${m.competition_age_id ? `&cage=${m.competition_age_id}` : ''}&tab=matches`;
-              return (
-                <Fragment key={m.id}>
-                  {/* Scroll anchor sits just above this match (and its headers)
-                      so the first paint lands on the nearest match in time. */}
-                  {m.id === anchorMatchId && <div ref={anchorRef} aria-hidden className="scroll-mt-[7.5rem]" />}
-                  {compChanged && (
-                    <Link href={href}
-                      className="w-full flex items-center gap-2 bg-cardBg border border-aqua/30 rounded-xl px-3 py-2.5 active:bg-aqua/10 transition-colors">
-                      <span className="text-base">🏆</span>
-                      <span className="flex-1 min-w-0 leading-tight">
-                        <span className="block text-aqua font-bold text-xs truncate">{m.competition_name}</span>
-                        {subName && <span className="block text-teal text-[11px] truncate">{subName}</span>}
-                      </span>
-                      <span className="text-aqua text-sm shrink-0">{locale === 'ar' ? '‹' : '›'}</span>
-                    </Link>
-                  )}
-                  {roundChanged && m.round && (
-                    <div className="flex items-center gap-2 px-0.5">
-                      <span className="text-teal text-[11px] font-bold">{m.round}</span>
-                      <span className="flex-1 h-px bg-bdr/60" />
-                    </div>
-                  )}
-                  <MatchRow m={m} hideRound />
-                  {i + 1 === adAfter && <AdStrip ads={ads} className="py-1" />}
-                </Fragment>
-              );
-            })}
+            {renderRun(dg.matches, adAfter)}
           </div>
         );
       })}
+
+      {/* Dateless fixtures sit after the last dated day, so they only show
+          once the newer pages are all loaded. */}
+      {!hasMoreNewer && tbd.length > 0 && (
+        <div className="space-y-2 scroll-mt-20">
+          <div className="bg-cardBg/60 border border-bdr rounded-2xl py-6 px-4 text-center">
+            <h3 className="flex items-center justify-center gap-3 font-extrabold text-2xl text-text">
+              <span className="text-hint font-normal">—</span>
+              {tt('الموعد لم يحدد بعد', 'Date not set yet')}
+              <span className="text-hint font-normal">—</span>
+            </h3>
+            <p className="text-hint text-xs mt-1.5">{matchCountLabel(tbd.length, locale)}</p>
+          </div>
+          {renderRun(tbd, -1)}
+        </div>
+      )}
 
       {hasMoreNewer && (
         <button onClick={() => setFutureLimit(l => l + STEP)} disabled={loading}
