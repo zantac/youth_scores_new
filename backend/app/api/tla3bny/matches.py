@@ -98,10 +98,14 @@ def list_matches():
 
     ascending = request.args.get("order") == "asc"
     if ascending:
-        # Ascending is only ever asked for by the date-window feed, which wants
-        # the nearest fixture first; a dateless one has no place in that order.
-        q = q.filter(Tla3bnyMatch.date.isnot(None))
-        q = q.order_by(Tla3bnyMatch.date.asc(), Tla3bnyMatch.time.asc())
+        # Competition, team and manage pages list fixtures oldest first and must
+        # keep postponed "date TBD" ones (last). The home feed's from/to window
+        # already drops them, since NULL never satisfies a date comparison.
+        q = q.order_by(
+            Tla3bnyMatch.date.is_(None),
+            Tla3bnyMatch.date.asc(),
+            Tla3bnyMatch.time.asc(),
+        )
     else:
         # date IS NULL sorts TBD fixtures last — MySQL has no NULLS LAST.
         q = q.order_by(
