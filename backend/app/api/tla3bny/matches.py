@@ -1,3 +1,4 @@
+import re
 from collections import defaultdict
 from datetime import datetime, timedelta
 
@@ -33,6 +34,7 @@ from app.services import tla3bny_tables as tables
 from . import tla3bny_bp
 from .audit import _log
 from ._helpers import (
+    _ARABIC_DIGITS,
     _clamp_int,
     _clip,
     _err,
@@ -95,6 +97,10 @@ def list_matches():
     date_to = _parse_date(request.args.get("to"))
     if date_to:
         q = q.filter(Tla3bnyMatch.date <= date_to)
+    # Only fixtures with no date yet: the home feed's from/to windows can't
+    # reach them, so it asks for them separately.
+    if request.args.get("tbd") == "1":
+        q = q.filter(Tla3bnyMatch.date.is_(None))
 
     ascending = request.args.get("order") == "asc"
     if ascending:
@@ -117,7 +123,31 @@ def list_matches():
     # matches table. Callers that need more page with limit + from/to windows.
     limit = request.args.get("limit", type=int)
     q = q.limit(min(limit, 500) if limit else 500)
-    return jsonify([m.to_dict() for m in q.all()])
+    rows = q.all()
+    # The dateless tail (a postponed round waiting for new dates) has nothing
+    # to sort on in SQL, so order it by round here: stage, then round number.
+    first_tbd = next((i for i, m in enumerate(rows) if m.date is None), len(rows))
+    rows[first_tbd:] = sorted(rows[first_tbd:], key=_round_sort_key)
+    return jsonify([m.to_dict() for m in rows])
+
+
+_ROUND_NUM = re.compile(r"\d+")
+
+
+def _round_sort_key(m):
+    """Sub-competition (so a cross-competition list keeps each one together),
+    stage order, then the number in the round label ("الجولة 10" after
+    "الجولة 9", not before it as plain text would), then kickoff and id."""
+    num = _ROUND_NUM.search((m.round or "").translate(_ARABIC_DIGITS))
+    return (
+        m.competition_id,
+        m.competition_age_id or 0,
+        m.stage.stage_order if m.stage else 0,
+        int(num.group()) if num else float("inf"),
+        m.round or "",
+        m.time or "~",
+        m.id,
+    )
 
 
 @tla3bny_bp.get("/matches/<int:match_id>")

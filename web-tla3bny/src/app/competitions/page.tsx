@@ -288,21 +288,25 @@ function MatchesTab({ compId, cageId }: { compId: number; cageId: number }) {
     [matches, groupFilter],
   );
 
+  // One section per day; dateless fixtures (a postponed round) get one section
+  // per round instead, in the round order the API sends them in.
   const days = useMemo(() => {
-    const out: { date: string | null; matches: TMatch[] }[] = [];
+    const out: { key: string; date: string | null; round: string | null; matches: TMatch[] }[] = [];
     for (const m of filtered) {
+      const key = m.date ?? `tbd:${m.stage_id ?? ''}:${m.round ?? ''}`;
       const last = out[out.length - 1];
-      if (last && last.date === m.date) last.matches.push(m);
-      else out.push({ date: m.date, matches: [m] });
+      if (last && last.key === key) last.matches.push(m);
+      else out.push({ key, date: m.date, round: m.date ? null : (m.round || null), matches: [m] });
     }
     return out;
   }, [filtered]);
 
-  // The day to land on: the first one today or later, else the most recent.
+  // The section to land on: the first day today or later, else the first
+  // dateless round still to play, else the most recent day.
   const anchorDate = useMemo(() => {
     if (!today || days.length === 0) return null;
-    const upcoming = days.find(d => d.date && d.date >= today);
-    return upcoming ? upcoming.date : days[days.length - 1].date;
+    const upcoming = days.find(d => d.date && d.date >= today) ?? days.find(d => !d.date);
+    return upcoming ? upcoming.key : days[days.length - 1].key;
   }, [today, days]);
 
   // Land on that day after the matches load, and keep it centred for a brief
@@ -357,13 +361,17 @@ function MatchesTab({ compId, cageId }: { compId: number; cageId: number }) {
         // when the page lands on that day, sitting between matches.
         const adAfter = ads.length ? Math.min(3, Math.ceil(d.matches.length / 2)) : -1;
         return (
-          <div key={d.date ?? `tbd-${di}`}
-            ref={d.date === anchorDate ? anchorRef : undefined}
+          <div key={`${d.key}-${di}`}
+            ref={d.key === anchorDate ? anchorRef : undefined}
             className="space-y-2 scroll-mt-20">
             <div className="flex items-center gap-2 py-1">
               <span className="text-aqua">📅</span>
               <h3 className={`font-bold text-sm ${d.date === today ? 'text-aqua' : 'text-text'}`}>
-                {d.date ? formatMatchDate(d.date, locale) : tt('لم تحدد', 'Date TBD')}
+                {d.date
+                  ? formatMatchDate(d.date, locale)
+                  : d.round
+                    ? <>{d.round} <span className="text-hint font-normal">· {tt('الموعد لم يحدد', 'Date TBD')}</span></>
+                    : tt('لم تحدد', 'Date TBD')}
               </h3>
               <span className="flex-1 h-px bg-bdr" />
             </div>

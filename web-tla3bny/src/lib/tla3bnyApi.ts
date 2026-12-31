@@ -1228,6 +1228,8 @@ export const tMatches = (params: {
   stage_id?: number; group_id?: number; status?: string; team_id?: number; date?: string;
   /** A date window, for the home feed's page-outwards-from-today browsing. */
   from?: string; to?: string; order?: 'asc'; limit?: number;
+  /** 1 = only fixtures with no date yet (sorted by sub-competition, then round). */
+  tbd?: 1;
 } = {}, token?: string | null) => get<TMatch[]>(`/matches${qs(params)}`, token);
 export const tMatch = (id: number, token?: string | null) => get<TMatch>(`/matches/${id}`, token);
 export const tCreateMatch = (token: string, b: Record<string, unknown>) =>
