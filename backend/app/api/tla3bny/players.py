@@ -129,6 +129,11 @@ def get_player(player_id: int):
     # is in), so the control shows for data-entry organizers too — they don't
     # receive the registration list the client would otherwise infer this from.
     data["can_set_photo"] = _organizer_may_set_photo(auth.current_user(), player)
+    # Why THIS viewer may not change the player's data or papers (approved in a
+    # competition, or past its deadline), or null. Same rule as update_player, so
+    # the page can hide upload slots the server would refuse anyway.
+    user = auth.current_user()
+    data["edit_locked"] = _player_edit_locked(player, user) if user else None
     return jsonify(data)
 
 

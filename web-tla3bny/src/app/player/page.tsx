@@ -396,7 +396,15 @@ function PlayerContent() {
             <h2 className="font-black text-text">{tt('أوراق التسجيل', 'Registration papers')}</h2>
             <span className="text-[10px] text-hint">{tt('تظهر للأكاديمية والمنظّم فقط', 'Visible to the academy and organiser only')}</span>
           </div>
-          {canUpload ? (
+          {/* Approved (or past the deadline): the server refuses the academy's
+              uploads, so show why instead of slots that can only fail. */}
+          {canUpload && p.edit_locked && (
+            <p className="text-[11px] text-gold bg-gold/10 border border-gold/30 rounded-lg px-3 py-2">
+              {tt(p.edit_locked,
+                'Papers are locked: the player is approved in a competition or its registration deadline has passed. Contact the organiser to change them.')}
+            </p>
+          )}
+          {canUpload && !p.edit_locked ? (
             <PapersUploader token={token as string} playerId={p.id} required={docs.documents}
               sources={docs.sources} files={p.files ?? []} onChange={refreshPapers} />
           ) : (

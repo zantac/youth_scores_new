@@ -198,6 +198,9 @@ export interface TPlayer {
   // True when the current viewer (any organizer of a competition the player is
   // in) may replace/rotate the identity photo. Set by the backend.
   can_set_photo?: boolean;
+  // Why the current viewer may not change this player's data or papers
+  // (approved in a competition, or past its deadline); null when they may.
+  edit_locked?: string | null;
 }
 
 /** One competition a player was entered into, and how that request went. */

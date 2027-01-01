@@ -252,6 +252,64 @@ def test_flag_false_for_public_viewer(client):
     assert _can_set_photo(app, s["player_id"]) is False
 
 
+# ── edit_locked flag on GET /players/<id> ─────────────────────────────────────
+# Lets the player page hide the academy's paper upload slots once the server
+# would refuse them (approved player), instead of failing after the upload.
+
+
+def _edit_locked(app, pid, tok=None):
+    headers = {"Authorization": f"Bearer {tok}"} if tok else {}
+    return app.test_client().get(
+        f"/api/tla3bny/players/{pid}", headers=headers).get_json()["edit_locked"]
+
+
+def _approve(db, cp_id):
+    from app.models import Tla3bnyCompetitionPlayer
+    db.session.get(Tla3bnyCompetitionPlayer, cp_id).status = "approved"
+    db.session.commit()
+
+
+def test_edit_locked_null_for_pending_player(client):
+    app, db = client
+    s = _seed(db)
+    assert _edit_locked(app, s["player_id"], s["owner"]) is None
+
+
+def test_edit_locked_for_academy_once_approved(client):
+    app, db = client
+    s = _seed(db)
+    _approve(db, s["cp_id"])
+    assert _edit_locked(app, s["player_id"], s["owner"])
+
+
+def test_edit_locked_matches_server_refusal(client):
+    # The flag must agree with what update_player actually does.
+    app, db = client
+    s = _seed(db)
+    _approve(db, s["cp_id"])
+    r = app.test_client().put(
+        f"/api/tla3bny/players/{s['player_id']}",
+        data={"documents": (_png(), "cert.png"), "document_labels": "شهادة الميلاد"},
+        content_type="multipart/form-data",
+        headers={"Authorization": f"Bearer {s['owner']}"},
+    )
+    assert r.status_code == 403
+
+
+def test_edit_locked_null_for_the_competitions_organizer(client):
+    app, db = client
+    s = _seed(db)
+    _approve(db, s["cp_id"])
+    assert _edit_locked(app, s["player_id"], s["collab"]) is None
+
+
+def test_edit_locked_null_for_public_viewer(client):
+    app, db = client
+    s = _seed(db)
+    _approve(db, s["cp_id"])
+    assert _edit_locked(app, s["player_id"]) is None
+
+
 # ── organizer profile edit — PUT /players/<id>/organizer-edit ─────────────────
 # Same organizer authority as the photo endpoints, so an organizer can fix a
 # typo (name/position/jersey/DOB/national id) after the academy's edit is frozen.
