@@ -5,6 +5,7 @@ import {
   type TPlayerFile, type TDocSource,
 } from '@/lib/tla3bnyApi';
 import { useTT, PhotoLightbox } from './kit';
+import { reviewPicked } from '@/components/ui/reviewPaper';
 
 /** Papers are private: only the owning academy/team and the competition's
  *  admins ever receive them from the API, so nothing here is on public pages. */
@@ -113,7 +114,7 @@ export function PapersUploader({
               {f && <PaperView file={f} className={linkCls}>{tt('عرض', 'View')}</PaperView>}
               {f && <button onClick={() => remove(f)} className="text-hint hover:text-loss text-xs shrink-0">🗑</button>}
               <input type="file" accept="image/*,.pdf" disabled={busy === doc}
-                onChange={e => { const file = e.target.files?.[0]; if (file) upload(doc, file); e.target.value = ''; }}
+                onChange={async e => { const input = e.target; const file = await reviewPicked(input); input.value = ''; if (file) upload(doc, file); }}
                 className={fileInputCls} />
             </div>
             {asks.length > 0 && (

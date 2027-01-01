@@ -6,6 +6,7 @@ import {
   type TCompetitionRegistration, type TRegistrationPlayer, type LabeledDoc,
 } from '@/lib/tla3bnyApi';
 import Spinner from '@/components/ui/Spinner';
+import { reviewPicked } from '@/components/ui/reviewPaper';
 import { Card, PrimaryButton, ErrorNote, EmptyState, LogoAvatar, useTT, useName, usePositionLabel } from './kit';
 
 const STATUS_META: Record<string, { ar: string; en: string; cls: string }> = {
@@ -163,7 +164,7 @@ export default function CompetitionRegistration({ token, entryId, onChange }: {
                           : has ? <span className="text-win"> ✓</span> : null}
                       </span>
                       <input type="file" accept="image/*,.pdf"
-                        onChange={e => setDoc(p.player_id, doc, e.target.files?.[0] ?? null)}
+                        onChange={async e => setDoc(p.player_id, doc, await reviewPicked(e.target))}
                         className="text-[10px] text-hint file:me-1 file:py-1 file:px-2 file:rounded file:border-0 file:bg-cardBg2 file:text-teal w-28" />
                     </label>
                   );
