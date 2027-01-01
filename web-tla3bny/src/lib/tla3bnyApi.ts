@@ -1,6 +1,7 @@
 // tla3bny API client (v2) — talks to the Flask /api/tla3bny endpoints.
 // Reads are public; writes carry the tla3bny bearer token, which is separate
 // from the youthscores admin token.
+import { shrinkFormImages } from './shrinkImage';
 
 // Same-origin by default (relative): Flask serves this app on
 // tla3bny.youthscores.org and answers /api/tla3bny there too. Override with
@@ -711,8 +712,56 @@ const send = <T,>(method: string, path: string, body?: unknown, token?: string |
     headers: authHeaders(token, true),
     body: body != null ? JSON.stringify(body) : undefined,
   }).then(r => parse<T>(r));
-const sendForm = <T,>(method: string, path: string, body: FormData, token?: string | null) =>
-  fetch(`${T_BASE}${path}`, { method, headers: authHeaders(token), body }).then(r => parse<T>(r));
+// A stalled upload on a weak mobile connection would otherwise spin forever.
+const FORM_TIMEOUT_MS = 120_000;
+const RETRY_DELAY_MS = 1500;
+
+function uploadError(status?: number): TApiError {
+  // This file has no React context; <html lang> is kept in sync by AppContext.
+  const ar = typeof document === 'undefined' || document.documentElement.lang !== 'en';
+  if (status === 413) {
+    return new TApiError(ar ? 'الملف كبير جدًا. صوّر الورقة كصورة وحاول مرة أخرى.'
+                            : 'The file is too large. Take a photo of the paper and try again.', 'too_large');
+  }
+  return new TApiError(ar ? 'تعذّر الرفع. تأكد من الإنترنت وحاول مرة أخرى.'
+                          : 'Upload failed. Check your internet connection and try again.', 'network');
+}
+
+/**
+ * Send a multipart form. Images in it are shrunk first (see shrinkImage).
+ *
+ * `retry` sends the form a second time after a dropped connection or a gateway
+ * timeout. Only for calls that are safe to repeat: the upload may have reached
+ * the server before the connection dropped. Papers and photos qualify, since
+ * re-uploading one replaces the copy already held; creating a player does not.
+ */
+async function sendForm<T>(
+  method: string, path: string, body: FormData, token?: string | null, retry = false,
+): Promise<T> {
+  const form = await shrinkFormImages(body);
+  for (let attempt = 0; ; attempt++) {
+    const again = retry && attempt === 0;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), FORM_TIMEOUT_MS);
+    let res: Response;
+    try {
+      res = await fetch(`${T_BASE}${path}`, { method, headers: authHeaders(token), body: form, signal: ctrl.signal });
+    } catch {
+      // Offline, dropped, or timed out: fetch rejects without a response.
+      if (again) { await new Promise(r => setTimeout(r, RETRY_DELAY_MS)); continue; }
+      throw uploadError();
+    } finally {
+      clearTimeout(timer);
+    }
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      if (again) { await new Promise(r => setTimeout(r, RETRY_DELAY_MS)); continue; }
+      throw uploadError();
+    }
+    // The proxy answers 413 with an HTML page, so parse() would only say "خطأ (413)".
+    if (res.status === 413) throw uploadError(413);
+    return parse<T>(res);
+  }
+}
 
 function qs(params: Record<string, string | number | undefined | null>): string {
   const q = new URLSearchParams();
@@ -982,7 +1031,8 @@ export function tUpdatePlayer(
   token: string, id: number, fd: Record<string, string | number | undefined>,
   photo?: File | null, documents?: LabeledDoc[],
 ) {
-  return sendForm<TPlayer>('PUT', `/players/${id}`, playerBody(fd, photo, documents), token);
+  // PUT with the same body is safe to repeat; a paper replaces the one held.
+  return sendForm<TPlayer>('PUT', `/players/${id}`, playerBody(fd, photo, documents), token, true);
 }
 /** Organizer-only: replace just the player's identity photo. Bypasses the
  *  post-approval edit freeze and keeps existing approvals as-is (unlike the
@@ -990,7 +1040,7 @@ export function tUpdatePlayer(
 export function tOrganizerSetPlayerPhoto(token: string, id: number, photo: File) {
   const body = new FormData();
   body.append('photo', photo);
-  return sendForm<TPlayer>('POST', `/players/${id}/photo`, body, token);
+  return sendForm<TPlayer>('POST', `/players/${id}/photo`, body, token, true);
 }
 /** Organizer-only: rotate the player's photo 90° (for upside-down/sideways
  *  uploads). Same approval-preserving behaviour as the photo replace. */
@@ -1220,7 +1270,7 @@ export const tRegisterCompetitionPlayer = (
 /** Add / refresh the papers on an existing registration (re-opens the review). */
 export const tUploadRegistrationDocs = (
   token: string, cpId: number, documents: LabeledDoc[],
-) => sendForm<TCompPlayer>('POST', `/competition-players/${cpId}/documents`, docsBody(undefined, documents), token);
+) => sendForm<TCompPlayer>('POST', `/competition-players/${cpId}/documents`, docsBody(undefined, documents), token, true);
 
 // ── matches ─────────────────────────────────────────────────────────────────
 export const tMatches = (params: {
